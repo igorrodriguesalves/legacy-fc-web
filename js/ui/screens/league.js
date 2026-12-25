@@ -8,10 +8,11 @@ let round = null;   // null = acompanha a rodada atual
 function tableView(ctx) {
   const { sim, state } = ctx;
   const rows = sim.leagueTable(state);
-  const last = rows.length;
-  const drops = state.season.division > 0;
-  const top = state.season.division === sim.DIVISIONS.length - 1;   // no Mundial não há acesso
-  const upTo = top ? 1 : 2;
+  // Zonas vêm da simulação: o tamanho da liga e as vagas mudam a cada divisão.
+  const info = sim.divisionInfo ? sim.divisionInfo(state) : { teams: rows.length, promote: 2, relegate: state.season.division > 0 ? 1 : 0 };
+  const top = state.season.division === sim.DIVISIONS.length - 1;   // no Mundial o 1º é campeão do mundo
+  const upTo = top ? 1 : info.promote;
+  const downFrom = rows.length - info.relegate;                     // cai quem está abaixo desta posição
   const cell = (v, cls) => h('span', { class: ['num', cls], role: 'cell' }, v);
   const head = (short, full) => h('span', { role: 'columnheader', 'aria-label': full }, short);
   return [
@@ -19,7 +20,7 @@ function tableView(ctx) {
       h('div', { class: 'trow trow--head', role: 'row' }, head('', 'Posição'), head('', 'Escudo'), head('Time', 'Time'), head('J', 'Jogos'), head('V', 'Vitórias'), head('E', 'Empates'), head('D', 'Derrotas'), head('SG', 'Saldo de gols'), head('Pts', 'Pontos')),
       rows.map((r) => {
         const t = sim.teamById(state, r.teamId);
-        const zone = r.pos <= upTo ? 'up' : drops && r.pos === last ? 'down' : '';
+        const zone = r.pos <= upTo ? 'up' : info.relegate > 0 && r.pos > downFrom ? 'down' : '';
         return h('div', { class: ['trow', t.isPlayer && 'trow--me', zone && 'trow--' + zone], role: 'row', dataset: { pos: r.pos } },
           h('span', { class: 'trow__pos num', role: 'cell' }, r.pos),
           h('span', { role: 'cell' }, clubBadge(t, 24)),
@@ -28,7 +29,7 @@ function tableView(ctx) {
       })),
     h('div', { class: 'cluster legend' },
       h('span', null, h('i', { class: 'up' }), top ? 'Título mundial' : 'Sobem de divisão'),
-      drops && h('span', null, h('i', { class: 'down' }), 'Cai de divisão')),
+      info.relegate > 0 && h('span', null, h('i', { class: 'down' }), 'Cai de divisão')),
   ];
 }
 

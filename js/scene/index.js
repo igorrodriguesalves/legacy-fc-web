@@ -36,6 +36,9 @@ export async function createScene(canvas, opts = {}) {
   // Gente circulando no clube.
   const folk = new People(30, false, mats.time), folkBlob = new Blobs(30); world.add(folk.mesh, folkBlob.mesh); let walkers = [];
 
+  // Cotidiano do clube (js/scene/life.js): treino, academia, fisioterapia, base, loja. Carregado se existir; sem ele, fica o pessoal antigo.
+  let life = null;
+  import('./life.js').then((m) => { if (disposed) return; life = m.createLife({ world, mats, rig, emit, reduced, renderer, getState: () => state, getMode: () => mode, getHeight: (id) => height[id], getBuilding: (id) => groups[id] || null, getStadium: () => stadium, wake: () => wake() }); folk.mesh.visible = folkBlob.mesh.visible = false; if (state) { life.sync(state, mode); wake(); } }).catch((e) => { if (!/Failed to fetch|Importing a module script failed|error loading dynamically imported module/i.test(String(e?.message))) console.error(e); });
   const parts = {}, height = Object.fromEntries(IDS.map((i) => [i, 4])); let state = null, mode = 'club', gate = null, gateKey = '', stadium = null, stadiumSite = null, folkKey = '', disposed = false, paused = false, inited = false, raf = 0, last = 0, acc = 0;
   const lvl = (id) => Math.max(0, state?.buildings?.[id]?.level | 0), weeks = (id) => (state?.buildings?.[id]?.buildWeeksLeft || 0) > 0;
   const team = (id) => state?.teams?.find((t) => t.id === id), ck = (c) => `${c.colors.primary}${c.colors.secondary}${c.short}`;
@@ -60,7 +63,7 @@ export async function createScene(canvas, opts = {}) {
     if (buildStadium()) ch = true;
     for (const id of IDS) { if (id === 'stadium') continue; const key = `${Math.min(3, lvl(id))}|${weeks(id)}|${ck(club)}`; if (parts[id] === key) continue; if (groups[id]) disposeGroup(groups[id]); const g = groups[id] = makeBuilding(mats, id, lvl(id), weeks(id), club); world.add(g); parts[id] = key; height[id] = g.userData.height; ch = true; }
     if (ch) { renderer.shadowMap.needsUpdate = true; framePoints(); rig.relayout(); if (!inited) { rig.snap(); inited = true; } }
-    setFolk(); if (mode === 'match' && s.match) { fillCrowd(); match.sync(s); }
+    setFolk(); life?.sync(state, mode); if (mode === 'match' && s.match) { fillCrowd(); match.sync(s); }
     wake();
   }
   function setFolk() {
@@ -85,6 +88,7 @@ export async function createScene(canvas, opts = {}) {
       if (!state.match) return; const m = state.match, h = team(m.homeId) || state.club, a = team(m.awayId) || state.club, was = mode; mode = 'match'; if (buildStadium() || was !== 'match') renderer.shadowMap.needsUpdate = true; stadium.near.visible = false; for (const id of IDS) if (groups[id]) groups[id].visible = true;
       crowd.setVisible(true); if (was !== 'match') crowdKey = ''; fillCrowd(); if (was !== 'match' || !match.active || match.key !== `${m.homeId}${m.awayId}${m.round}`) { rig.enabled = false; rig.mode = 'match'; match.start(state, h, a, stadium); match.showDog(venue()); match.key = `${m.homeId}${m.awayId}${m.round}`; } rig.enabled = false; rig.mode = 'match'; setFolk();
     } else if (mode === 'match') { match.stop(); mode = 'club'; crowd.setVisible(false); buildStadium(); stadium.near.visible = true; stadium.setScreen(); renderer.shadowMap.needsUpdate = true; rig.enabled = true; rig.shake = 0; framePoints(); rig.setOffset(); rig.frameAll(); setFolk(); }
+    life?.setMode(mode);
     wake();
   }
   // Toque nas obras.
@@ -99,7 +103,7 @@ export async function createScene(canvas, opts = {}) {
   function resize() { const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1; if (w === rig.w && h === rig.h) return; const first = rig.w === 1; renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.setSize(w, h, false); rig.resize(w, h); if (mode === 'match') match.tv.update(0, match.replay.on ? match.replay : null); else if (rig.points.length) rig.relayout(); else rig.setOffset(); if (first) rig.snap(); wake(); draw(0); }
   function draw(dt) {
     if (disposed || !inited) return; mats.time.value += dt * (reduced ? 0.5 : 1);
-    if (mode === 'match') { match.update(dt); crowd.update(dt); } else moveFolk(dt);
+    if (mode === 'match') { match.update(dt); crowd.update(dt); } else if (life) life.update(dt); else moveFolk(dt);
     const sw = Math.sin(mats.time.value * 0.22) * 0.3; for (const g of [stadiumSite, ...Object.values(groups)]) if (g?.userData.jib) g.userData.jib.rotation.y = (g === stadiumSite ? -0.7 : 2.7) + sw;
     rig.update(dt); renderer.render(world, rig.camera);
   }
@@ -114,10 +118,15 @@ export async function createScene(canvas, opts = {}) {
     sync, setMode, anchors,
     playHighlight(ev) { if (disposed || mode !== 'match' || !ev || paused || document.hidden) { if (ev?.score) showScore(ev); return Promise.resolve(); } let p; try { p = match.play(ev); } catch (e) { console.error(e); p = Promise.resolve(); } wake(); return p.then(() => { if (!disposed && ev.score) showScore(ev); }); },
     setMatchPace(n) { match.setPace(+n); }, setReplays(b) { match.replays = !!b; if (!b && match.replay.on) match.endReplay(); }, setMatchCamera(m) { match.tv.mode = m === 'tatica' ? 'tatica' : 'tv'; },
-    focus(id) { if (disposed || mode !== 'club' || !inited) return; rig.setOffset(); if (id && PLOTS[id]) rig.frameBox(PLOTS[id], height[id]); else rig.frameAll(); wake(); },
+    focus(id) { if (disposed || mode !== 'club' || !inited) return; rig.setOffset(); const ok = id && PLOTS[id]; if (!(life?.focus(ok ? id : null))) { if (ok) rig.frameBox(PLOTS[id], height[id]); else rig.frameAll(); } wake(); },
+    /** Cenas de corte da partida (js/scene/cutscenes.js, via Match). Sempre resolve. */
+    playCutscene(name, data) { if (disposed || mode !== 'match' || paused || document.hidden || !match.playCutscene) return Promise.resolve(); let p; try { p = match.playCutscene(name, data); } catch (e) { console.error(e); p = null; } wake(); return Promise.resolve(p).catch(() => {}); },
+    skipCutscene() { try { match.skipCutscene?.(); } catch (e) { console.error(e); } },
+    /** O que está acontecendo numa obra agora, para a interface: { title, lines: [string] } ou null. */
+    lifeInfo(id) { try { return life?.info?.(id) ?? null; } catch (e) { return null; } },
     setInsets(i = {}) { for (const k of ['top', 'right', 'bottom', 'left']) rig.insets[k] = Math.max(0, +i[k] || 0); if (mode !== 'match' && rig.points.length) rig.relayout(); wake(); },
     setPaused(p) { paused = !!p; if (paused) { cancelAnimationFrame(raf); raf = 0; match.finish(); } else wake(); },
-    dispose() { if (disposed) return; disposed = true; cancelAnimationFrame(raf); ro.disconnect(); rig.unbind(); document.removeEventListener('visibilitychange', onVis); canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onBack); match.dispose(); crowd.dispose(); folk.dispose(); folkBlob.dispose(); stadium?.dispose(); terrain.userData.dispose(); disposeGroup(world); mats.dispose(); bg.dispose(); sun.shadow.map?.dispose(); renderer.dispose(); },
+    dispose() { if (disposed) return; disposed = true; cancelAnimationFrame(raf); ro.disconnect(); rig.unbind(); document.removeEventListener('visibilitychange', onVis); canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onBack); match.dispose(); life?.dispose(); crowd.dispose(); folk.dispose(); folkBlob.dispose(); stadium?.dispose(); terrain.userData.dispose(); disposeGroup(world); mats.dispose(); bg.dispose(); sun.shadow.map?.dispose(); renderer.dispose(); },
     /** Diagnóstico para dev/scene.html: avança a cena à mão, em passos fixos (o laço automático para). */
     step(t) { manual = match.manual = true; cancelAnimationFrame(raf); raf = 0; for (let k = Math.round(t * 30); k > 1; k--) { if (mode === 'match') { match.update(1 / 30); crowd.update(1 / 30); } mats.time.value += 1 / 30; rig.update(1 / 30); } draw(1 / 30); },
     debugMatch: () => match.debug(), match,

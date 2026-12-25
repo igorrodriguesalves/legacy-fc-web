@@ -551,3 +551,100 @@ scene.skipCutscene()
 - `team.stadiumLevel` (0 a 5) e `team.stadiumStyle` (0, 1 ou 2), estáveis por temporada. `match.venueLevel` e `match.venueStyle`: o estádio onde a partida acontece (em casa: nível do clube e estilo 0).
 - `makeStadium(mats, level, look, { style })` em `js/scene/stadium.js`: mesma forma de retorno de hoje (`group`, `spots`, `nets`, `near`, `height`, `setScreen`, `dispose`); `style` muda o desenho dentro do nível.
 - Dono de `js/scene/stadium.js` e `dev/estadios.html` nesta rodada: frente ESTÁDIOS.
+
+## 9.11 Cotidiano do clube — `js/scene/life.js`
+
+O clube vive entre os jogos: treino, academia, fisioterapia, base, loja, obra. `js/scene/index.js` já carrega o módulo se ele existir e chama cada método (não é preciso mexer no laço principal):
+
+```js
+export function createLife({ world, mats, rig, emit, reduced, renderer, getState, getMode, getHeight, getBuilding, getStadium, wake }) → {
+  sync(state, mode)             // depois de todo commit; barato e idempotente
+  setMode(mode)                 // 'club' | 'match': na partida tudo some
+  update(dt)                    // só no modo clube
+  focus(id | null) → boolean    // a interface abriu (ou fechou, com null) uma obra: mostra a cena de perto, com o corte do prédio e gente detalhada, e enquadra a câmera; devolve true se cuidou do enquadramento
+  info(id) → { title, lines: [string] } | null   // o que está acontecendo ali agora, em português, para a interface (scene.lifeInfo(id))
+  dispose()
+}
+```
+
+A cena reflete o estado de verdade: quem treina são os jogadores disponíveis de `state.squad`, com o número da camisa (posição no elenco + 1); o tipo de treino segue `state.training.focus`; quem tem `injuredWeeks > 0` está no departamento médico (ou no banco com gelo, se o clube ainda não tem um); o nível de cada obra muda os aparelhos e o tamanho da cena; obra em andamento tem operário trabalhando.
+
+Sons do cotidiano saem como cue: `{ type: 'life', id, sound, near }`, com `sound` em `kick`, `whistle`, `coach`, `weights`, `treadmill`, `water`, `kids`, `till`, `mower`, `hammer`, `bark`, e `near` de 0 (visão geral) a 1 (obra em foco). O `shell` deixa um ouvinte padrão em `scene.onCue` que repassa tudo a `audio.cue`; a tela da partida, ao sair, devolve `scene.onCue` ao valor anterior.
+
+## 9.12 Cenas de corte — detalhe da 9.8
+
+Vivem em `js/scene/cutscenes.js`, chamadas por `Match`: `match.playCutscene(name, data) → Promise` e `match.skipCutscene()` (a API pública `scene.playCutscene` e `scene.skipCutscene` já delega para elas). Durante a cena, o jogo corrido fica suspenso e a cena controla atores, bola, torcida e câmera; ao terminar, o diretor retoma do jeito certo (bola ao centro depois de gol, jogo segue depois de substituição). Emite `{ type: 'cutscene', name, on: true, caption: { title, text } }` no início e `{ type: 'cutscene', name, on: false }` no fim; a interface mostra as tarjas de cinema e a legenda, e um toque pula. No ritmo 2× as cenas encurtam; no 4×, só a de gol, bem curta.
+
+---
+
+# Contrato v1.2 — gestão profunda e IA
+
+Pedido do dono: "trabalhe muito na IA do jogo, nem muito fácil nem muito difícil, mas que o jogador trabalhe a equipe, relacionamento e conexões, cansaço, tudo que hoje o jogo precisa". Frentes: **IA** (`js/sim/**`, `tests/**`) e **UI-GESTÃO** (`js/ui/screens/squad.js`, `market.js`, `league.js`, `js/ui/screens/gestao.js` novo, `css/gestao.css` novo, acréscimos em `js/ui/kit.js`). Tudo da v1 e da v1.1 continua valendo; a API antiga não muda de nome nem de formato, só ganha campos.
+
+## 10.1 Estado (acréscimos)
+
+```js
+player += {
+  sharpness: 70,          // ritmo de jogo, 0–100: sobe jogando, cai parado
+  traits: ['leader'],     // personalidade, 0 a 2 de: leader, professional, ambitious, loyal, joker, quiet, vain, party, hothead, homebody
+  role: 'rotation',       // status combinado com o jogador: 'key' | 'starter' | 'rotation' | 'backup' | 'prospect'
+  contract: { seasons: 2 },   // temporadas restantes (o salário segue em player.wage)
+  yellows: 0, suspended: 0,   // cartões acumulados e rodadas de suspensão
+  minutes: 0,             // minutos na temporada
+}
+state.bonds = { 'p3|p7': 62 }          // entrosamento entre dois jogadores, 0–100 (chave com os ids em ordem); par ausente = neutro (40)
+state.lineup += {
+  tactics: { style: 'balanced', pressing: 'mid', line: 'normal', tempo: 'normal' },
+  captainId: 'p1',
+}
+state.training += { intensity: 'normal' }      // 'light' | 'normal' | 'hard'
+state.board = { objective: { target: 4, text: 'Terminar entre os 4 primeiros' }, confidence: 60 }   // meta da temporada e confiança da diretoria e da torcida, 0–100
+state.offers = [ { id, playerId, fromTeamId, fromName, price, expiresRound } ]   // propostas de outros clubes por jogadores seus
+state.talks = { used: 0, max: 3 }              // conversas individuais por semana
+team += { style: { style, pressing, line, tempo, mentality }, coach: { name, profile }, form: 0 }   // cada adversário tem treinador e jeito de jogar
+match += { teamTalk: { pre: false, half: false }, opp: { mentality, changes: 0 } }                  // preleções usadas; como o adversário está jogando agora
+```
+
+Constantes novas: `TACTICS = { style: ['possession', 'balanced', 'counter', 'direct'], pressing: ['low', 'mid', 'high'], line: ['deep', 'normal', 'high'], tempo: ['slow', 'normal', 'fast'] }`, `ROLES`, `TRAITS` (cada um com `{ id, name, desc }` em português), `INTENSITIES`.
+
+## 10.2 Consultas
+
+```js
+chemistry(state) → { overall, lines: { def, mid, att }, links: [ { a, b, value } ], text }   // entrosamento dos 11 titulares; links = pares vizinhos na formação
+bond(state, aId, bId) → number
+playerMood(state, id) → { morale, label, reasons: [ { text, delta } ], wants: string | null }  // por que ele está assim, em frases curtas
+playerFitness(state, id) → { energy, sharpness, risk: 'baixo' | 'médio' | 'alto', text }
+playerSocial(state, id) → { friends: [ { id, value } ], rifts: [ { id, value } ] }             // até 3 de cada
+contractInfo(state, id) → { seasons, wage, demand: { wage, seasons }, willing: boolean, text }
+squadReport(state) → [ { severity: 'info' | 'warn' | 'bad', text, playerId? } ]                // o auxiliar avisa: cansados, insatisfeitos, pendurados, contrato vencendo, panelinha, capitão ausente
+scoutReport(state) → { opponent, coach, style, strengths: [string], weaknesses: [string], keyPlayer: { name, pos, text }, form: ['W','D','L'], suggestion: { tactics, mentality, text } } | null
+tacticsInfo(state) → { options: { style: [ { id, label, desc } ], pressing: […], line: […], tempo: […] }, fit: { score: 0–100, text }, load: { text } }   // quanto a tática casa com o elenco e quanto cansa
+objectives(state) → { text, target, position, status: 'acima' | 'na meta' | 'abaixo', confidence, text2 }
+talkOptions(state, id) → [ { id, label, hint } ]            // conversas possíveis agora com esse jogador (vazio se acabaram as da semana)
+teamTalkOptions(state, moment) → [ { id, label, hint } ]    // moment: 'pre' | 'half'; vazio se já usada
+difficulty(state) → { level: 'normal', text }               // reservado
+```
+
+## 10.3 Comandos (mesmo padrão `{ ok, … }` / `{ ok: false, reason }`)
+
+```js
+setTactics(state, { style?, pressing?, line?, tempo? })     // vale durante a partida também
+setCaptain(state, playerId)
+setTrainingIntensity(state, intensity)
+setPlayerRole(state, playerId, role)                        // promessa: ele passa a esperar esse tempo de jogo
+talkToPlayer(state, playerId, optionId) → { ok, text, effects: [string] }   // elogiar, cobrar, prometer chance, pedir paciência, acalmar briga…
+teamTalk(state, optionId) → { ok, text, effects: [string] }                 // preleção antes do jogo ou no intervalo
+renewContract(state, playerId) → { ok, wage, seasons }      // aceita a pedida de contractInfo
+respondOffer(state, offerId, accept) → { ok, price? }
+```
+
+## 10.4 O que tem que acontecer no jogo
+
+- **Entrosamento**: cresce entre quem joga junto e treina junto, mais rápido entre vizinhos de posição e entre amigos; cai com rodízio demais e com briga. Pesa na força dos setores. Contratação nova chega sem entrosamento.
+- **Relacionamento**: personalidades combinam ou se estranham; líder segura o vestiário; panelinha se forma; vender o amigo de alguém, barrar o capitão ou quebrar promessa tem custo. Dilemas (`pendingEvent`) nascem disso.
+- **Moral com motivo**: tempo de jogo contra o status combinado, resultado, conversa com o treinador, salário e contrato, amigos no time. `playerMood` explica.
+- **Cansaço de verdade**: energia cai com minutos, pressão alta, ritmo rápido e treino forte; cansado rende menos, sobretudo no 2º tempo, e se machuca mais. Quem não joga perde ritmo de jogo. Rodar o elenco é necessário, e o banco importa.
+- **Cartões e suspensão**, contratos que vencem, propostas de outros clubes, meta da diretoria com consequência (confiança, patrocínio, torcida).
+- **Tática com contrapartida**: cada estilo, pressão, linha e ritmo tem vantagem e custo, e casa melhor ou pior com o elenco e com o jeito do adversário (ex.: linha alta sofre com contra-ataque; pressão alta rouba a bola e cansa). O relatório do olheiro dá a pista; quem lê e ajusta leva vantagem real.
+- **Adversário que pensa**: cada treinador tem perfil, muda de postura conforme placar e tempo, mexe no time no 2º tempo, sente cansaço e fase ao longo da temporada. Os rivais se reforçam; quem sobe encontra liga mais forte.
+- **Dificuldade calibrada por lote**, com quatro perfis de gerente automático: parado (só escala), básico (melhor time, obras, compras), dedicado (roda elenco, conversa, lê o olheiro, cuida de contrato) e apelão (procura exploit). Alvos: o parado estaciona e chega a cair nas divisões de cima; o básico sobe devagar; o dedicado sobe uma divisão a cada 2 ou 3 temporadas e ganha perto de 50 a 60% dos jogos numa liga do seu tamanho; nenhuma escolha isolada (uma tática, um tipo de treino, comprar e vender) domina; o caixa não explode no fim.
