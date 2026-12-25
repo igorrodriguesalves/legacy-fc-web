@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Kit</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="../css/glass.css">
+<style>
+body{overflow:auto;background:
+ radial-gradient(circle at 80% 8%,#ffe9a8 0 6%,transparent 7%),
+ repeating-linear-gradient(115deg,#4fae4a 0 46px,#62c257 46px 92px)}
+body::before{content:'';position:fixed;inset:0;background:linear-gradient(#8fd3f5 0 16%,transparent 16%),
+ radial-gradient(circle at 20% 55%,#e2603f 0 60px,transparent 61px),radial-gradient(circle at 75% 40%,#f5f1e6 0 80px,transparent 81px),radial-gradient(circle at 60% 82%,#2c6fd1 0 90px,transparent 91px)}
+main{position:relative;max-width:430px;margin:0 auto;padding:12px;display:grid;gap:12px}
+main>.glass{padding:16px}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script></head><body><main id="m"></main>
+<script type="module">
+import * as k from '../js/ui/kit.js';
+const {h,icon}=k, m=document.getElementById('m');
+const team=(name,short,primary,secondary,isPlayer=false)=>({name,short,isPlayer,colors:{primary,secondary}});
+const btn=(c,l,i,d)=>h('button',{class:'btn '+c,disabled:d},i&&icon(i,19),l);
+k.applyClubColors({primary:'#0b7a80',secondary:'#f2c14e'});
+m.append(
+ h('section',{class:'glass stack'},h('h2',{class:'section-title'},'Vidro normal'),
+  h('div',{class:'cluster'},btn('btn--primary','Construir','hammer'),btn('','Neutro'),btn('btn--ghost','Fantasma'),btn('btn--danger btn--sm','Vender'),btn('btn--sm','Sem caixa','lock',true)),
+  h('div',{class:'cluster'},h('span',{class:'pill'},'Neutro'),...['good','warn','bad','info'].map(x=>h('span',{class:'pill pill--'+x},icon('circle-check'),x))),
+  h('div',{class:'segmented'},['Retranca','Equilibrado','Pra cima'].map((x,i)=>h('button',{'aria-pressed':i===1},x))),
+  btn('btn--primary btn--block','Jogar a rodada','play')),
+ h('section',{class:'glass glass--strong stack'},h('h2',{class:'section-title'},'Vidro forte'),
+  h('div',{class:'grid-3'},[['Caixa',k.money(12500)],['Folha',k.signed(-300)],['Torcida','1.240']].map(([a,b])=>h('div',{class:'card stat'},h('span',{class:'stat__label'},a),h('strong',{class:'stat__value'},b)))),
+  h('div',{class:'card card--flush'},[['Rogério Alves','GK',34,90],['Tião Prado','DEF',51,48],['Beto Lima','MID',66,20],['Juninho Paz','ATT',81,100]].map(([n,p,o,e])=>h('button',{class:'row row--tap'},k.posBadge(p),h('span',{class:'row__main'},h('span',{class:'row__title'},n),h('span',{class:'row__sub'},'Maestro, 30 anos'),k.meter(e)),h('span',{class:'row__end'},k.ovrBadge(o),icon('chevron-right',18))))),
+  h('div',{class:'cluster'},[20,40,55,70,80,95].map(k.ovrBadge)),
+  h('div',{class:'cluster'},k.formDots(['W','D','L','W','W']),...['#e5484d','#0a84ff','#ff9f0a','#8e5cf6'].map((c,i)=>h('span',{class:'tile',style:{'--tile':c}},icon(['heart-pulse','dumbbell','store','graduation-cap'][i])))),
+  h('div',{class:'cluster'},k.clubBadge(team('Legacy FC','LEG','#0b7a80','#f2c14e',true),56),...[['União','UNI','#b3262e','#fff'],['Porto Velho','PVE','#111','#fff'],['Ribeirão','RIB','#fff','#c22'],['Serrano','SER','#1d4ed8','#fde047'],['Vila Nova','VNV','#0f7a3d','#fff'],['Aurora','AUR','#ff8a00','#321'],['Atlas','ATL','#6d28d9','#fff']].map(a=>k.clubBadge(team(...a),40)),k.clubBadge(team('Legacy FC','LEG','#0b7a80','#f2c14e',true)))),
+ h('section',{class:'glass glass--tint stack'},h('h2',{class:'section-title'},'Vidro com tinta do clube'),h('p',{class:'muted'},'Texto secundário sobre a tinta.'),
+  h('div',{class:'field'},h('label',{for:'x'},'Nome'),h('input',{class:'input',id:'x',value:'Legacy FC'})),
+  h('div',{class:'cluster'},
+   h('button',{class:'btn btn--sm',id:'sheet',onClick:()=>k.openSheet({title:'Academia',content:h('div',{class:'stack'},h('p',{class:'muted'},'Recuperação de energia.'),h('div',{class:'card'},'Conteúdo')),actions:[{label:'Agora não',kind:'ghost'},{label:'Construir',kind:'primary'}]})},'Folha'),
+   h('button',{class:'btn btn--sm',id:'conf',onClick:()=>k.confirmDialog({title:'Vender Maestro?',text:'Ele sai do elenco agora. Você recebe R$ 3.500.',confirmLabel:'Vender',danger:true}).then(r=>k.toast(r?'Vendido':'Mantido',r?'good':undefined))},'Confirmação'),
+   h('button',{class:'btn btn--sm',id:'toast',onClick:()=>{k.toast('Obra da academia começou','good');k.toast('Falta caixa para o salário','bad')}},'Avisos'))));
+</script></body></html>

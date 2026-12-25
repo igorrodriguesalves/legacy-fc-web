@@ -1,0 +1,25 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Legacy FC: teste da cena</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;font:12px system-ui,sans-serif}#scene{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;left:8px;right:8px;bottom:8px;max-height:44%;overflow:auto;display:flex;flex-wrap:wrap;gap:4px;padding:8px;border-radius:16px;background:#101a24b8;color:#fff}body.clean #ui{display:none}
+#ui button{border:0;border-radius:9px;padding:7px 9px;background:#ffffff2b;color:#fff;font:inherit}#ui span{display:inline-flex;gap:2px;align-items:center}#log{width:100%}.tag{position:fixed;transform:translate(-50%,-100%);background:#101a24c0;color:#fff;border-radius:8px;padding:2px 6px;pointer-events:none}</style></head>
+<body><canvas id="scene"></canvas><div id="tags"></div><div id="ui"><div id="log">carregando…</div></div>
+<script type="module">
+import { createScene } from '../js/scene/index.js';
+const ids = ['stadium', 'pitch', 'gym', 'medical', 'academy', 'store', 'office'], $ = (s) => document.querySelector(s), log = (t) => { $('#log').textContent = t; };
+const T = (id, name, short, primary, secondary, isPlayer = false) => ({ id, name, short, colors: { primary, secondary }, atk: 30, mid: 30, def: 30, fans: 200, isPlayer });
+const state = window.state = { version: 1, club: { name: 'Legacy FC', short: 'LEG', colors: { primary: '#0b7a80', secondary: '#f2c14e' } }, teams: [T('t0', 'Legacy FC', 'LEG', '#0b7a80', '#f2c14e', true), T('t1', 'União da Serra', 'UDS', '#b3262e', '#f5f1e6')], buildings: Object.fromEntries(ids.map((i) => [i, { level: 0, buildWeeksLeft: 0 }])), match: null };
+const scene = window.scene = await createScene($('#scene'), { reducedMotion: new URLSearchParams(location.search).has('reduced') }); scene.onPick = (id) => { window.picked = id; log('toque: ' + id); scene.focus(id); };
+const sync = window.syncState = () => { scene.sync(state); log(ids.map((i) => i + ' ' + state.buildings[i].level).join(' · ')); };
+window.levels = (st, o = st, b = 0) => { ids.forEach((i) => { state.buildings[i] = { level: i === 'stadium' ? st : Math.min(3, o), buildWeeksLeft: b }; }); sync(); };
+window.startMatch = (isHome = true, fill = 0.8) => { state.match = { round: 0, homeId: isHome ? 't0' : 't1', awayId: isHome ? 't1' : 't0', isHome, half: 1, minute: 0, score: [0, 0], attendance: Math.round(1000 * fill), capacity: 1000, events: [] }; scene.sync(state); scene.setMode('match'); };
+window.endMatch = () => { scene.setMode('club'); state.match = null; sync(); };
+window.play = (type, side = 'home') => { const t = performance.now(); return scene.playHighlight({ type, side, minute: 10, score: [type === 'goal' ? 1 : 0, 0], text: '' }).then(() => { log(`${type}: ${Math.round(performance.now() - t)} ms`); return Math.round(performance.now() - t); }); };
+const ui = $('#ui'), btn = (id, label, fn, to = ui) => { const b = document.createElement('button'); b.id = id; b.textContent = label; b.onclick = fn; to.append(b); };
+ids.forEach((i) => { const s = document.createElement('span'); ui.append(s); s.append(i); const B = () => state.buildings[i], m = i === 'stadium' ? 5 : 3; btn(`${i}-down`, '−', () => { B().level = Math.max(0, B().level - 1); sync(); }, s); btn(`${i}-up`, '+', () => { B().level = Math.min(m, B().level + 1); sync(); }, s); btn(`${i}-build`, 'obra', () => { B().buildWeeksLeft = B().buildWeeksLeft ? 0 : 3; sync(); }, s); });
+const pal = [['#0b7a80', '#f2c14e'], ['#b3262e', '#f5f1e6'], ['#1f3f9c', '#ffffff'], ['#1a1a1a', '#e9e9e9'], ['#f5f5f5', '#c2242e'], ['#1c8a43', '#ffffff']]; let pi = 0;
+btn('colors', 'cores', () => { const [primary, secondary] = pal[++pi % pal.length]; state.club.colors = { primary, secondary }; state.teams[0].colors = state.club.colors; sync(); }); btn('home', 'jogo em casa', () => startMatch(true)); btn('away', 'jogo fora', () => startMatch(false)); btn('club', 'clube', () => endMatch()); btn('half', '2º tempo', () => { if (state.match) state.match.half = 3 - state.match.half; });
+for (const t of ['kickoff', 'goal', 'save', 'miss', 'foul', 'yellow', 'red', 'injury', 'halftime', 'fulltime']) btn('ev-' + t, t, () => play(t, Math.random() < 0.5 ? 'home' : 'away'));
+btn('insets', 'insets celular', () => scene.setInsets({ top: 70, bottom: 400 })); btn('noinsets', 'sem insets', () => scene.setInsets({})); btn('all', 'enquadrar', () => scene.focus(null)); btn('info', 'info', () => log(JSON.stringify(scene.info())));
+let tags = false; btn('tags-btn', 'âncoras', () => { tags = !tags; $('#tags').innerHTML = ''; }); setInterval(() => { if (tags) $('#tags').innerHTML = scene.anchors().filter((a) => a.visible).map((a) => `<div class="tag" style="left:${a.x}px;top:${a.y}px">${a.id}</div>`).join(''); }, 100);
+scene.setInsets({ top: 60, bottom: innerWidth < 900 ? innerHeight * 0.45 : 0 }); sync(); window.ready = true;
+</script></body></html>

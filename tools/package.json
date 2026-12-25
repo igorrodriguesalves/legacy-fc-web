@@ -1,0 +1,1 @@
+{"name":"legacy-fc-web-tools","private":true,"description":"Copias locais das libs da CDN, usadas so pelo teste headless.","dependencies":{"lucide":"^0.460.0","three":"^0.170.0"}}

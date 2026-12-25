@@ -1,0 +1,76 @@
+/* Aba Clube, etiquetas da maquete e Finanças. */
+.club-head { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 4px; }
+.club-head__name { font-size: 21px; font-weight: 750; line-height: 1.15; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.club-head p { font-size: 14px; }
+
+.next { display: grid; gap: 14px; }
+.next__teams { display: flex; align-items: center; gap: 13px; }
+.next__when { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--text-2); }
+.next__name { font-size: 19px; font-weight: 700; letter-spacing: -.015em; line-height: 1.2; }
+
+.work { gap: 11px; }
+.work .pill { padding: 2px 9px 2px 7px; }
+.work__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.work__sub { display: flex; align-items: baseline; gap: 9px; margin-top: 3px; }
+.work__sub .level-dots { flex: none; transform: translateY(-1px); }
+.level-dots { display: inline-flex; gap: 4px; }
+.level-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(0, 0, 0, .25); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .42); }
+.level-dots .on { background: #fff; box-shadow: 0 0 6px rgba(255, 255, 255, .5); }
+.level-dots .wip { background: var(--warn); box-shadow: none; animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+
+.news__text { display: block; line-height: 1.35; }
+.news .row__sub { margin-top: 1px; }
+
+.work-hero { display: flex; align-items: center; gap: 14px; }
+.work-hero__level { display: block; font-size: 18px; line-height: 1.25; margin-bottom: 5px; }
+.work-hero .level-dots i { width: 9px; height: 9px; }
+.compare { display: flex; align-items: center; gap: 12px; }
+.compare__side { flex: 1; min-width: 0; }
+.compare__side strong { display: block; margin-top: 2px; line-height: 1.3; }
+.compare__side--next strong { color: var(--good-ink); }
+.work-facts .stat__value { font-size: 16px; }
+.work-reason { display: flex; align-items: center; gap: 8px; color: var(--warn-ink); font-weight: 600; }
+.work-wip { display: grid; justify-items: start; gap: 6px; }
+.ticket { display: grid; gap: 8px; }
+.ticket__row { display: flex; align-items: center; gap: 10px; }
+.ticket__note { font-size: 13.5px; }
+.stepper { display: flex; align-items: center; gap: 4px; }
+.stepper__value { min-width: 64px; text-align: center; font-size: 18px; }
+
+/* etiquetas: sem backdrop-filter, porque se movem a cada quadro */
+.shell > .tags { position: absolute; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
+.tag {
+  position: absolute; left: 0; top: 0;
+  display: flex; align-items: center; gap: 6px;
+  height: 32px; padding: 0 10px 0 4px;
+  border: 0; border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .05) 55%), rgba(18, 27, 33, .58);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .62), inset 0 0 0 .5px rgba(255, 255, 255, .34), 0 5px 14px -4px rgba(0, 0, 0, .55);
+  font-size: 14px; cursor: pointer;
+  opacity: 0; visibility: hidden; transition: opacity .22s, visibility .22s;
+}
+.tag::after { content: ''; position: absolute; inset: -6px -2px; }
+.tag.is-on { opacity: 1; visibility: visible; pointer-events: auto; }
+.tag__icon { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--tile); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45); }
+.tag.is-wip > svg { color: var(--warn-ink); }
+
+/* finanças */
+.cash { padding: 0 4px; }
+.cash__value { font-size: 40px; font-weight: 750; letter-spacing: -.03em; line-height: 1.1; }
+.money-lines { display: grid; gap: 11px; }
+.money-line { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 5px 10px; }
+.money-line > svg { color: var(--text-2); }
+.money-line > i { grid-column: 2 / -1; height: 5px; border-radius: 9px; background: var(--good); }
+.money-line--out > i { background: var(--bad); }
+.money-net { display: flex; justify-content: space-between; margin-top: 13px; padding-top: 11px; border-top: 1px solid var(--line); font-weight: 650; }
+.money-net strong { font-size: 17px; }
+.chart { width: 100%; height: auto; touch-action: pan-y; overflow: visible; }
+.chart text { fill: var(--text-2); font: 11.5px var(--font); font-variant-numeric: tabular-nums; }
+.chart__grid { stroke: rgba(255, 255, 255, .1); }
+.chart__zero { stroke: rgba(255, 255, 255, .42); }
+.chart__line { fill: none; stroke: var(--club-ink); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.chart__cursor { stroke: rgba(255, 255, 255, .4); }
+.chart__dot { fill: #fff; stroke: var(--club-ink); stroke-width: 3; }
+.chart__caption { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: 13.5px; }
+.chart__caption strong { font-size: 17px; }
