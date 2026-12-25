@@ -26,10 +26,15 @@ export function checkState(state) {
   int(state.club.fansMood, 0, 100, 'fansMood');
   int(state.club.reputation, 0, 100, 'reputation');
   int(state.season.division, 0, 5, 'division');
-  int(state.season.round, 0, 14, 'round');
-  assert.equal(state.teams.length, 8);
-  assert.equal(new Set(state.teams.map((t) => t.id)).size, 8);
-  assert.equal(new Set(state.teams.map((t) => t.short)).size, 8);
+  int(state.season.round, 0, state.season.totalRounds, 'round');
+  const n = state.teams.length;
+  assert.equal(state.season.totalRounds, (n - 1) * 2);
+  assert.equal(state.season.fixtures.length, state.season.totalRounds);
+  for (const key of ['id', 'name', 'short']) assert.equal(new Set(state.teams.map((t) => t[key])).size, n, key);
+  for (const t of state.teams) {
+    int(t.stadiumLevel, 0, 5, 'stadiumLevel');
+    int(t.stadiumStyle, 0, t.isPlayer ? 0 : 2, 'stadiumStyle');
+  }
   for (const t of state.teams) for (const k of ['atk', 'mid', 'def']) int(t[k], 1, 99, `${t.name}.${k}`);
   const real = state.squad.filter((p) => !p.temp);
   assert.ok(real.length >= 14 && real.length <= 25, `elenco com ${real.length}`);

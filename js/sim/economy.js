@@ -3,7 +3,8 @@ import { clamp, fail, totalWages } from './util.js';
 import { nextFixture, recentForm } from './league.js';
 import { BUILDINGS, storeIncomeAt, totalUpkeep } from './buildings.js';
 
-export const stadiumCapacity = (state) => BUILDINGS.stadium.capacity[state.buildings.stadium.level];
+export const capacityOf = (level) => BUILDINGS.stadium.capacity[level];
+export const stadiumCapacity = (state) => capacityOf(state.buildings.stadium.level);
 export const refPrice = (state) => BALANCE.refPrice[state.season.division];
 export const priceLimits = (state) => ({ min: 1, max: refPrice(state) * 4 });
 
@@ -32,6 +33,10 @@ export function ticketDemand(state, fixture) {
   const price = Math.exp(-1.25 * (ticketPrice / refPrice(state) - 1));
   return base * mood * form * rival * Math.min(1.6, price);
 }
+
+// Jogo fora: estádio do mandante, com procura do tamanho da divisão e da torcida dele.
+export const awayDemand = (state, home) => BALANCE.awayCrowd[state.season.division]
+  * (0.6 + 0.4 * (home.fans / BALANCE.teamFans[state.season.division])) + state.club.fans * 0.03;
 
 export const expectedAttendance = (state, fixture) => Math.min(stadiumCapacity(state), Math.round(ticketDemand(state, fixture)));
 

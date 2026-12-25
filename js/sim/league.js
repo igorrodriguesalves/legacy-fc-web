@@ -1,19 +1,38 @@
-import { shuffle } from './rng.js';
-import { PLAYER_TEAM_ID } from './constants.js';
+import { hashString, shuffle } from './rng.js';
+import { BALANCE, DIVISIONS, PLAYER_TEAM_ID } from './constants.js';
 
 export const teamById = (state, id) => state.teams.find((t) => t.id === id) ?? null;
 export const playerTeam = (state) => state.teams.find((t) => t.isPlayer);
 
-// Turno e returno pelo método do círculo; seu time estreia em casa e alterna o mando.
+// Regras da liga em andamento. Save antigo pode ter 8 times em qualquer divisão, com só o último caindo.
+export function divisionInfo(state) {
+  const { id, name, teams, promote, relegate } = DIVISIONS[state.season.division];
+  const size = state.teams.length;
+  return { id, name, teams: size, rounds: state.season.totalRounds, promote, relegate: size === teams ? relegate : Math.min(relegate, 1) };
+}
+
+// Estádio do adversário: cada divisão tem dois níveis possíveis; torcida e força decidem.
+export function stadiumLevelFor(team, division) {
+  const [small, big] = BALANCE.awayLevels[division];
+  const force = (team.atk + team.mid + team.def) / 3 - BALANCE.strength[division];
+  return team.fans / BALANCE.teamFans[division] + force / 25 >= BALANCE.bigClub[division] ? big : small;
+}
+
+// Estilo do estádio (0 a 2): sorteio próprio do clube, sem gastar o gerador da partida. Seu estádio é sempre 0.
+export const stadiumStyleFor = (state, team) => (team.isPlayer ? 0 : hashString(`${state.sim.seed}:estadio:${team.id}:${team.name}`) % 3);
+
+// Turno e returno pelo método do círculo, para qualquer número par de times.
+// Seu time estreia em casa e alterna o mando; os outros alternam, com raras sequências.
 export function makeFixtures(rng, ids) {
   const others = shuffle(rng, ids.filter((id) => id !== PLAYER_TEAM_ID));
   const rounds = [];
-  for (let r = 0; r < 7; r++) {
+  const n = ids.length;
+  for (let r = 0; r < n - 1; r++) {
     const row = [PLAYER_TEAM_ID, ...others.slice(r), ...others.slice(0, r)];
     const games = [];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < n / 2; i++) {
       const a = row[i];
-      const b = row[7 - i];
+      const b = row[n - 1 - i];
       const aHome = i === 0 ? r % 2 === 0 : i % 2 === 1;
       games.push({ homeId: aHome ? a : b, awayId: aHome ? b : a, score: null });
     }

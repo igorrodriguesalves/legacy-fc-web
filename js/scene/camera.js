@@ -8,7 +8,7 @@ const FOV = 24;
 export class Rig {
   constructor(canvas) {
     this.canvas = canvas; this.camera = new THREE.PerspectiveCamera(FOV, 1, 20, 900); this.w = this.h = 1; this.insets = { top: 0, right: 0, bottom: 0, left: 0 };
-    this.cur = { x: 0, y: 0, z: 0, d: 260, yaw: 0.34, pitch: 0.88, ox: 0, oy: 0 }; this.des = { ...this.cur }; this.rate = 3.2; this.mode = 'all'; this.enabled = true; this.fitD = 260; this.vel = { x: 0, z: 0 }; this.shake = 0; this.onTap = null; this.moving = 0; this.points = [];
+    this.cur = { x: 0, y: 0, z: 0, d: 260, yaw: 0.34, pitch: 0.88, ox: 0, oy: 0, fov: FOV }; this.des = { ...this.cur }; this.rate = 3.2; this.mode = 'all'; this.enabled = true; this.fitD = 260; this.vel = { x: 0, z: 0 }; this.shake = 0; this.onTap = null; this.moving = 0; this.points = [];
     this.bind();
   }
   resize(w, h) { this.w = w; this.h = h; this.camera.aspect = w / h; }
@@ -26,8 +26,8 @@ export class Rig {
     }
     return { x: T[0], y: 0, z: T[2], d };
   }
-  frameAll() { const f = this.fit(this.points, 0.34, 0.88); this.fitD = f.d; Object.assign(this.des, f, { yaw: 0.34, pitch: 0.88 }); this.mode = 'all'; this.rate = 3.2; this.vel.x = this.vel.z = 0; }
-  frameBox(p, h) { const q = []; for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const y of [0, h]) q.push([p.x + sx * p.w / 2, y, p.z + sz * p.d / 2]); const f = this.fit(q, 0.42, 0.84, 0.86, 0.8); f.d = Math.max(f.d, 48); Object.assign(this.des, f, { yaw: 0.42, pitch: 0.84 }); this.mode = 'focus'; this.box = [p, h]; this.rate = 3.4; this.vel.x = this.vel.z = 0; }
+  frameAll() { const f = this.fit(this.points, 0.34, 0.88); this.fitD = f.d; Object.assign(this.des, f, { yaw: 0.34, pitch: 0.88, fov: FOV }); this.mode = 'all'; this.rate = 3.2; this.vel.x = this.vel.z = 0; }
+  frameBox(p, h) { const q = []; for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const y of [0, h]) q.push([p.x + sx * p.w / 2, y, p.z + sz * p.d / 2]); const f = this.fit(q, 0.42, 0.84, 0.86, 0.8); f.d = Math.max(f.d, 48); Object.assign(this.des, f, { yaw: 0.42, pitch: 0.84, fov: FOV }); this.mode = 'focus'; this.box = [p, h]; this.rate = 3.4; this.vel.x = this.vel.z = 0; }
   relayout() { this.setOffset(); if (this.mode === 'all') this.frameAll(); else if (this.mode === 'focus') this.frameBox(...this.box); else if (this.mode === 'free') { this.fitD = this.fit(this.points, 0.34, 0.88).d; this.limit(); } }
   snap() { Object.assign(this.cur, this.des); }
   limit() { const D = this.des, z = clamp((this.fitD * 1.12 - D.d) / (this.fitD * 0.55), 0, 1); D.d = clamp(D.d, Math.min(52, this.fitD * 0.4), this.fitD * 1.12); D.x = clamp(D.x, -LOT.hw * (0.2 + 0.72 * z), LOT.hw * (0.2 + 0.72 * z)); D.z = clamp(D.z, -LOT.hd * (0.2 + 0.72 * z), LOT.hd * (0.2 + 0.72 * z)); D.y = 0; }
@@ -54,7 +54,7 @@ export class Rig {
   }
   apply(dt = 0) {
     const K = this.cur, c = this.camera, { f } = this.basis(K.yaw, K.pitch); let sx = 0, sy = 0; if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt); const a = this.shake * 0.5; sx = Math.sin(performance.now() * 0.05) * a; sy = Math.cos(performance.now() * 0.043) * a; }
-    c.position.set(K.x - f[0] * K.d + sx, K.y - f[1] * K.d + sy, K.z - f[2] * K.d); c.lookAt(K.x + sx, K.y + sy, K.z); c.near = Math.max(4, K.d * 0.2); c.far = K.d + 260;
+    c.position.set(K.x - f[0] * K.d + sx, K.y - f[1] * K.d + sy, K.z - f[2] * K.d); c.lookAt(K.x + sx, K.y + sy, K.z); c.fov = K.fov; c.near = this.mode === 'match' ? clamp(K.d * 0.1, 0.6, 6) : Math.max(4, K.d * 0.2); c.far = K.d + 260;
     c.setViewOffset(this.w, this.h, K.ox, K.oy, this.w, this.h); c.updateMatrixWorld();
   }
 }

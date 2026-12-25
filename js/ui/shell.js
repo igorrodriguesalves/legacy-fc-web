@@ -2,6 +2,7 @@
 import { h, icon, money, clubBadge, openSheet, confirmDialog, openSheetCount, toast, emptyState, applyClubColors, SIDE_PANEL } from './kit.js';
 import { askEvent, showLines } from './dialogs.js';
 import { openFinance } from './screens/finance.js';
+import { audio } from '../audio/index.js';
 
 const TABS = [
   { id: 'club', label: 'Clube', icon: 'stadium' },
@@ -17,6 +18,14 @@ const SAVE_TEXT = {
 };
 const MARGIN = 8;
 const HEADER = 76; // quanto do conteúdo aparece no peek
+
+// todo clique acorda o áudio: o navegador só deixa tocar dentro de um gesto
+document.addEventListener('click', (e) => {
+  audio.unlock();
+  const b = e.target.closest?.('button');
+  if (!b || b.disabled || b.matches('.panel__handle, #set-mute, [data-act="sound"]')) return;
+  audio.ui(b.matches('.btn--primary') ? 'confirm' : 'tap');
+}, true);
 
 export function createShell({ ui, sim, scene, save, onNewGame }) {
   let running = false;
@@ -71,6 +80,7 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
 
   // ---------- HUD ----------
   let shownMoney = null;
+  let shownWorks = null;     // obras em andamento
   function renderHud() {
     const { club, season } = ctx.state;
     applyClubColors(club.colors);
@@ -82,7 +92,11 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
     if (shownMoney != null && shownMoney !== club.money && hudMoney.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       hudMoney.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 380, easing: 'ease-out' });
     }
+    if (shownMoney != null && club.money > shownMoney) audio.ui('cash');
     shownMoney = club.money;
+    const works = Object.values(ctx.state.buildings).filter((b) => b.buildWeeksLeft > 0).length;
+    if (shownWorks != null && works > shownWorks) audio.ui('build');
+    shownWorks = works;
     const round = Math.min(season.round + 1, season.totalRounds);
     hudSeason.replaceChildren(
       h('strong', null, sim.DIVISIONS[season.division].name),
@@ -220,7 +234,7 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
 
   function leave() {
     if (current && current.view && current.view.unmount) safe(() => current.view.unmount());
-    if (current && current.id === 'match') safe(() => scene.setMode('club'));
+    if (current && current.id === 'match') { safe(() => scene.setMode('club')); audio.enterClub(); }
     current = null;
     root.replaceChildren();
   }
@@ -265,12 +279,43 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
   }
   save.onStatus((st) => { saveStatus = st; renderSaveRow(); });
 
+  /** Volume, mudo e narração. Os ajustes ficam guardados no aparelho. */
+  function soundRows() {
+    const vol = h('input', {
+      id: 'set-volume', class: 'slider', type: 'range', min: 0, max: 100, step: 1, 'aria-label': 'Volume',
+      onInput: () => { audio.setVolume(vol.value / 100); if (audio.muted && vol.value > 0) audio.setMuted(false); paint(); },
+      onChange: () => audio.ui('confirm'),
+    });
+    vol.value = Math.round(audio.volume * 100);
+    const flip = (id, label, onClick) => h('button', { id, class: 'switch', type: 'button', role: 'switch', 'aria-label': label, onClick }, h('i'));
+    const mute = flip('set-mute', 'Som do jogo', () => { audio.setMuted(!audio.muted); audio.unlock(); paint(); });
+    const radio = flip('set-narration', 'Narração de rádio', () => { audio.setNarration(!audio.narration); paint(); });
+    const out = h('strong', { class: 'num' });
+    const ic = h('span', { class: 'tile', style: { '--tile': '#8a5cf0' } });
+    function paint() {
+      out.textContent = vol.value + '%';
+      vol.style.setProperty('--v', vol.value + '%');
+      vol.classList.toggle('is-off', audio.muted);
+      ic.replaceChildren(icon(audio.muted ? 'volume-x' : 'volume-2'));
+      mute.setAttribute('aria-checked', String(!audio.muted));
+      radio.setAttribute('aria-checked', String(audio.narration));
+    }
+    paint();
+    return h('div', { class: 'card card--flush' },
+      h('div', { class: 'row' }, ic, h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, 'Som do jogo')), h('span', { class: 'row__end' }, mute)),
+      h('div', { class: 'row' }, h('span', { class: 'tile', style: { '--tile': '#2f86d6' } }, icon('sliders-horizontal')),
+        h('span', { class: 'row__main' }, h('span', { class: 'row__title volume__t' }, 'Volume', out), vol)),
+      audio.canNarrate && h('div', { class: 'row' }, h('span', { class: 'tile', style: { '--tile': '#d7791e' } }, icon('radio')),
+        h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, 'Narração de rádio'), h('span', { class: 'row__sub' }, 'Fala os gols, as expulsões, o intervalo e o fim')), h('span', { class: 'row__end' }, radio)));
+  }
+
   function openSettings() {
     settingsRow = h('div', { class: 'row' });
     renderSaveRow();
     const sheet = openSheet({
       title: 'Ajustes',
       content: h('div', { class: 'stack' },
+        audio.supported && soundRows(),
         h('div', { class: 'card card--flush' }, settingsRow,
           h('button', { class: 'row row--tap', type: 'button', id: 'new-game', onClick: async () => {
             const ok = await confirmDialog({
@@ -298,7 +343,8 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
     start(state) {
       running = true;
       ctx.state = state;
-      shownMoney = null;
+      shownMoney = shownWorks = null;
+      audio.enterClub();
       frame.hidden = false;
       renderHud();
       safe(() => { scene.setMode('club'); scene.focus(null); });
@@ -312,6 +358,7 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
       leave();
       setImmersive(false);
       running = false;
+      audio.leaveClub();
       frame.hidden = true;
     },
   };

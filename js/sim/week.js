@@ -1,7 +1,7 @@
-import { BALANCE, DIVISIONS, PLAYER_TEAM_ID } from './constants.js';
+import { BALANCE, DIVISIONS, PLAYER_TEAM_ID, TRAINING_ROUNDS } from './constants.js';
 import { chance } from './rng.js';
-import { addNews, book, brl, clamp, emptyLedger, fail, totalWages } from './util.js';
-import { leagueTable, positionOf, teamById } from './league.js';
+import { addNews, book, brl, clamp, emptyLedger, fail, niceMoney, totalWages } from './util.js';
+import { divisionInfo, leagueTable, positionOf, teamById } from './league.js';
 import { findPlayer, realSquad, removeTemps, syncTeam } from './lineup.js';
 import { simulateScore } from './engine.js';
 import { advanceBuildings, BUILDINGS, totalUpkeep } from './buildings.js';
@@ -128,6 +128,7 @@ function updateSquad(state, match, diff, lines) {
   const gym = state.buildings.gym.level;
   const pitch = BUILDINGS.pitch.growth[state.buildings.pitch.level];
   const played = new Set([...match.sim.slots.map((s) => s.id), ...state.lineup.starters, ...match.onPitch]);
+  const pace = (TRAINING_ROUNDS / state.season.totalRounds) ** 0.85;
   const grown = [];
   for (const p of realSquad(state)) {
     const onField = played.has(p.id);
@@ -141,7 +142,7 @@ function updateSquad(state, match, diff, lines) {
       if (p.injuredWeeks === 0) lines.push(`${p.nick} está recuperado de lesão.`);
     } else {
       const gap = clamp((p.pot - p.ovr) / 10, 0.25, 1.2);
-      const amount = 0.2 * ageGrowth(p.age) * gap * pitch * focus.growth * (onField ? 1.25 : 0.85);
+      const amount = 0.2 * pace * ageGrowth(p.age) * gap * pitch * focus.growth * (onField ? 1.25 : 0.85);
       if (develop(p, amount)) grown.push(p);
     }
     p.energy = clamp(Math.round(p.energy + 10 + gym * 3 + focus.energy + (100 - p.energy) * 0.25), 0, 100);
@@ -175,7 +176,7 @@ function updateFans(state, match, diff, opponent) {
   club.fansMood = clamp(Math.round(club.fansMood + mood + (55 - club.fansMood) * 0.06 - expensive), 0, 100);
 
   const target = BALANCE.fansTarget[div] * (0.35 + club.fansMood / 110);
-  const bonus = diff > 0 ? 0.012 : diff < 0 ? -0.008 : 0;
+  const bonus = diff > 0 ? 0.007 : diff < 0 ? -0.005 : 0;
   club.fans = Math.max(60, Math.round(club.fans + (target - club.fans) * 0.045 + club.fans * bonus));
 
   const base = BALANCE.reputation[div];
@@ -184,8 +185,11 @@ function updateFans(state, match, diff, opponent) {
   club.reputation = clamp(club.reputation, 0, 100);
 }
 
-export function seasonPrize(division, position) {
-  return BALANCE.prizeByPosition[position - 1] * BALANCE.prize[division];
+export function seasonPrize(division, position, teams) {
+  const table = BALANCE.prizeByPosition;
+  const x = ((position - 1) * (table.length - 1)) / (teams - 1);
+  const i = Math.min(Math.floor(x), table.length - 2);
+  return niceMoney((table[i] + (table[i + 1] - table[i]) * (x - i)) * BALANCE.prize[division]);
 }
 
 function closeSeason(state) {
@@ -193,11 +197,12 @@ function closeSeason(state) {
   const position = positionOf(state, PLAYER_TEAM_ID);
   const div = season.division;
   const last = DIVISIONS.length - 1;
+  const { teams, promote, relegate } = divisionInfo(state);
   const champion = position === 1;
-  const promoted = position <= 2 && div < last;
-  const relegated = position === 8 && div > 0;
+  const promoted = position <= promote;
+  const relegated = position > teams - relegate;
   const next = div + (promoted ? 1 : relegated ? -1 : 0);
-  const prize = seasonPrize(div, position);
+  const prize = seasonPrize(div, position, teams);
   const name = DIVISIONS[div].name;
   const lines = [];
   if (champion && div === last) lines.push('Campeão do Mundial! O terreno que seu pai deixou virou a casa do melhor time do planeta.');

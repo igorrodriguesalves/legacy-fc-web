@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mesa de som</title>
+<!-- Toca tudo ao vivo e também renderiza fora do tempo real: await render('gol-casa', 10) devolve o WAV em base64.
+     render(nome, segundos, { att, cap, level, files: false }) troca o público ou simula a falta dos arquivos. -->
+<link rel="stylesheet" href="../css/glass.css">
+<style>
+  html, body { height: auto; overflow: auto; }
+  body { background: linear-gradient(#2b6a80, #1d4a34); background-attachment: fixed; padding: 16px; }
+  main { max-width: 760px; margin: auto; } .glass { padding: 16px; } .cluster .btn { padding: 0 14px; }
+  label { display: grid; grid-template-columns: 90px 1fr 80px; gap: 10px; align-items: center; } input { width: 100%; }
+</style>
+</head>
+<body>
+<main class="glass stack">
+  <h2>Mesa de som</h2>
+  <label>Público <input id="att" type="range" min="0" max="5" step="0.05" value="1.9"><b id="att-v" class="num"></b></label>
+  <label>Estádio <input id="level" type="range" min="0" max="5" step="1" value="1"><b id="level-v" class="num"></b></label>
+  <label>Volume <input id="vol" type="range" min="0" max="1" step="0.01"><b id="vol-v" class="num"></b></label>
+  <div id="btns" class="stack"></div>
+  <p id="status" class="muted" role="status"></p>
+</main>
+<script type="module">
+import { audio } from '../js/audio/index.js';
+import { Engine } from '../js/audio/engine.js';
+import { MatchSound } from '../js/audio/match.js';
+import { ClubAmbience } from '../js/audio/club.js';
+
+const $ = (id) => document.getElementById(id);
+const VARZEA = { attendance: 80, capacity: 300, stadiumLevel: 1 };
+const MEDIO = { attendance: 1500, capacity: 2500, stadiumLevel: 2 };
+const ARENA = { attendance: 58000, capacity: 60000, stadiumLevel: 5 };
+const w = (kind) => ({ type: 'whistle', kind });
+/** Como a cena solta os fogos: vários rojões e a bomba. */
+const fire = (t, x) => [...Array.from({ length: 12 }, (_, i) => [t + i * 0.15, { type: 'firework-launch', x: x + (i % 3) * 0.1 }]), ...Array.from({ length: 12 }, (_, i) => [t + 0.8 + i * 0.15, { type: 'firework-burst', x: x + (i % 3) * 0.1, size: 0.45 }]), [t + 3, { type: 'firework-burst', x, size: 1 }]];
+const GOAL = (fw) => [[0.2, { type: 'attack', side: 'home', danger: 0.9 }], [0.8, { type: 'kick', power: 0.95, x: 0.5 }], [1.15, { type: 'net', x: 0.8 }], [1.17, { type: 'goal', side: 'home' }], ...(fw ? [...fire(1.7, -0.5), ...fire(3.6, 0.6)] : [])];
+
+// nome: { m: público, on: [[t, cue]], solo?: barramento, at: segundo em que a gravação começa }
+const only = (type, extra) => ({ solo: 'fx', on: [[0.1, { type, x: 0, ...extra }]], s: 2 });
+const SCENES = {
+  'batucada-varzea': { m: VARZEA, solo: 'drums', skip: 1, s: 8, heat: 0.6 },
+  'batucada-media': { m: MEDIO, solo: 'drums', skip: 1, s: 8, heat: 0.7 },
+  'batucada-arena': { m: ARENA, solo: 'drums', skip: 1, s: 8, heat: 0.9 },
+  'cama-varzea': { m: VARZEA, solo: 'crowd', skip: 2, s: 10 },
+  'cama-arena': { m: ARENA, solo: 'crowd', skip: 2, s: 10, on: [[5, { type: 'attack', side: 'home', danger: 1 }]] },
+  'jogo-varzea': { m: VARZEA, skip: 2, s: 10 },
+  'jogo-arena': { m: ARENA, skip: 2, s: 10 },
+  'gol-casa': { m: ARENA, skip: 3, s: 10, on: GOAL(true) },
+  'gol-casa-sem-fogos': { m: ARENA, skip: 3, s: 10, on: GOAL(false) },
+  'gol-casa-varzea': { m: VARZEA, skip: 3, s: 10, on: GOAL(false) },
+  'gol-sofrido': { m: ARENA, skip: 3, s: 10, on: [[1.17, { type: 'goal', side: 'away' }]] },
+  'gol-sofrido-varzea': { m: VARZEA, skip: 3, s: 10, on: [[1.17, { type: 'goal', side: 'away' }]] },
+  'gol-so-gravacao': { m: ARENA, solo: 'crowd', skip: 3, s: 10, on: GOAL(false) },
+  'gol-so-bateria': { m: ARENA, solo: 'drums', skip: 3, s: 10, on: GOAL(false) },
+  'gol-so-fogos': { m: ARENA, solo: 'fire', skip: 3, s: 10, on: GOAL(true) },
+  'entrada': { m: ARENA, skip: 2, s: 14, on: [[0.5, { type: 'entrance' }], [4.2, w('start')]] },
+  '12-por-1': { m: ARENA, solo: 'fire', s: 6, run: (m) => m.rockets(-0.3) },
+  'apito-inicio': only('whistle', { kind: 'start' }), 'apito-falta': only('whistle', { kind: 'foul' }),
+  'apito-intervalo': { ...only('whistle', { kind: 'half' }), s: 3.5 }, 'apito-fim': { ...only('whistle', { kind: 'end' }), s: 3.5 },
+  'trave': only('post'), 'rede': only('net'), 'luva': only('save'), 'cabecada': only('header'), 'dividida': only('tackle'), 'quique': only('bounce'),
+  'passe': only('kick', { power: 0.3 }), 'chute': only('kick', { power: 1 }),
+  'quase-gol': { m: ARENA, solo: 'crowd', skip: 2, s: 5, on: [[0.5, { type: 'near', side: 'home', kind: 'post' }]] },
+  'quase-gol-varzea': { m: VARZEA, solo: 'crowd', skip: 2, s: 5, on: [[0.5, { type: 'near', side: 'home', kind: 'miss' }]] },
+  'defesa': { m: ARENA, solo: 'crowd', skip: 2, s: 5, on: [[0.5, { type: 'near', side: 'away', kind: 'save' }]] },
+  'vaia': { m: ARENA, solo: 'crowd', skip: 2, s: 5, on: [[0.5, { type: 'card', side: 'home', color: 'red' }]] },
+  'falta': { m: ARENA, solo: 'crowd', skip: 2, s: 5, on: [[0.5, { type: 'foul', side: 'home' }]] },
+  'intervalo': { m: ARENA, skip: 3, s: 12, on: [[0.5, w('half')], [0.6, { type: 'halftime' }]] },
+  'fim-vitoria': { m: ARENA, skip: 3, s: 12, on: [[0.5, w('end')], [2, { type: 'fulltime', winner: 'home' }]] },
+  'fim-derrota': { m: ARENA, skip: 3, s: 12, on: [[0.5, w('end')], [2, { type: 'fulltime', winner: 'away' }]] },
+  'clube': { club: true, s: 24 },
+  'ui-tap': { ui: 'ui-tap', g: 0.05, s: 0.6 }, 'ui-confirm': { ui: 'ui-confirm', g: 0.085, s: 0.8 }, 'ui-cash': { ui: 'ui-cash', g: 0.075, s: 0.8 }, 'ui-build': { ui: 'ui-build', g: 0.16, s: 0.9 }, 'ui-error': { ui: 'ui-error', g: 0.09, s: 0.8 },
+};
+
+function wav(ab, from) {
+  const L = ab.getChannelData(0), R = ab.getChannelData(1), a = Math.floor(from * ab.sampleRate), n = L.length - a, dv = new DataView(new ArrayBuffer(44 + n * 4));
+  const str = (o, s) => [...s].forEach((c, i) => dv.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); dv.setUint32(4, 36 + n * 4, true); str(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 2, true);
+  dv.setUint32(24, ab.sampleRate, true); dv.setUint32(28, ab.sampleRate * 4, true); dv.setUint16(32, 4, true); dv.setUint16(34, 16, true); str(36, 'data'); dv.setUint32(40, n * 4, true);
+  for (let i = 0; i < n; i++) { dv.setInt16(44 + i * 4, Math.max(-1, Math.min(1, L[a + i])) * 32767, true); dv.setInt16(46 + i * 4, Math.max(-1, Math.min(1, R[a + i])) * 32767, true); }
+  const u = new Uint8Array(dv.buffer); let s = '';
+  for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768));
+  return btoa(s);
+}
+
+/** Mesmo motor do jogo, com o relógio do OfflineAudioContext parando a cada 50 ms para a agenda rodar. */
+window.render = async (name, seconds, opt = {}) => {
+  const sc = SCENES[name];
+  if (!sc) throw new Error('sem cena ' + name);
+  const skip = sc.skip || 0, total = skip + (seconds || sc.s || 6), sr = 44100;
+  const ctx = new OfflineAudioContext(2, Math.ceil(total * sr), sr), e = new Engine(ctx);
+  e.deterministic = true;
+  if (opt.files !== false && !sc.ui) await Promise.all([e.load('gol', '../assets/audio/mineirao-comemoracao.mp3'), e.load('laco', '../assets/audio/torcida-laco.mp3')]);
+  const info = { ...(sc.m || { attendance: 0, stadiumLevel: 2 }), isHome: opt.isHome ?? true };
+  if (opt.att != null) info.attendance = opt.att;
+  if (opt.level != null) info.stadiumLevel = opt.level;
+  const m = sc.club || sc.ui ? null : new MatchSound(e, info), club = sc.club ? new ClubAmbience(e) : null;
+  e.solo = sc.solo || null;
+  if (sc.solo) for (const [k, b] of Object.entries(e.bus)) if (k !== sc.solo) b.gain.value = 0;
+  const log = [];
+  let cues = (sc.on || []).map(([t, c]) => [t + skip, c]).sort((a, b) => a[0] - b[0]), ran = false, voices = 0;
+  const step = () => {
+    while (cues.length && cues[0][0] <= ctx.currentTime + 0.001) m.cue(cues.shift()[1]);
+    if (!ran && ctx.currentTime >= skip) { ran = true; if (sc.run) sc.run(m); if (sc.ui) e.play(sc.ui, { gain: sc.g, bus: 'ui', t: 0.1 }); }
+    if (sc.heat && m) m.heat = sc.heat;
+    e.tick(); if (m) m.tick(); if (club) club.tick(ctx.currentTime + 0.3);
+    voices = Math.max(voices, e.live.length);
+  };
+  step();
+  for (let t = 0.05; t < total - 0.01; t += 0.05) ctx.suspend(t).then(() => { try { step(); } catch (err) { log.push(String(err.stack || err)); } ctx.resume(); });
+  const out = await ctx.startRendering();
+  if (log.length) throw new Error(log[0]);
+  window.lastVoices = voices;
+  return wav(out, skip);
+};
+/** Quanto custa gerar cada som, em ms. */
+window.cost = () => {
+  const e = new Engine(new OfflineAudioContext(2, 100, 48000)), m = new MatchSound(e, ARENA), v = new MatchSound(e, VARZEA), out = {};
+  for (const n of [...m.names(), ...v.names(), 'burburinho', 'burburinho-perto', 'brisa', 'sabia-1', 'bem-te-vi']) if (!e.bank.has(n) || !out[n]) { e.bank.delete(n); const t = performance.now(); e.get(n); out[n] = Math.round(performance.now() - t); }
+  return { total: Object.values(out).reduce((a, b) => a + b, 0), pior: Object.entries(out).sort((a, b) => b[1] - a[1]).slice(0, 12) };
+};
+window.SCENES = SCENES; window.audio = audio;
+
+// ---------- ao vivo ----------
+const people = () => ($('att').value < 0.1 ? 0 : Math.round(10 ** Number($('att').value)));
+const labels = () => { $('att-v').textContent = people().toLocaleString('pt-BR'); $('level-v').textContent = $('level').value; $('vol-v').textContent = Math.round($('vol').value * 100) + '%'; };
+$('vol').value = audio.volume; labels();
+const enter = () => audio.enterMatch({ isHome: true, attendance: people(), capacity: people() * 1.1, stadiumLevel: Number($('level').value) });
+let inMatch = false;
+for (const id of ['att', 'level']) { $(id).oninput = labels; $(id).onchange = () => { if (inMatch) enter(); }; }
+$('vol').oninput = () => { audio.setVolume($('vol').value); labels(); };
+const CUES = {
+  'Entrada em campo': { type: 'entrance' }, 'Apito inicial': w('start'), 'Falta (apito)': w('foul'), 'Intervalo (apito)': w('half'), 'Fim (apito)': w('end'),
+  'Passe': { type: 'kick', power: 0.3, x: -0.4 }, 'Chute': { type: 'kick', power: 1, x: 0.4 }, 'Cabeçada': { type: 'header', x: 0 }, 'Dividida': { type: 'tackle', x: 0 }, 'Quique': { type: 'bounce', x: 0 },
+  'Defesa': { type: 'save', x: 0.8 }, 'Trave': { type: 'post', x: 0.8 }, 'Rede': { type: 'net', x: 0.8 }, 'Ataque': { type: 'attack', side: 'home', danger: 1 },
+  'Gol da casa': { type: 'goal', side: 'home' }, 'Gol do visitante': { type: 'goal', side: 'away' }, 'Quase gol': { type: 'near', side: 'home', kind: 'miss' }, 'Defesaça': { type: 'near', side: 'away', kind: 'save' },
+  'Falta da casa': { type: 'foul', side: 'home' }, 'Vermelho da casa': { type: 'card', side: 'home', color: 'red' }, 'Vermelho do visitante': { type: 'card', side: 'away', color: 'red' },
+  'Torcida no intervalo': { type: 'halftime' }, 'Fim, casa ganhou': { type: 'fulltime', winner: 'home' }, 'Fim, visitante ganhou': { type: 'fulltime', winner: 'away' }, 'Fim, empate': { type: 'fulltime', winner: null },
+  'Replay liga': { type: 'replay', on: true }, 'Replay desliga': { type: 'replay', on: false },
+  'Rojão sobe': { type: 'firework-launch', x: -0.5 }, 'Rojão estoura': { type: 'firework-burst', x: -0.5, size: 0.5 }, 'Bomba': { type: 'firework-burst', x: 0.3, size: 1 }, 'Sinalizador': { type: 'flare', x: 0.3 }, 'Papel picado': { type: 'confetti' },
+};
+const group = (title, items) => {
+  const box = document.createElement('div'); box.className = 'cluster';
+  const t = document.createElement('h3'); t.className = 'section-title'; t.textContent = title;
+  for (const [label, id, fn] of items) { const b = document.createElement('button'); b.className = 'btn btn--sm'; b.id = id; b.textContent = label; b.onclick = () => { audio.unlock(); fn(); $('status').textContent = `${label} (áudio ${audio.state})`; }; box.append(b); }
+  $('btns').append(t, box);
+};
+const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '');
+group('Lugar', [['Entrar no estádio', 'enter', () => { inMatch = true; enter(); }], ['Sair do estádio', 'leave', () => { inMatch = false; audio.leaveMatch(); }], ['Clube', 'club', () => { inMatch = false; audio.enterClub(); }], ['Mudo', 'mute', () => audio.setMuted(!audio.muted)]]);
+group('Cues da cena', Object.entries(CUES).map(([l, c]) => [l, 'cue-' + slug(l), () => audio.cue(c)]));
+group('Interface', ['tap', 'confirm', 'cash', 'build', 'error'].map((n) => [n, 'ui-' + n, () => audio.ui(n)]));
+</script>
+</body>
+</html>

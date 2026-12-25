@@ -61,6 +61,7 @@ export function syncTeam(state) {
   team.mid = Math.round(s.mid);
   team.def = Math.round(s.def);
   team.fans = state.club.fans;
+  team.stadiumLevel = state.buildings.stadium.level;
 }
 
 function bestFor(pool, pos) {

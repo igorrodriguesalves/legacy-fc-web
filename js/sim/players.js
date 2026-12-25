@@ -10,7 +10,7 @@ export function playerValue({ ovr, pot, age }) {
   return niceMoney(base * ageFactor * potential);
 }
 
-export const playerWage = (ovr) => Math.max(20, Math.round((52 * Math.exp(0.128 * (ovr - 34))) / 5) * 5);
+export const playerWage = (ovr) => Math.max(20, Math.round((52 * Math.exp(0.136 * (ovr - 34))) / 5) * 5);
 
 export function createPlayer(state, { name, nick, age, pos, ovr, pot, youth = false }) {
   const force = clamp(Math.round(ovr), 1, 99);

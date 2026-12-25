@@ -1,10 +1,11 @@
-import { BUILDING_IDS, PLAYER_TEAM_ID, TRAINING } from './constants.js';
+import { BUILDING_IDS, DIVISIONS, PLAYER_TEAM_ID, TRAINING } from './constants.js';
 import { STARTING_SQUAD, VARZEA_START } from './names.js';
 import { createRng } from './rng.js';
 import { addNews, emptyLedger, fail, nextId } from './util.js';
-import { makeFixtures } from './league.js';
+import { makeFixtures, stadiumLevelFor, stadiumStyleFor, teamById } from './league.js';
 import { createPlayer } from './players.js';
 import { autoLineup } from './lineup.js';
+import { capacityOf } from './economy.js';
 import { refreshMarket } from './market.js';
 import { uniqueShort } from './season.js';
 
@@ -20,7 +21,7 @@ export function newGame({ clubName, shortName, colors, seed } = {}) {
     version: 1,
     rng: createRng(usedSeed),
     club: { name, short, colors: palette, money: 30000, fans: 120, fansMood: 60, reputation: 5, ticketPrice: 10 },
-    season: { number: 1, division: 0, round: 0, totalRounds: 14, over: false, fixtures: [], summary: null },
+    season: { number: 1, division: 0, round: 0, totalRounds: 0, over: false, fixtures: [], summary: null },
     teams: [],
     squad: [],
     lineup: { formation: '4-4-2', starters: [], mentality: 'balanced' },
@@ -48,7 +49,7 @@ export function newGame({ clubName, shortName, colors, seed } = {}) {
   const shorts = new Set([short]);
   state.teams = [
     { id: PLAYER_TEAM_ID, name, short, colors: { ...palette }, atk: 1, mid: 1, def: 1, fans: 120, isPlayer: true },
-    ...VARZEA_START.map((t) => ({
+    ...VARZEA_START.slice(0, DIVISIONS[0].teams - 1).map((t) => ({
       id: nextId(state, 't'),
       name: t.name,
       short: uniqueShort(t.short, shorts),
@@ -57,11 +58,14 @@ export function newGame({ clubName, shortName, colors, seed } = {}) {
       mid: t.mid,
       def: t.def,
       fans: t.fans,
+      stadiumLevel: stadiumLevelFor(t, 0),
       isPlayer: false,
     })),
   ];
+  for (const team of state.teams) team.stadiumStyle = stadiumStyleFor(state, team);
   state.squad = STARTING_SQUAD.map((p) => createPlayer(state, p));
   state.season.fixtures = makeFixtures(state.rng, state.teams.map((t) => t.id));
+  state.season.totalRounds = state.season.fixtures.length;
   autoLineup(state);
   refreshMarket(state, false);
   addNews(state, 'club', `Nasce o ${name}. A estreia na Várzea é em casa, no terreno herdado.`);
@@ -69,10 +73,27 @@ export function newGame({ clubName, shortName, colors, seed } = {}) {
   return state;
 }
 
-// Versão 1 é a única: devolve o mesmo objeto.
+// Completa o que falta em saves de versões anteriores, sem mexer na temporada em andamento.
+// A liga antiga (8 times em qualquer divisão) só ganha o tamanho novo na virada seguinte.
 export function migrate(state) {
   if (!state || typeof state !== 'object') return state;
   state.version ??= 1;
+  if (!state.season || !Array.isArray(state.teams)) return state;
+  state.season.totalRounds ??= state.season.fixtures.length;
+  for (const team of state.teams) {
+    team.stadiumLevel ??= team.isPlayer ? state.buildings.stadium.level : stadiumLevelFor(team, state.season.division);
+    team.stadiumStyle ??= stadiumStyleFor(state, team);
+  }
+  const { match } = state;
+  if (match) {
+    const home = teamById(state, match.homeId);
+    if (match.venueLevel === undefined) {
+      match.venueLevel = home.stadiumLevel;
+      match.capacity = capacityOf(match.venueLevel);
+      match.attendance = Math.min(match.attendance, match.capacity);
+    }
+    match.venueStyle ??= home.stadiumStyle;
+  }
   return state;
 }
 

@@ -5,7 +5,7 @@ import { mySectors } from './match.js';
 
 export { DIVISIONS, FORMATIONS, MENTALITIES, TRAINING, BUILDING_IDS, POSITIONS } from './constants.js';
 export { newGame, migrate, setTrainingFocus } from './setup.js';
-export { playerTeam, teamById, nextFixture, leagueTable, recentForm } from './league.js';
+export { playerTeam, teamById, nextFixture, divisionInfo, leagueTable, recentForm } from './league.js';
 export { listBuildings, buildingInfo, upgradeBuilding } from './buildings.js';
 export { stadiumCapacity, weeklyForecast, setTicketPrice, priceLimits, refPrice } from './economy.js';
 export { lineupIssues, availablePlayers, squadLimits, setFormation, setStarter, autoLineup, setMentality, slotPositions } from './lineup.js';

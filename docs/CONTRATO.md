@@ -544,3 +544,10 @@ scene.skipCutscene()
 ## 9.9 Narração de rádio (opcional)
 
 `audio.narrate(text)`: quando o jogador liga "Narração de rádio" nos ajustes e a página tem o recurso `tts` (`await claude.use('tts')`, `speak(text, { language: 'pt-BR' })`), os lances principais são falados. O texto continua na tela. Sem o recurso, a opção não aparece.
+
+## 9.10 Estádios (ver `docs/REFERENCIAS-ESTADIOS.md`)
+
+- Lotação por nível do estádio do clube: 80, 500, 5.000, 12.000, 40.000, 70.000. Nomes dos níveis: Terreno herdado, Campo de várzea, Estádio municipal, Estádio do interior, Gigante de concreto, Arena.
+- `team.stadiumLevel` (0 a 5) e `team.stadiumStyle` (0, 1 ou 2), estáveis por temporada. `match.venueLevel` e `match.venueStyle`: o estádio onde a partida acontece (em casa: nível do clube e estilo 0).
+- `makeStadium(mats, level, look, { style })` em `js/scene/stadium.js`: mesma forma de retorno de hoje (`group`, `spots`, `nets`, `near`, `height`, `setScreen`, `dispose`); `style` muda o desenho dentro do nível.
+- Dono de `js/scene/stadium.js` e `dev/estadios.html` nesta rodada: frente ESTÁDIOS.

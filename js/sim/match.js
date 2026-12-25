@@ -1,14 +1,14 @@
 import { MATCH } from './constants.js';
 import { BR, ES, WORLD } from './names.js';
 import { LINES, KINDS } from './narration.js';
-
-let lastKind = null; // tipo de jogada do último modelo de narração sorteado; emit() consome
 import { chance, createRng, int, pick, range, weighted } from './rng.js';
 import { clamp, fail, fill } from './util.js';
 import { nextFixture, teamById } from './league.js';
 import { effective, findPlayer, isAvailable, lineupIssues, rescueLineup, sectorStrength, slotPositions } from './lineup.js';
 import { applyMentality, applyRedCards, resolvePossession } from './engine.js';
-import { expectedAttendance, stadiumCapacity } from './economy.js';
+import { awayDemand, capacityOf, expectedAttendance } from './economy.js';
+
+let lastKind = null; // tipo de jogada do último modelo de narração sorteado; emit() consome
 
 const POSITION_WEIGHTS = {
   shot: { GK: 0, DEF: 0.7, MID: 2.2, ATT: 5 },
@@ -45,12 +45,9 @@ export function startMatch(state) {
   const onPitch = state.lineup.starters.slice();
   for (const id of onPitch) findPlayer(state, id).apps += 1;
 
-  const capacity = fixture.isHome
-    ? stadiumCapacity(state)
-    : Math.max(80, Math.round((fixture.opponent.fans * 1.5) / 10) * 10);
-  const demand = fixture.isHome
-    ? expectedAttendance(state, fixture)
-    : fixture.opponent.fans * 0.85 + state.club.fans * 0.08;
+  const venueLevel = fixture.isHome ? state.buildings.stadium.level : fixture.opponent.stadiumLevel;
+  const capacity = capacityOf(venueLevel);
+  const demand = fixture.isHome ? expectedAttendance(state, fixture) : awayDemand(state, fixture.opponent);
   const attendance = clamp(Math.round(demand * range(rng, 0.93, 1.07)), 0, capacity);
 
   state.match = {
@@ -63,6 +60,8 @@ export function startMatch(state) {
     score: [0, 0],
     attendance,
     capacity,
+    venueLevel,
+    venueStyle: fixture.isHome ? 0 : fixture.opponent.stadiumStyle,
     onPitch,
     bench: state.squad.filter((p) => isAvailable(p) && !onPitch.includes(p.id)).map((p) => p.id),
     subsLeft: 5,

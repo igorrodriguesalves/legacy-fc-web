@@ -1,6 +1,7 @@
 // Jogo: pré-jogo, partida ao vivo, relatório da rodada e fim de temporada.
 import { h, icon, money, moneyFull, signed, openSheet, toast, ovrBadge, posBadge, meter, formDots, clubBadge, emptyState } from '../kit.js';
 import { save } from '../../save.js';
+import { audio } from '../../audio/index.js';
 import { clubName, mentalityControl, issuesCard, nickOf, years, SECTORS, openSquadTab, potentialPill, scrollerOf, redraw } from './squad.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -13,6 +14,25 @@ const EVENT_ICON = {
 const CAPTION = { foul: 'Falta', yellow: 'Falta dura', red: 'Falta dura', injury: 'Jogador caído', kickoff: 'Bola rolando' };
 const MS_PER_MINUTE = 130;      // em 1×
 let speed = 1;                  // vale de uma partida para a outra
+let camera = 'tv';              // 'tv' | 'tatica', idem
+let replays = true;             // idem
+
+const winnerOf = (score) => (score[0] > score[1] ? 'home' : score[1] > score[0] ? 'away' : null);
+/** Sons indispensáveis de cada lance, para quando a cena não os emite. */
+const ESSENTIAL = {
+  kickoff: () => [{ type: 'whistle', kind: 'start' }],
+  goal: (e) => [{ type: 'net' }, { type: 'goal', side: e.side }],
+  save: (e) => [{ type: 'save' }, { type: 'near', side: e.side, kind: 'save' }],
+  miss: (e) => [{ type: 'near', side: e.side, kind: /post/.test(e.kind) ? 'post' : 'miss' }],
+  foul: (e) => [{ type: 'whistle', kind: 'foul' }, { type: 'foul', side: e.side }],
+  yellow: (e) => [{ type: 'whistle', kind: 'foul' }, { type: 'card', side: e.side, color: 'yellow' }],
+  red: (e) => [{ type: 'whistle', kind: 'foul' }, { type: 'card', side: e.side, color: 'red' }],
+  injury: () => [{ type: 'whistle', kind: 'foul' }],
+  halftime: () => [{ type: 'whistle', kind: 'half' }, { type: 'halftime' }],
+  fulltime: (e) => [{ type: 'whistle', kind: 'end' }, { type: 'fulltime', winner: winnerOf(e.score) }],
+};
+const BREAKS = new Set(['halftime', 'fulltime']);
+const SPOKEN = new Set(['goal', 'red', 'halftime', 'fulltime']);
 
 const clockText = (min, half) => {
   const cap = half === 1 ? 45 : 90;
@@ -89,7 +109,7 @@ export default {
       return [h('div', { class: 'card card--tint stack' },
         h('div', { class: 'headline' }, h('strong', null, 'Partida em andamento'), h('span', { class: 'pill' }, icon('timer', 13), m.finished ? 'Encerrada' : clockText(m.minute, m.half))),
         faceoff(team(m.homeId), team(m.awayId), scoreNode(m.score)),
-        btn(m.finished ? 'Ver o resultado' : 'Voltar para o jogo', 'play', 'btn--primary btn--block', () => enterLive(true), 'resume'))];
+        btn(m.finished ? 'Ver o resultado' : 'Voltar para o jogo', 'play', 'btn--primary btn--block', () => { audio.unlock(); enterLive(true); }, 'resume'))];
     }
 
     function preMatch() {
@@ -125,14 +145,16 @@ export default {
     }
 
     function kickoff() {
+      audio.unlock();
       const r = sim.startMatch(ctx.state);
-      if (!r.ok) { toast(r.reason, 'warn'); return; }
+      if (!r.ok) { toast(r.reason, 'warn'); audio.ui('error'); return; }
       enterLive(false);
     }
 
     function quick() {
+      audio.unlock();
       const r = sim.quickSim(ctx.state);
-      if (!r.ok) { toast(r.reason, 'warn'); return; }
+      if (!r.ok) { toast(r.reason, 'warn'); audio.ui('error'); return; }
       openReport(r.report);
     }
 
@@ -151,6 +173,7 @@ export default {
       ctx.setImmersive(true);
       ctx.commit();                       // a cena precisa receber state.match antes de mudar de modo
       ctx.scene.setMode('match');
+      startSound(m);
       ctx.setPanel('half');
       buildBoard();
       buildLive();
@@ -160,6 +183,28 @@ export default {
       if (live.phase === 'end') showEnd();
       else if (live.phase === 'half') halftimeSheet();
       loop();
+    }
+
+    // ---------- som e transmissão ----------
+    let heard = new Set();      // tipos de cue que a cena emitiu desde o começo do lance atual
+    function startSound(m) {
+      audio.enterMatch({ isHome: m.isHome, attendance: m.attendance, capacity: m.capacity, stadiumLevel: m.venueLevel ?? ctx.state.buildings.stadium.level });
+      audio.setPace(speed);
+      ctx.scene.onCue = (cue) => { if (cue) { heard.add(cue.type); audio.cue(cue); } };
+      ctx.scene.setMatchPace?.(speed);
+      ctx.scene.setMatchCamera?.(camera);
+      ctx.scene.setReplays?.(replays);
+    }
+    function stopSound() {
+      ctx.scene.onCue = () => {};
+      audio.leaveMatch();
+    }
+    /** Completa o som de um lance que a cena não sonorizou. */
+    function fillSound(ev) {
+      const list = ESSENTIAL[ev.type] ? ESSENTIAL[ev.type](ev) : [];
+      const main = list[list.length - 1];
+      if (main && !heard.has(main.type)) list.filter((c) => !heard.has(c.type)).forEach((c) => audio.cue(c));
+      if (SPOKEN.has(ev.type)) audio.narrate(ev.text);
     }
 
     function buildBoard() {
@@ -208,7 +253,7 @@ export default {
       const m = ctx.state.match;
       const half = live.phase === 'half';
       // só refaz os botões quando algo mudou: trocar o nó no meio de um toque faria o toque se perder
-      const sig = [live.phase, live.paused, speed, m.subsLeft, ctx.state.lineup.mentality].join();
+      const sig = [live.phase, live.paused, speed, m.subsLeft, ctx.state.lineup.mentality, audio.muted, camera, replays].join();
       if (live.sig === sig) return;
       live.sig = sig;
       live.controls.replaceChildren(
@@ -220,10 +265,26 @@ export default {
               onClick: () => { live.paused = !live.paused; paintControls(); },
             }, icon(live.paused ? 'play' : 'pause', 21)),
             h('div', { class: 'segmented', role: 'group', 'aria-label': 'Velocidade' }, [1, 2, 4].map((n) => h('button', {
-              type: 'button', 'aria-pressed': String(speed === n), dataset: { speed: n }, onClick: () => { speed = n; paintControls(); },
+              type: 'button', 'aria-pressed': String(speed === n), dataset: { speed: n }, onClick: () => { speed = n; ctx.scene.setMatchPace?.(n); audio.setPace(n); paintControls(); },
             }, n + '×'))),
             h('button', { type: 'button', class: 'btn', dataset: { act: 'sub' }, disabled: m.subsLeft < 1, onClick: () => subSheet() }, icon('arrow-left-right', 18), 'Trocar', h('span', { class: 'count num', 'aria-label': `${m.subsLeft} trocas restantes` }, m.subsLeft))),
-        mentalityControl(ctx));
+        mentalityControl(ctx),
+        viewbar());
+    }
+
+    /** Som, câmera e replays: três botões pequenos, com o estado escrito. */
+    function viewbar() {
+      const toggle = (act, ic, label, on, aria, onClick) => h('button', {
+        type: 'button', class: ['btn btn--sm', !on && 'is-off'], dataset: { act }, 'aria-label': aria, title: aria, onClick,
+      }, icon(ic, 17), h('span', null, label));
+      const { muted } = audio;
+      return h('div', { class: 'viewbar', role: 'group', 'aria-label': 'Som e imagem' },
+        toggle('sound', muted ? 'volume-x' : 'volume-2', muted ? 'Mudo' : 'Som', !muted, muted ? 'Ligar o som' : 'Desligar o som',
+          () => { audio.setMuted(!muted); audio.unlock(); paintControls(); }),
+        toggle('camera', camera === 'tv' ? 'video' : 'map', camera === 'tv' ? 'TV' : 'Tática', true, camera === 'tv' ? 'Câmera de TV. Mudar para tática' : 'Câmera tática. Mudar para TV',
+          () => { camera = camera === 'tv' ? 'tatica' : 'tv'; ctx.scene.setMatchCamera?.(camera); paintControls(); }),
+        toggle('replays', 'rotate-ccw', 'Replay', replays, replays ? 'Desligar replays' : 'Ligar replays',
+          () => { replays = !replays; ctx.scene.setReplays?.(replays); paintControls(); }));
     }
 
     function addFeed(ev) {
@@ -263,11 +324,15 @@ export default {
           paintClock();
         }
         const t = ev.side && team(ev.side === 'home' ? me.homeId : me.awayId);
+        heard = new Set();
+        if (BREAKS.has(ev.type)) ctx.scene.playHighlight(ev)?.catch?.(() => {});    // a cena apita e senta a torcida; a tela não espera
         if (HIGHLIGHTS.has(ev.type) && (speed < 4 || ev.type === 'goal')) {
           caption(CAPTION[ev.type] || (t ? `Ataque: ${t.name}` : ''), t && t.colors.primary);
-          await Promise.race([Promise.resolve(ctx.scene.playHighlight(ev)).catch(() => {}), sleep(6000)]);
+          await Promise.race([Promise.resolve(ctx.scene.playHighlight(ev)).catch(() => {}), sleep(20000 / speed)]);
           if (!alive || live !== me) return;
         }
+        if (BREAKS.has(ev.type)) setTimeout(() => { if (alive && live === me) fillSound(ev); }, 1200);    // dá tempo de o apito da cena sair
+        else fillSound(ev);
         me.score = [...ev.score];
         addFeed(ev);
         save.write(ctx.state);                       // salva a cada lance: recarregar volta no minuto certo
@@ -398,12 +463,13 @@ export default {
 
     function closeRound() {
       const r = sim.finishMatch(ctx.state);
-      if (!r.ok) { toast(r.reason, 'warn'); return; }
+      if (!r.ok) { toast(r.reason, 'warn'); audio.ui('error'); return; }
       openReport(r.report);
     }
 
     // ---------- relatório ----------
     function openReport(rep) {
+      stopSound();
       view = 'report';
       live = null;
       ctx.topSlot.replaceChildren();
@@ -448,6 +514,7 @@ export default {
       ctx.topSlot.replaceChildren();
       ctx.setImmersive(false);
       ctx.scene.setMode('club');
+      audio.enterClub();
       ctx.setPanel('half');
       ctx.commit();
       toTop();
@@ -478,7 +545,7 @@ export default {
 
     function nextSeason() {
       const r = sim.startNextSeason(ctx.state);
-      if (!r.ok) { toast(r.reason, 'warn'); return; }
+      if (!r.ok) { toast(r.reason, 'warn'); audio.ui('error'); return; }
       ctx.commit();
       openSheet({
         title: `Temporada ${ctx.state.season.number}`,
@@ -509,6 +576,7 @@ export default {
         live = null;
         open.forEach((x) => x.close());
         if (was === 'idle') return;
+        stopSound();
         ctx.topSlot.replaceChildren();
         ctx.setImmersive(false);
         ctx.scene.setMode('club');

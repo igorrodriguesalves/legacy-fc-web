@@ -5,10 +5,14 @@ import { PLOTS, IDS, LOT, STADIUM, PLAZA } from './layout.js';
 import { makeTerrain, makeGate } from './terrain.js';
 import { makeStadium } from './stadium.js';
 import { makeBuilding, makeStadiumSite } from './buildings.js';
-import { Crowd, People, Blobs, SKINS } from './people.js';
+import { People, Blobs, SKINS } from './people.js';
 import { Rig } from './camera.js';
 import { Match } from './match.js';
 import { solid } from './props.js';
+import { COUNT } from './director/const.js';
+
+/** Carrega um módulo das outras frentes; se falhar, usa o desenho mínimo de director/fallback.js. */
+async function pick(path, name, plain) { try { const m = await import(path); if (m[name]) return m[name]; } catch (e) { console.warn(`Cena: ${path} não carregou, usando o desenho simples.`, e?.message || e); } return (await import('./director/fallback.js'))[plain]; }
 
 function sky() {
   const c = document.createElement('canvas'); c.width = 64; c.height = 512; const g = c.getContext('2d'), k = g.createLinearGradient(0, 0, 0, 512);
@@ -25,18 +29,23 @@ export async function createScene(canvas, opts = {}) {
   const rim = new THREE.DirectionalLight('#dcd0e6', 0.8); rim.position.set(60, 40, -30); world.add(rim);
   const terrain = makeTerrain(mats); world.add(terrain);
 
-  const rig = new Rig(canvas), crowd = new Crowd(mats.time), match = new Match(world, mats, crowd, rig, reduced); world.add(crowd.mesh);
+  const api = { onPick: null, onCue: null };
+  const emit = (cue) => { try { api.onCue?.(cue); } catch (e) { console.error(e); } };   // única saída de cues: diretor e torcida
+  const [Actors, Ball, Atmosphere] = await Promise.all([pick('./actors.js', 'Actors', 'PlainActors'), pick('./ball.js', 'Ball', 'PlainBall'), pick('./crowd.js', 'Atmosphere', 'PlainAtmosphere')]);
+  const rig = new Rig(canvas), crowd = new Atmosphere({ time: mats.time, emit, reducedMotion: reduced }), match = new Match({ parent: world, actors: new Actors({ count: COUNT, height: 1.9, time: mats.time, reducedMotion: reduced }), ball: new Ball({ radius: 0.2 }), rig, reduced, emit }); world.add(crowd.group); crowd.setVisible(false); match.atmo = crowd; import('./dog.js').then((m) => { if (!disposed) match.addDog(new m.Dog({ size: 0.62, time: mats.time }), venue()); }).catch(() => {}); match.onScore = (ev) => showScore(ev);
   // Gente circulando no clube.
   const folk = new People(30, false, mats.time), folkBlob = new Blobs(30); world.add(folk.mesh, folkBlob.mesh); let walkers = [];
 
-  const parts = {}, height = Object.fromEntries(IDS.map((i) => [i, 4])); let state = null, mode = 'club', gate = null, gateKey = '', stadium = null, stadiumSite = null, folkKey = '', disposed = false, paused = false, inited = false, raf = 0, last = 0, acc = 0, matchFit = { d: 70, hx: 10 };
+  const parts = {}, height = Object.fromEntries(IDS.map((i) => [i, 4])); let state = null, mode = 'club', gate = null, gateKey = '', stadium = null, stadiumSite = null, folkKey = '', disposed = false, paused = false, inited = false, raf = 0, last = 0, acc = 0;
   const lvl = (id) => Math.max(0, state?.buildings?.[id]?.level | 0), weeks = (id) => (state?.buildings?.[id]?.buildWeeksLeft || 0) > 0;
   const team = (id) => state?.teams?.find((t) => t.id === id), ck = (c) => `${c.colors.primary}${c.colors.secondary}${c.short}`;
 
   function lookNow() { const m = state.match; if (mode === 'match' && m && !m.isHome) { const h = team(m.homeId); if (h?.colors) return h; } return state.club; }
+  /** Nível do estádio em cena: na partida, o do mandante (state.match.venueLevel); no clube, o seu. */
+  function venue() { const v = mode === 'match' ? state.match?.venueLevel : null; return Number.isFinite(v) ? Math.max(0, Math.min(5, Math.round(v))) : lvl('stadium'); }
   function buildStadium() {
-    const look = lookNow(), lv = lvl('stadium'), b = weeks('stadium') && mode === 'club', key = `${lv}|${ck(look)}`, sKey = `${lv}|${b}`; let ch = false;
-    if (parts.stadium !== key) { if (stadium) { disposeGroup(stadium.group); stadium.dispose(); } stadium = makeStadium(mats, lv, look); world.add(stadium.group); parts.stadium = key; height.stadium = stadium.height; ch = true; stadium.near.visible = mode !== 'match'; crowdKey = ''; if (match.active) match.nets = stadium.nets; }
+    const look = lookNow(), lv = venue(), style = mode === 'match' ? (state.match?.venueStyle ?? 0) | 0 : 0, b = weeks('stadium') && mode === 'club', key = `${lv}|${style}|${ck(look)}`, sKey = `${lv}|${b}`; let ch = false;
+    if (parts.stadium !== key) { if (stadium) { disposeGroup(stadium.group); stadium.dispose(); } stadium = makeStadium(mats, lv, look, { style }); world.add(stadium.group); parts.stadium = key; height.stadium = stadium.height; ch = true; stadium.near.visible = mode !== 'match'; crowdKey = ''; if (match.active) { match.nets = stadium.nets; match.D.ball.netFree = !stadium.nets.length; } }
     if (parts.site !== sKey) { if (stadiumSite) { disposeGroup(stadiumSite); stadiumSite = null; } if (b) { stadiumSite = makeStadiumSite(mats, lv, height.stadium); world.add(stadiumSite); } parts.site = sKey; ch = true; }
     return ch;
   }
@@ -51,7 +60,7 @@ export async function createScene(canvas, opts = {}) {
     if (buildStadium()) ch = true;
     for (const id of IDS) { if (id === 'stadium') continue; const key = `${Math.min(3, lvl(id))}|${weeks(id)}|${ck(club)}`; if (parts[id] === key) continue; if (groups[id]) disposeGroup(groups[id]); const g = groups[id] = makeBuilding(mats, id, lvl(id), weeks(id), club); world.add(g); parts[id] = key; height[id] = g.userData.height; ch = true; }
     if (ch) { renderer.shadowMap.needsUpdate = true; framePoints(); rig.relayout(); if (!inited) { rig.snap(); inited = true; } }
-    setFolk(); if (mode === "match" && s.match) fillCrowd();
+    setFolk(); if (mode === 'match' && s.match) { fillCrowd(); match.sync(s); }
     wake();
   }
   function setFolk() {
@@ -68,25 +77,18 @@ export async function createScene(canvas, opts = {}) {
     walkers.forEach((w, i) => { w.a += w.v * dt; let x, z, ry, sp; if (w.line) { const t = Math.asin(Math.sin(w.a)) / Math.PI + 0.5, f = Math.cos(w.a) > 0 ? 1 : -1; x = w.line[0] + (w.line[2] - w.line[0]) * t; z = w.line[1]; ry = f * Math.PI / 2; sp = 1.8; } else { x = w.cx + Math.cos(w.a) * w.rx; z = w.cz + Math.sin(w.a) * w.rz; ry = Math.atan2(-Math.sin(w.a) * w.rx * w.v, Math.cos(w.a) * w.rz * w.v); sp = Math.abs(w.v) * w.rx * 1.6; } w.ph += dt * (3 + sp * 1.8); folk.aAnim.setXYZW(i, w.ph, Math.min(0.8, sp * 0.24), 0, 0); folk.place(i, x, 0.1, z, ry, w.s); folkBlob.place(i, x + 0.12, 0.17, z - 0.04, 1.15 * w.s); }); if (walkers.length) { folk.flush(); folkBlob.mesh.instanceMatrix.needsUpdate = true; }
   }
   function fillCrowd() {
-    const m = state.match; if (!m || !stadium) return; const h = team(m.homeId) || state.club, a = team(m.awayId) || state.club, f = m.capacity > 0 ? m.attendance / m.capacity : 0.4, key = [m.homeId, m.awayId, m.round, m.attendance, m.capacity, parts.stadium].join(); if (key === crowdKey) return; crowdKey = key; crowd.fill(stadium.spots, STADIUM, h.colors, a.colors, f); stadium.setScreen(h, a, m.score || [0, 0]);
+    const m = state.match; if (!m || !stadium) return; const h = team(m.homeId) || state.club, a = team(m.awayId) || state.club, f = m.capacity > 0 ? m.attendance / m.capacity : 0.4, key = [m.homeId, m.awayId, m.round, m.attendance, m.capacity, parts.stadium].join(); if (key === crowdKey) return; crowdKey = key; crowd.fill(stadium.spots, STADIUM, h.colors, a.colors, f, { level: venue(), playerIsHome: m.isHome !== false, homeShort: h.short, awayShort: a.short }); showScore(m);
   }
   function setMode(next) {
     if (disposed || !state) return;
     if (next === 'match') {
       if (!state.match) return; const m = state.match, h = team(m.homeId) || state.club, a = team(m.awayId) || state.club, was = mode; mode = 'match'; if (buildStadium() || was !== 'match') renderer.shadowMap.needsUpdate = true; stadium.near.visible = false; for (const id of IDS) if (groups[id]) groups[id].visible = true;
-      crowd.mesh.visible = true; crowdKey = ''; fillCrowd(); if (was !== 'match' || !match.active || match.key !== `${m.homeId}${m.awayId}${m.round}`) { match.stop(); match.start(h.colors, a.colors, () => state?.match?.half || match.lastHalf || 1, stadium.nets); match.key = `${m.homeId}${m.awayId}${m.round}`; } rig.enabled = false; rig.mode = 'match'; rig.rate = 2.4; layoutMatch(); setFolk();
-    } else if (mode === 'match') { match.stop(); mode = 'club'; crowd.mesh.visible = false; crowd.cheer = [0, 0]; buildStadium(); stadium.near.visible = true; stadium.setScreen(); renderer.shadowMap.needsUpdate = true; rig.enabled = true; rig.shake = 0; rig.frameAll(); framePoints(); setFolk(); }
+      crowd.setVisible(true); if (was !== 'match') crowdKey = ''; fillCrowd(); if (was !== 'match' || !match.active || match.key !== `${m.homeId}${m.awayId}${m.round}`) { rig.enabled = false; rig.mode = 'match'; match.start(state, h, a, stadium); match.showDog(venue()); match.key = `${m.homeId}${m.awayId}${m.round}`; } rig.enabled = false; rig.mode = 'match'; setFolk();
+    } else if (mode === 'match') { match.stop(); mode = 'club'; crowd.setVisible(false); buildStadium(); stadium.near.visible = true; stadium.setScreen(); renderer.shadowMap.needsUpdate = true; rig.enabled = true; rig.shake = 0; framePoints(); rig.setOffset(); rig.frameAll(); setFolk(); }
     wake();
   }
-  /** Enquadramento de transmissão: em pé mostra um trecho e acompanha a bola; deitado mostra o campo todo. */
-  function layoutMatch() {
-    rig.setOffset(); const f = rig.free(), as = f.w / f.h, hx = Math.min(18.5, Math.max(9.2, 11 * as)), hz = 9.6, pitch = as < 1 ? 0.8 : 0.68, yaw = as < 1.3 ? 0.2 : 0.1, q = []; for (const x of [-hx, hx]) for (const z of [-hz, hz]) q.push([x, 0, STADIUM.z + z], [x, 2, STADIUM.z + z]); const r = rig.fit(q, yaw, pitch, 1, 0.98); matchFit = { ...r, hx, yaw, pitch }; Object.assign(rig.des, r, { yaw, pitch });
-  }
-  function followBall() { const z = match.zoomTo, k = z ? z.k : 1, lim = Math.max(0, 17.5 - matchFit.hx * k), tx = z ? z.x * 0.65 + match.ball.x * 0.35 : match.ball.x * 0.8; rig.des.x = matchFit.x + Math.max(-lim, Math.min(lim, tx)); rig.des.z = matchFit.z + match.ball.z * 0.08; rig.des.d = matchFit.d * k; }
-
   // Toque nas obras.
   const ray = new THREE.Raycaster(), v2 = new THREE.Vector2(), v3 = new THREE.Vector3(), box = new THREE.Box3();
-  const api = { onPick: null };
   rig.onTap = (x, y) => {
     if (mode !== 'club' || !state) return; v2.set(x / rig.w * 2 - 1, 1 - y / rig.h * 2); ray.setFromCamera(v2, rig.camera); let best = null, bd = 1e9;
     for (const id of IDS) { const p = PLOTS[id], e = id === 'stadium' ? 0 : 0.8; box.min.set(p.x - p.w / 2 - e, 0, p.z - p.d / 2 - e); box.max.set(p.x + p.w / 2 + e, Math.max(2.5, height[id] * 0.85), p.z + p.d / 2 + e); if (ray.ray.intersectBox(box, v3)) { const d = v3.distanceTo(ray.ray.origin); if (d < bd) { bd = d; best = id; } } }
@@ -94,10 +96,10 @@ export async function createScene(canvas, opts = {}) {
   };
   function anchors() { return IDS.map((id) => { const p = PLOTS[id]; v3.set(p.x, height[id] + 1.6, p.z - (id === 'stadium' ? 10 : 1)).project(rig.camera); const x = (v3.x + 1) / 2 * rig.w, y = (1 - v3.y) / 2 * rig.h; return { id, x, y, visible: mode === 'club' && inited && v3.z < 1 && x > 0 && y > 0 && x < rig.w && y < rig.h }; }); }
 
-  function resize() { const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1; if (w === rig.w && h === rig.h) return; const first = rig.w === 1; renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.setSize(w, h, false); rig.resize(w, h); if (mode === 'match') layoutMatch(); else if (rig.points.length) rig.relayout(); else rig.setOffset(); if (first) rig.snap(); wake(); draw(0); }
+  function resize() { const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1; if (w === rig.w && h === rig.h) return; const first = rig.w === 1; renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.setSize(w, h, false); rig.resize(w, h); if (mode === 'match') match.tv.update(0, match.replay.on ? match.replay : null); else if (rig.points.length) rig.relayout(); else rig.setOffset(); if (first) rig.snap(); wake(); draw(0); }
   function draw(dt) {
     if (disposed || !inited) return; mats.time.value += dt * (reduced ? 0.5 : 1);
-    if (mode === 'match') { let t = dt; while (t > 0) { const s = Math.min(t, 0.05); match.update(s); t -= s; } followBall(); crowd.update(dt); } else moveFolk(dt);
+    if (mode === 'match') { match.update(dt); crowd.update(dt); } else moveFolk(dt);
     const sw = Math.sin(mats.time.value * 0.22) * 0.3; for (const g of [stadiumSite, ...Object.values(groups)]) if (g?.userData.jib) g.userData.jib.rotation.y = (g === stadiumSite ? -0.7 : 2.7) + sw;
     rig.update(dt); renderer.render(world, rig.camera);
   }
@@ -110,15 +112,17 @@ export async function createScene(canvas, opts = {}) {
 
   return Object.assign(api, {
     sync, setMode, anchors,
-    playHighlight(ev) { if (disposed || mode !== 'match' || !ev || paused || document.hidden) { if (ev?.score) showScore(ev); return Promise.resolve(); } const p = match.play(ev); return p.then(() => showScore(ev)); },
+    playHighlight(ev) { if (disposed || mode !== 'match' || !ev || paused || document.hidden) { if (ev?.score) showScore(ev); return Promise.resolve(); } let p; try { p = match.play(ev); } catch (e) { console.error(e); p = Promise.resolve(); } wake(); return p.then(() => { if (!disposed && ev.score) showScore(ev); }); },
+    setMatchPace(n) { match.setPace(+n); }, setReplays(b) { match.replays = !!b; if (!b && match.replay.on) match.endReplay(); }, setMatchCamera(m) { match.tv.mode = m === 'tatica' ? 'tatica' : 'tv'; },
     focus(id) { if (disposed || mode !== 'club' || !inited) return; rig.setOffset(); if (id && PLOTS[id]) rig.frameBox(PLOTS[id], height[id]); else rig.frameAll(); wake(); },
-    setInsets(i = {}) { for (const k of ['top', 'right', 'bottom', 'left']) rig.insets[k] = Math.max(0, +i[k] || 0); if (mode === 'match') layoutMatch(); else if (rig.points.length) rig.relayout(); wake(); },
+    setInsets(i = {}) { for (const k of ['top', 'right', 'bottom', 'left']) rig.insets[k] = Math.max(0, +i[k] || 0); if (mode !== 'match' && rig.points.length) rig.relayout(); wake(); },
     setPaused(p) { paused = !!p; if (paused) { cancelAnimationFrame(raf); raf = 0; match.finish(); } else wake(); },
-    dispose() { if (disposed) return; disposed = true; cancelAnimationFrame(raf); ro.disconnect(); rig.unbind(); document.removeEventListener('visibilitychange', onVis); canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onBack); match.dispose(); crowd.p.dispose(); folk.dispose(); folkBlob.dispose(); stadium?.dispose(); terrain.userData.dispose(); disposeGroup(world); mats.dispose(); bg.dispose(); sun.shadow.map?.dispose(); renderer.dispose(); },
+    dispose() { if (disposed) return; disposed = true; cancelAnimationFrame(raf); ro.disconnect(); rig.unbind(); document.removeEventListener('visibilitychange', onVis); canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onBack); match.dispose(); crowd.dispose(); folk.dispose(); folkBlob.dispose(); stadium?.dispose(); terrain.userData.dispose(); disposeGroup(world); mats.dispose(); bg.dispose(); sun.shadow.map?.dispose(); renderer.dispose(); },
     /** Diagnóstico para dev/scene.html: avança a cena à mão, em passos fixos (o laço automático para). */
-    step(t) { manual = match.noWall = true; cancelAnimationFrame(raf); raf = 0; for (let k = Math.round(t / 0.04); k > 1; k--) { match.update(0.04); if (mode === 'match') { followBall(); crowd.update(0.04); } mats.time.value += 0.04; rig.update(0.04); } draw(0.04); },
+    step(t) { manual = match.manual = true; cancelAnimationFrame(raf); raf = 0; for (let k = Math.round(t * 30); k > 1; k--) { if (mode === 'match') { match.update(1 / 30); crowd.update(1 / 30); } mats.time.value += 1 / 30; rig.update(1 / 30); } draw(1 / 30); },
+    debugMatch: () => match.debug(), match,
     /** Números para dev/scene.html. */
-    info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, crowd: crowd.mesh.count, play: match.act?.name, mode }),
+    info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, crowd: crowd.mass?.mesh?.count ?? null, play: match.act?.name, mode }),
   });
-  function showScore(ev) { const m = state?.match; if (mode === 'match' && m && stadium) stadium.setScreen(team(m.homeId) || state.club, team(m.awayId) || state.club, ev.score || m.score || [0, 0]); }
+  function showScore(ev) { const m = state?.match; if (mode === 'match' && m && stadium) stadium.setScreen(team(m.homeId) || state.club, team(m.awayId) || state.club, ev.score || m.score || [0, 0]); if (mode === 'match' && m) { const q = ev.score || m.score || [0, 0]; crowd.setScore(q[0], q[1]); } }
 }

@@ -6,12 +6,20 @@ export const BUILDINGS = {
   stadium: {
     name: 'Estádio',
     desc: 'Define quantos torcedores cabem e quanto entra de bilheteria.',
-    levels: ['Terreno herdado', 'Campo de várzea', 'Estádio de bairro', 'Estádio municipal', 'Estádio moderno', 'Arena'],
-    cost: [0, 10000, 60000, 600000, 4500000, 28000000],
-    weeks: [0, 2, 4, 6, 8, 10],
-    upkeep: [0, 60, 500, 4000, 22000, 90000],
+    levels: ['Terreno herdado', 'Campo de várzea', 'Estádio municipal', 'Estádio do interior', 'Gigante de concreto', 'Arena'],
+    about: [
+      'Terra batida, trave de madeira e a torcida em pé na beira do campo.',
+      'Alambrado colado no campo, um lance de arquibancada e o bar do lado.',
+      'Arquibancada coberta de cimento, cabine de rádio e bilheteria no portão.',
+      'Quatro setores de arquibancada, torres de refletor e placar eletrônico.',
+      'Dois anéis de concreto, marquise e rampas para receber a multidão.',
+      'Torcida perto do gramado, cobertura em todo o anel, telão e camarotes.',
+    ],
+    cost: [0, 10000, 110000, 600000, 5500000, 22000000],
+    weeks: [0, 2, 4, 6, 9, 12],
+    upkeep: [0, 60, 600, 6000, 40000, 120000],
     division: [0, 0, 1, 2, 3, 4],
-    capacity: [80, 300, 2000, 10000, 30000, 60000],
+    capacity: [80, 500, 5000, 12000, 40000, 70000],
     effect: (level) => `Capacidade: ${thousands(BUILDINGS.stadium.capacity[level])}`,
   },
   pitch: {
@@ -67,7 +75,7 @@ export const BUILDINGS = {
     weeks: [0, 1, 3, 4],
     upkeep: [0, 30, 350, 4000],
     division: [0, 0, 1, 2],
-    perFan: [0, 0.8, 1.4, 2.1],
+    perFan: [0, 0.8, 1.1, 1.4],
     effect: (level, state) => (level ? `Renda por semana: cerca de ${brl(niceMoney(storeIncomeAt(state, level)))}` : 'Sem renda de loja'),
   },
   office: {
@@ -86,7 +94,7 @@ export const BUILDINGS = {
 
 export function storeIncomeAt(state, level) {
   const { fans, fansMood } = state.club;
-  const price = BALANCE.refPrice[state.season.division] / 10;
+  const price = BALANCE.storePrice[state.season.division];
   return Math.round(fans * BUILDINGS.store.perFan[level] * price * (0.6 + fansMood / 150));
 }
 
@@ -113,14 +121,14 @@ export function buildingInfo(state, id) {
   return {
     id,
     name: def.name,
-    desc: def.desc,
+    desc: def.about?.[level] ?? def.desc,
     level,
     maxLevel: def.levels.length - 1,
     levelName: def.levels[level],
     effectText: def.effect(level, state),
     buildWeeksLeft,
     next: n < def.levels.length
-      ? { level: n, levelName: def.levels[n], cost: def.cost[n], weeks: def.weeks[n], effectText: def.effect(n, state), upkeep: def.upkeep[n] }
+      ? { level: n, levelName: def.levels[n], desc: def.about?.[n] ?? def.desc, cost: def.cost[n], weeks: def.weeks[n], effectText: def.effect(n, state), upkeep: def.upkeep[n] }
       : null,
     upkeep: def.upkeep[level],
     canUpgrade: upgradeCheck(state, id),

@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as sim from '../js/sim/index.js';
 import { ticketDemand } from '../js/sim/economy.js';
+import { BALANCE } from '../js/sim/constants.js';
+import { makeFixtures } from '../js/sim/league.js';
+import { CLUBS } from '../js/sim/names.js';
+import { createRng } from '../js/sim/rng.js';
 import { answer, checkState, clone, playSeason, start } from './helpers.mjs';
 
 const refused = (r) => {
@@ -35,6 +39,160 @@ test('tabela: todos contra todos, em casa e fora, com mando alternado', () => {
     assert.equal(games.some((g) => g.homeId === sim.playerTeam(s).id), r % 2 === 0);
   });
   assert.equal(pairs.size, 56);
+});
+
+test('tabela para ligas de 8 a 18 times', () => {
+  for (const n of [8, 10, 12, 14, 16, 18]) {
+    const ids = ['club', ...Array.from({ length: n - 1 }, (_, i) => `t${i}`)];
+    const rounds = makeFixtures(createRng(`liga${n}`), ids);
+    assert.equal(rounds.length, 2 * (n - 1));
+    const pairs = new Set();
+    const venues = Object.fromEntries(ids.map((id) => [id, '']));
+    for (const games of rounds) {
+      assert.equal(games.length, n / 2);
+      assert.equal(new Set(games.flatMap((g) => [g.homeId, g.awayId])).size, n, 'uma partida por rodada');
+      for (const g of games) {
+        pairs.add(`${g.homeId}>${g.awayId}`);
+        venues[g.homeId] += 'H';
+        venues[g.awayId] += 'A';
+      }
+    }
+    assert.equal(pairs.size, n * (n - 1), 'todos contra todos, em casa e fora');
+    for (const v of Object.values(venues)) {
+      assert.equal(v.split('H').length - 1, n - 1, 'metade dos jogos em casa');
+      assert.ok(!/HHHH|AAAA/.test(v), v);
+    }
+    assert.match(venues.club, /^(HA)+$/);
+  }
+});
+
+test('divisões: tamanho da liga, acesso e queda', () => {
+  assert.deepEqual(sim.DIVISIONS.map((d) => [d.teams, d.rounds, d.promote, d.relegate]),
+    [[8, 14, 2, 0], [10, 18, 2, 2], [12, 22, 2, 2], [14, 26, 2, 3], [16, 30, 2, 3], [18, 34, 0, 3]]);
+  assert.deepEqual(sim.divisionInfo(start()), { id: 'varzea', name: 'Várzea', teams: 8, rounds: 14, promote: 2, relegate: 0 });
+  // Clubes suficientes para trocar quem sobe e quem cai sem repetir nome.
+  CLUBS.forEach((list, i) => assert.ok(list.length >= sim.DIVISIONS[i].teams - 1 + sim.DIVISIONS[i].relegate, `${i}: ${list.length}`));
+});
+
+// Força o resultado das temporadas para passear pelas divisões.
+function finishAs(s, power) {
+  while (!s.season.over) {
+    for (const t of s.teams) if (!t.isPlayer) t.atk = t.mid = t.def = power;
+    answer(s);
+    sim.autoLineup(s);
+    assert.equal(sim.quickSim(s).ok, true);
+  }
+  return s.season.summary;
+}
+
+test('campanha da Várzea ao Mundial e de volta, com a liga mudando de tamanho', () => {
+  const s = start('escada');
+  for (let d = 0; d < 5; d++) {
+    assert.equal(finishAs(s, 1).promoted, true);
+    const friend = sim.leagueTable(s).find((r) => r.pos <= 2 && r.teamId !== 'club').teamId;
+    const fans = s.club.fans;
+    sim.startNextSeason(s);
+    const info = sim.divisionInfo(s);
+    const { id, name, teams, rounds, promote, relegate } = sim.DIVISIONS[d + 1];
+    assert.deepEqual(info, { id, name, teams, rounds, promote, relegate });
+    assert.equal(s.teams.length, teams);
+    assert.equal(sim.leagueTable(s).length, teams);
+    assert.ok(sim.teamById(s, friend), 'quem subiu junto acompanha');
+    assert.ok(s.club.fans >= Math.floor(fans * 1.3), 'salto de torcida');
+    checkState(s);
+  }
+  assert.equal(finishAs(s, 1).champion, true);
+  sim.startNextSeason(s);
+  assert.equal(s.teams.length, 18);
+  for (let d = 5; d > 0; d--) {
+    const summary = finishAs(s, 97);
+    assert.equal(summary.relegated, true);
+    assert.ok(summary.position > sim.DIVISIONS[d].teams - sim.DIVISIONS[d].relegate);
+    const fans = s.club.fans;
+    sim.startNextSeason(s);
+    assert.ok(s.club.fans < fans);
+    assert.equal(s.teams.length, sim.DIVISIONS[d - 1].teams);
+    checkState(s);
+  }
+});
+
+test('público em casa e estádio visitante crescem com a divisão', () => {
+  const targets = [[80, 500], [1000, 4000], [5000, 12000], [20000, 40000], [40000, 60000], [60000, 70000]];
+  const s = start('publico');
+  for (let d = 0; d <= 5; d++) {
+    if (d) {
+      finishAs(s, 1);
+      sim.startNextSeason(s);
+    }
+    const levels = sim.DIVISIONS[d].id === 'varzea' ? [0, 1] : [[1, 2], [2, 3], [3, 4], [4, 5], [4, 5]][d - 1];
+    for (const t of s.teams) if (!t.isPlayer) assert.ok(levels.includes(t.stadiumLevel));
+    // Fase normal: torcida natural da divisão, humor médio, ingresso de referência, arena vazia para sobrar lugar.
+    const normal = clone(s);
+    Object.assign(normal.club, { fans: Math.round(BALANCE.fansTarget[d] * 0.88), fansMood: 58, ticketPrice: sim.refPrice(s) });
+    normal.buildings.stadium.level = 5;
+    sim.autoLineup(normal);
+    sim.startMatch(normal);
+    assert.ok(normal.match.attendance >= targets[d][0] && normal.match.attendance <= targets[d][1], `${d}: ${normal.match.attendance}`);
+    assert.deepEqual([normal.match.venueLevel, normal.match.venueStyle, normal.match.capacity], [5, 0, 70000]);
+    while (sim.stepMatch(normal));
+    sim.finishMatch(normal);
+    sim.autoLineup(normal);
+    const { opponent } = sim.nextFixture(normal);
+    sim.startMatch(normal);
+    const { match } = normal;
+    assert.equal(match.isHome, false);
+    assert.deepEqual([match.venueLevel, match.venueStyle], [opponent.stadiumLevel, opponent.stadiumStyle]);
+    assert.equal(match.capacity, [80, 500, 5000, 12000, 40000, 70000][match.venueLevel]);
+    assert.ok(match.attendance > 0 && match.attendance <= match.capacity);
+  }
+  // Os três estilos aparecem e não mudam durante a temporada.
+  const looks = (x) => x.teams.map((t) => [t.id, t.isPlayer ? 0 : t.stadiumLevel, t.stadiumStyle]);
+  assert.equal(new Set(s.teams.map((t) => t.stadiumStyle)).size, 3);
+  const before = looks(s);
+  finishAs(s, 1);
+  assert.deepEqual(looks(s), before);
+});
+
+// Save da primeira versão: 8 times em qualquer divisão e nada de estádio visitante.
+function oldSave(division, seed) {
+  const s = start(seed);
+  s.season.division = division;
+  for (const t of s.teams) { delete t.stadiumLevel; delete t.stadiumStyle; }
+  return s;
+}
+
+test('migrate aceita save antigo no meio da temporada e da partida', () => {
+  for (const [division, power] of [[0, 1], [2, 1], [2, 30], [3, 97], [5, 97]]) {
+    let s = oldSave(division, `velho${division}${power}`);
+    s.club.money = 1e6;
+    sim.migrate(s);
+    sim.autoLineup(s);
+    sim.quickSim(s);          // o próximo jogo é fora
+    sim.autoLineup(s);
+    sim.startMatch(s);
+    for (let i = 0; i < 5; i++) sim.stepMatch(s);
+    for (const t of s.teams) { delete t.stadiumLevel; delete t.stadiumStyle; }
+    delete s.match.venueLevel;
+    delete s.match.venueStyle;
+    s = sim.migrate(clone(s));
+    const again = clone(s);
+    assert.deepEqual(sim.migrate(again), s, 'migrar duas vezes não muda nada');
+    const host = sim.teamById(s, s.match.homeId);
+    assert.deepEqual([s.match.venueLevel, s.match.venueStyle], [host.stadiumLevel, host.stadiumStyle]);
+    assert.ok(s.match.attendance <= s.match.capacity);
+    assert.equal(sim.divisionInfo(s).teams, 8);
+    assert.equal(sim.divisionInfo(s).rounds, 14);
+    assert.equal(sim.divisionInfo(s).relegate, division ? 1 : 0);
+    while (sim.stepMatch(s));
+    assert.equal(sim.finishMatch(s).ok, true);
+    checkState(s);
+    const summary = finishAs(s, power);
+    assert.equal(summary.relegated, division > 0 && summary.position === 8);
+    sim.startNextSeason(s);
+    assert.equal(s.teams.length, sim.DIVISIONS[s.season.division].teams);
+    checkState(s);
+  }
+  for (const odd of [null, undefined, {}]) sim.migrate(odd);
 });
 
 test('mesma semente e mesmos comandos dão o mesmo resultado', () => {
@@ -108,6 +266,7 @@ test('todo jogo tem de 14 a 26 eventos coerentes com placar e escalação', () =
     let minute = 0;
     while ((e = sim.stepMatch(s))) {
       types.add(e.type);
+      assert.equal(e.kind === null, ['kickoff', 'halftime', 'fulltime'].includes(e.type), `kind de ${e.type}`);
       assert.ok(e.text && !/[{}]|undefined|null/.test(e.text), e.text);
       assert.ok(e.minute >= minute && e.minute <= 90);
       minute = e.minute;
@@ -236,7 +395,7 @@ test('obras: custo, prazo, efeito e recusas', () => {
   assert.equal(sim.upgradeBuilding(s, 'store').ok, true);   // outro prédio pode
   for (let i = 0; i < info.next.weeks; i++) sim.quickSim(s);
   assert.equal(s.buildings.stadium.level, 1);
-  assert.equal(sim.stadiumCapacity(s), 300);
+  assert.equal(sim.stadiumCapacity(s), 500);
   assert.equal(s.finance.history.at(-1).expense.construction, info.next.cost + 7000);
   assert.ok(sim.weeklyForecast(s).income.store > 0);
   s.club.money = 1e9;

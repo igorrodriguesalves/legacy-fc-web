@@ -16,6 +16,8 @@ Acoes (lista JSON, em ordem):
   {"wait": 500}                  espera em ms
   {"waitFor": "seletor"}         espera o elemento aparecer (ate 10 s)
   {"shot": "out/nome.png"}       tira print
+  {"save": ["out/a.wav", "JS"]}  grava em arquivo o que o JS devolver em base64 (aceita Promise); serve para
+                                 exportar audio renderizado com OfflineAudioContext e analisar com ffmpeg
 Saida: imprime CONSOLE/PAGEERROR/REQFAILED e termina com codigo 1 se houve erro de pagina.
 """
 import argparse, json, os, re, sys, threading, mimetypes
@@ -80,7 +82,7 @@ def main():
             executable_path="/usr/bin/google-chrome",
             headless=True,
             args=["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
-                  "--ignore-gpu-blocklist", "--enable-webgl"],
+                  "--ignore-gpu-blocklist", "--enable-webgl", "--autoplay-policy=no-user-gesture-required"],
         )
         ctx = br.new_context(viewport={"width": a.w, "height": a.h}, device_scale_factor=a.scale,
                              is_mobile=not a.desktop, has_touch=not a.desktop)
@@ -107,6 +109,14 @@ def main():
                     page.wait_for_selector(act["waitFor"], timeout=10000)
                 elif "shot" in act:
                     shot(page, act["shot"])
+                elif "save" in act:
+                    import base64
+                    data = page.evaluate(act["save"][1])
+                    dest = os.path.join(ROOT, act["save"][0])
+                    os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    with open(dest, "wb") as fh:
+                        fh.write(base64.b64decode(data or ""))
+                    print("SAVED", act["save"][0], os.path.getsize(dest), "bytes")
             except Exception as e:
                 print("ACTIONFAILED", json.dumps(act, ensure_ascii=False), str(e)[:300])
                 errors.append(str(e))
