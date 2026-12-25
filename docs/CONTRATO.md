@@ -505,3 +505,42 @@ audio.leaveMatch()                // desliga com fade
 audio.enterClub(); audio.leaveClub()   // ambiente leve do clube (passarinho, vento, treino ao longe)
 audio.ui(name)                    // 'tap' | 'confirm' | 'cash' | 'build' | 'error': toques curtos de interface
 ```
+
+## 9.7 Futebol raiz (direção de arte e de som desta rodada)
+
+O jogo tem que ter cara, som e cheiro de futebol brasileiro de raiz, mais forte quanto menor o estádio:
+
+- **Várzea (estádio 0 e 1)**: campo de terra, torcida em pé colada no alambrado ou na beira do campo, barraca de tropeiro ou churrasquinho com fumaça, isopor e guarda-sol, placar manual de madeira com as placas dos números trocadas à mão, juiz e bandeirinhas de bermuda, gandula menino que só devolve a bola, cachorro caramelo dando as caras.
+- **Sempre**: bateria na arquibancada (surdo, caixa, repique, tamborim) com os ritmistas visíveis, foguetório na entrada dos times e nos gols (rojão de vara, 12 por 1), bandeirão, faixas com a sigla do clube (nada de nome de torcida real), bandeiras em mastro de bambu, papel picado, rolo de papel, sinalizador e fumaça nas cores.
+- **Comemoração raiz**: correr para o alambrado e abraçar a torcida, montinho, aviãozinho, deslizar de joelhos, beijar o escudo, apontar para o céu (o pai). Sem tirar a camisa.
+- **Imagem**: referência do Canal 100 nas cenas: câmera baixa na beira do gramado, teleobjetiva, câmera lenta, close na torcida.
+
+Para servir a isso, o `Actors` também veste e anima quem não é jogador:
+
+```js
+actors.setLook(i, { outfit: 'kit' | 'keeper' | 'referee' | 'casual' | 'bib', shirt, shorts, socks, skin, hair, number?, cap? })
+actors.setProp(i, name, opts)    // 'none' | 'flag' { color, color2 } | 'surdo' | 'tamborim' | 'board' { out, in, led } (placa de substituição: de madeira e giz, ou de LED) | 'card' { color } | 'bucket' (massagista: balde e esponja) | 'cooler' (vendedor com isopor)
+```
+
+Poses-base extras (`setStance`): `party` (pulando e cantando), `tense` (mãos na cabeça), `sit`, `drum` (tocando o instrumento que segura), `wave` (agitando a bandeira), `lean` (apoiado no alambrado). Ações extras (`act`): `hug`, `high-five`, `point-sky`, `kiss-badge`, `airplane`, `knee-slide`, `dance`, `kneel` (massagista atende), `raise-board`, `wave-on` (manda entrar).
+
+Número da camisa: do seu time, a posição do jogador em `state.squad` + 1; do adversário, 1 a 11 pela vaga.
+
+A `Atmosphere` usa alguns `Actors` de primeiro plano (ritmistas, porta-bandeiras, torcedores da primeira fila) e informa onde está a festa, para a câmera enquadrar:
+
+```js
+atmosphere.focus(side) → { center: Vector3, facing, width, height }   // setor mais animado da torcida de 'home' ou 'away'
+atmosphere.setScore(home, away)                                         // placar manual, quando o estádio tem
+```
+
+## 9.8 Cenas de corte (segunda etapa, depois que 9.2 a 9.6 estiverem integrados)
+
+```js
+scene.playCutscene(name, data) → Promise<void>   // 'entrance' | 'goal' | 'substitution' { out: { id, name, number }, in: {…} } | 'crowd' | 'card' | 'injury' | 'halftime' | 'fulltime' { result }
+scene.skipCutscene()
+// cue: { type: 'cutscene', name, on: boolean, caption? }  → a interface mostra as tarjas de cinema e a legenda, e some com o resto
+```
+
+## 9.9 Narração de rádio (opcional)
+
+`audio.narrate(text)`: quando o jogador liga "Narração de rádio" nos ajustes e a página tem o recurso `tts` (`await claude.use('tts')`, `speak(text, { language: 'pt-BR' })`), os lances principais são falados. O texto continua na tela. Sem o recurso, a opção não aparece.
