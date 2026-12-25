@@ -1,6 +1,8 @@
 import { MATCH } from './constants.js';
 import { BR, ES, WORLD } from './names.js';
-import { LINES } from './narration.js';
+import { LINES, KINDS } from './narration.js';
+
+let lastKind = null; // tipo de jogada do último modelo de narração sorteado; emit() consome
 import { chance, createRng, int, pick, range, weighted } from './rng.js';
 import { clamp, fail, fill } from './util.js';
 import { nextFixture, teamById } from './league.js';
@@ -124,8 +126,10 @@ function emit(state, type, sideIndex, player, text, extra = {}) {
     playerName: player ? player.nick || player.name : '',
     text,
     score: match.score.slice(),
+    kind: lastKind,
     ...extra,
   };
+  lastKind = null;
   match.events.push(event);
   return event;
 }
@@ -145,7 +149,9 @@ function narrate(state, key, sideIndex, player, tail) {
     s0: match.score[0],
     s1: match.score[1],
   };
-  const text = fill(pick(rng, LINES[key]), vars);
+  const line = pick(rng, LINES[key]);
+  lastKind = KINDS[key]?.[LINES[key].indexOf(line)] ?? null;
+  const text = fill(line, vars);
   return tail ? `${text} ${fill(pick(rng, LINES[tail]), vars)}` : text;
 }
 

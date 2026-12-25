@@ -352,3 +352,156 @@ save.onStatus(cb)                                // cb('local' | 'syncing' | 'cl
 save.boot(start)                                 // chama start({ state? }): usa o estado em memória de antes de uma republicação, se houver
 save.registerHot(() => ctx.state)
 ```
+
+---
+
+# Contrato v1.1 — partida ao vivo com movimento realista, torcida, fogos e som
+
+Acréscimos à v1. O que não é citado aqui continua valendo. Quatro frentes: **ATORES**, **DIRETOR**, **ATMOSFERA**, **SOM**.
+
+| Caminho | Dono |
+| --- | --- |
+| `js/scene/actors.js`, `js/scene/ball.js`, `dev/atores.html` | ATORES |
+| `js/scene/match.js`, `js/scene/director/**`, `js/scene/index.js`, `js/scene/camera.js`, `dev/scene.html`, `dev/diretor.html` | DIRETOR |
+| `js/scene/crowd.js`, `js/scene/fx.js`, `dev/torcida.html` | ATMOSFERA |
+| `js/audio/**`, `assets/audio/**`, `dev/som.html`, e as mudanças de interface desta rodada em `js/ui/screens/match.js`, `js/ui/shell.js`, `css/screens.css`, `css/shell.css` | SOM |
+| `js/scene/people.js` (antigo: fica só para o pessoal que circula no clube), `js/sim/**`, `docs/**` | orquestrador (não editar) |
+
+Unidades da cena: o gramado tem meia-medida `FIELD = { a: 16, b: 10.5 }` em volta de `STADIUM = { x: 0, z: -3 }` (`js/scene/layout.js`). Tudo abaixo é em unidades de cena e segundos. Direção (`facing`) em radianos, com frente = `(sin f, 0, cos f)`.
+
+## 9.1 Evento com tipo de jogada (já pronto na simulação)
+
+Todo `event` agora traz `kind: string | null`, o tipo de jogada que a narração descreve:
+
+- `goal`: `area-finish`, `header`, `long-shot`, `rebound`, `round-keeper`, `counter`, `cross-volley`, `free-kick`, `penalty`
+- `save`: `power-shot`, `header`, `one-on-one`, `placed-corner` (vira escanteio), `lob`, `penalty`
+- `miss`: `mishit-wide`, `long-shot-wide`, `post`, `header-over`, `blocked`, `side-net`, `over`, `penalty-over`, `penalty-post`
+- `foul`: `late`, `shirt-pull`, `tactical`, `midfield-clash`, `niggly`
+- `yellow`: `slide`, `dissent`, `hard-foul`, `tactical`; `red`: `studs-up`, `dissent`, `second-yellow`; `injury`: `muscle`, `ankle`, `clash`
+
+A cena anima o lance que a narração conta (gol de cabeça é de cabeça). `kind` desconhecido ou `null` cai num lance genérico do `type`.
+
+## 9.2 Atores — `js/scene/actors.js` e `js/scene/ball.js`
+
+Gente de futebol articulada (cabeça, cabelo, tronco, quadril, braços e pernas em dois segmentos, chuteiras), no estilo low-poly da maquete, desenhada com poucas chamadas (uma `InstancedMesh` por parte do corpo, ou equivalente). O ator cuida da própria locomoção e das animações; quem manda para onde ir é o DIRETOR.
+
+```js
+import { Actors } from './actors.js';
+const actors = new Actors({ count: 26, height: 1.9, time, reducedMotion });   // height: altura de um adulto em unidades de cena
+world.add(actors.group);
+
+actors.setLook(i, { shirt, shorts, socks, skin, hair, keeper?, referee?, number? })   // cores '#rrggbb'
+actors.setActive(i, bool)                       // aparece ou some (expulso, substituto fora)
+actors.place(i, x, z, facing)                   // teleporta e zera a velocidade
+actors.goTo(i, x, z, { speed, face?, stopAt? }) // vai até o ponto. speed em unidades/s (limite); face: { x, z } para olhar enquanto anda (corre de lado ou de costas); stopAt: distância de chegada
+actors.halt(i)                                  // freia e fica na base
+actors.lookAt(i, x, z)                          // vira cabeça e tronco para o ponto, sem andar
+actors.setStance(i, name)                       // pose-base em laço: 'play' (padrão), 'ready' (joelhos flexionados, marcando), 'keeper', 'dribble' (bola no pé), 'lineup' (perfilado), 'down' (caído), 'wall' (barreira)
+actors.act(i, name, opts) → { contact, duration }   // ação pontual; contact = segundos até o toque na bola (ou o ápice do gesto); depois volta à base
+actors.get(i) → { x, z, vx, vz, facing, speed, busy, active }   // leitura; busy: no meio de uma ação
+actors.footPoint(i, out?) → Vector3             // onde a bola fica dominada no pé (acompanha a passada no 'dribble')
+actors.headPoint(i, out?) → Vector3             // altura da testa
+actors.handPoint(i, out?) → Vector3             // mãos (goleiro, lateral)
+actors.update(dt)
+actors.dispose()
+```
+
+Ações (`act`): `pass`, `long-pass`, `shot`, `chip`, `volley`, `header`, `control`, `tackle`, `slide`, `jump`, `throw-in`, `fall` (sofreu falta), `get-up`, `celebrate` (variação em `opts.style`: `arms`, `knees`, `fist`, `point`), `lament`, `protest`, `clap`; goleiro: `dive` (`opts: { side: -1 | 1, height: 0..1, reach }`), `catch`, `parry`, `punt`, `roll-out`; arbitragem: `whistle`, `card` (`opts.color`: `yellow` | `red`), `advantage`, `flag`. `opts` comuns: `toward: { x, z }` (vira o corpo para o alvo antes do gesto), `power: 0..1`, `foot: -1 | 1`.
+
+Locomoção realista: acelera e freia com inércia, inclina o corpo em curva e arrancada, escolhe o passo pela velocidade (andar, trote, corrida, pique), corre de lado e de costas quando `face` difere do rumo, e os pés não patinam (cadência ligada à velocidade real). Braços acompanham. Sombra de contato sob cada ator.
+
+```js
+import { Ball } from './ball.js';
+const ball = new Ball({ radius });          // bola com gomos visíveis, giro conforme a velocidade, sombra de contato que encolhe com a altura
+world.add(ball.group);
+ball.set(x, y, z);                           // o DIRETOR calcula a física e posiciona; a bola gira sozinha pelo deslocamento
+ball.update(dt); ball.setVisible(bool); ball.dispose();
+```
+
+## 9.3 Diretor — `js/scene/match.js` (+ `js/scene/director/`)
+
+O cérebro da transmissão. Usa `Actors`, `Ball` e `Atmosphere`, e é chamado pela API pública da cena.
+
+- **Jogo corrido**: no modo partida a bola não para entre os lances narrados. Os dois times trocam passes, pressionam, recompõem e disputam no meio, com a posse dividida parecida com `match.stats.possession`.
+- **Lance narrado** (`playHighlight(event)`): a jogada em curso evolui para o lance, sem teleporte: o time de `event.side` recupera ou mantém a bola, constrói e chega ao desfecho de `event.type` + `event.kind`. Dura de 4 a 9 s no ritmo 1×. A Promise resolve quando o lance (e a comemoração e o replay, se houver) termina.
+- **Tática de verdade**: formação do seu time vem de `state.lineup.formation`; a do adversário é escolhida de forma estável pelo `id`. Linhas compactas que sobem e descem com a bola, linha de impedimento, pressão do mais próximo, cobertura, amplitude com a posse, apoio em triângulo, infiltração, laterais que passam, goleiro no arco entre bola e gol.
+- **Quem é quem**: os atores do seu time correspondem a `state.match.onPitch` (posição de cada um em `state.squad`). Se `event.playerId` é seu, o protagonista do lance é aquele jogador. Expulsão (`red`) tira um ator de campo; `onPitch` menor que 11 também.
+- **Bola com física**: passe rasteiro com atrito, bola alta com gravidade e quique, domínio, condução colada no pé, chute com curva, desvio, trave, rede balançando (as redes vêm de `stadium.nets`).
+- **Arbitragem**: um árbitro que acompanha o jogo e apita; dois assistentes na lateral.
+- **Entrada em campo**: o `kickoff` do minuto 0 mostra os times entrando ou perfilados, a festa da torcida (`atmosphere.cue('entrance')`) e a saída de bola. O `kickoff` do 2º tempo e os de depois de gol são curtos.
+- **Câmera de TV**: alta, junto à lateral, acompanha bola e recebedores, mantém o sentido do ataque, abre em bola parada, fecha na área. No gol: comemoração, plano aberto da torcida com os fogos e, no ritmo 1× com replays ligados, um replay curto em câmera lenta de outro ângulo.
+
+API pública da cena, acréscimos (o resto da seção 5 não muda):
+
+```js
+scene.setMatchPace(n)            // 1 | 2 | 4: velocidade do jogo corrido e dos lances
+scene.setReplays(bool)           // padrão true; replays só acontecem no ritmo 1×
+scene.setMatchCamera(mode)       // 'tv' (padrão) | 'tatica' (alta, campo inteiro)
+scene.onCue = (cue) => {}        // som e interface ouvem o que acontece na imagem, no instante exato
+```
+
+## 9.4 Atmosfera — `js/scene/crowd.js` (+ `js/scene/fx.js`)
+
+Torcida viva, bandeiras, sinalizadores, fumaça, papel picado e fogos.
+
+```js
+import { Atmosphere } from './crowd.js';
+const atmosphere = new Atmosphere({ time, emit, reducedMotion });   // emit(cue): mesma função que alimenta scene.onCue
+world.add(atmosphere.group);
+
+atmosphere.fill(spots, STADIUM, homeColors, awayColors, fraction, { level, playerIsHome })   // monta a torcida nas vagas do estádio (stadium.spots), como hoje, mais bandeiras e pontos de fogos
+atmosphere.setVisible(bool)
+atmosphere.cue(type, data)       // ver tabela
+atmosphere.setIntensity(0..1)    // calor do jogo: mais gente pulando e cantando
+atmosphere.update(dt)
+atmosphere.dispose()
+```
+
+| `cue` recebido do DIRETOR | O que a torcida faz |
+| --- | --- |
+| `entrance` | Festa de entrada: fogos em sequência, fumaça nas cores, papel picado, bandeirão |
+| `kickoff` | Volta ao canto normal |
+| `attack` `{ side, danger: 0..1 }` | Levanta, braços para o alto, tensão |
+| `goal` `{ side }` | Explode: a torcida do time pula, bandeiras, fogos, sinalizadores; a outra murcha |
+| `miss` / `save` `{ side }` | Mãos na cabeça de um lado, alívio do outro |
+| `foul` `{ side }` / `card` `{ side, color }` | Reclamação e vaia de quem sofreu |
+| `halftime` | Senta, movimento calmo |
+| `fulltime` `{ winner: 'home' \| 'away' \| null }` | Festa de quem ganhou (fogos de novo), aplauso no empate |
+
+Os fogos precisam aparecer no quadro da câmera de TV: saem de trás das arquibancadas e estouram baixo, por cima da torcida.
+
+## 9.5 Cues — `scene.onCue(cue)`
+
+`cue = { type, side?, x?, power?, ... }`. `side`: `'home'` ou `'away'`. `x`: posição no gramado de −1 (esquerda da tela) a 1, para o som abrir em estéreo.
+
+| type | Quando | Quem emite |
+| --- | --- | --- |
+| `kick` `{ power, x }` | Todo toque na bola com o pé (passe, chute, tiro de meta) | DIRETOR |
+| `header`, `tackle`, `bounce` `{ x }` | Cabeçada, dividida, quique forte | DIRETOR |
+| `save` `{ x }`, `post` `{ x }`, `net` `{ x }` | Mão do goleiro na bola, trave, bola na rede | DIRETOR |
+| `whistle` `{ kind: 'start' \| 'foul' \| 'half' \| 'end' }` | Apito | DIRETOR |
+| `goal` `{ side }` | Instante em que a bola cruza a linha | DIRETOR |
+| `near` `{ side, kind: 'miss' \| 'save' \| 'post' }` | Quase gol | DIRETOR |
+| `attack` `{ side, danger }` | Jogada chegando ao ataque (no máximo 1 por segundo) | DIRETOR |
+| `foul` `{ side }`, `card` `{ side, color }` | Falta marcada; cartão levantado | DIRETOR |
+| `entrance`, `halftime`, `fulltime` `{ winner }` | Momentos do jogo | DIRETOR |
+| `replay` `{ on: boolean }` | Começo e fim do replay | DIRETOR |
+| `firework-launch` `{ x }`, `firework-burst` `{ x, size }` | Subida e estouro de cada rojão | ATMOSFERA |
+| `flare` `{ x }`, `confetti` | Sinalizador aceso; chuva de papel | ATMOSFERA |
+
+## 9.6 Som — `js/audio/index.js`
+
+Web Audio. O estádio usa a gravação real de torcida em `assets/audio/mineirao-comemoracao.mp3` (12 s de comemoração no Mineirão, de Félix Blume, que o protótipo Unity registra como CC0) mais síntese: batucada, apito, rojões, bola, reações.
+
+```js
+import { audio } from './audio/index.js';
+audio.unlock()                    // chamar dentro de um clique; cria ou retoma o AudioContext. Antes disso, tudo é ignorado sem erro
+audio.volume, audio.muted         // leitura
+audio.setVolume(0..1); audio.setMuted(bool)     // guardados no aparelho
+audio.enterMatch({ isHome, attendance, capacity, stadiumLevel })   // liga a cama de torcida e a batucada, do tamanho do público
+audio.cue(cue)                    // recebe os cues da cena
+audio.setPace(n)                  // 1 | 2 | 4
+audio.leaveMatch()                // desliga com fade
+audio.enterClub(); audio.leaveClub()   // ambiente leve do clube (passarinho, vento, treino ao longe)
+audio.ui(name)                    // 'tap' | 'confirm' | 'cash' | 'build' | 'error': toques curtos de interface
+```

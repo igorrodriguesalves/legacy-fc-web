@@ -81,3 +81,18 @@ export const LINES = {
     'Apito final: {h} {s0} x {s1} {a}.',
   ],
 };
+
+/** Tipo de jogada de cada modelo acima, na mesma ordem. Vai em event.kind para a cena animar o lance que a narração descreve. */
+export const KINDS = {
+  goal: ['area-finish', 'header', 'long-shot', 'rebound', 'round-keeper', 'counter', 'cross-volley', 'free-kick'],
+  penaltyGoal: ['penalty', 'penalty'],
+  penaltySave: ['penalty', 'penalty'],
+  penaltyMiss: ['penalty-over', 'penalty-post'],
+  save: ['power-shot', 'header', 'one-on-one', 'placed-corner', 'lob', 'power-shot'],
+  miss: ['mishit-wide', 'long-shot-wide', 'post', 'header-over', 'blocked', 'side-net', 'over'],
+  foul: ['late', 'shirt-pull', 'tactical', 'midfield-clash', 'niggly'],
+  yellow: ['slide', 'dissent', 'hard-foul', 'tactical'],
+  red: ['studs-up', 'dissent'],
+  secondYellow: ['second-yellow'],
+  injury: ['muscle', 'ankle', 'clash'],
+};
