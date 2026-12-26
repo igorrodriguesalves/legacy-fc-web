@@ -87,7 +87,7 @@ function faceoff(home, away, middle, under = []) {
   return h('div', { class: 'face' }, side(home, under[0]), h('div', { class: 'face__m' }, middle), side(away, under[1]));
 }
 
-const INCOME = { tickets: ['ticket', 'Bilheteria'], sponsor: ['handshake', 'Patrocínio'], members: ['id-card', 'Sócios'], ventures: ['building-2', 'Negócios'], store: ['store', 'Loja'], prize: ['award', 'Prêmios'], sales: ['tag', 'Venda de jogadores'], extras: ['sparkles', 'Receitas avulsas'] };
+const INCOME = { tickets: ['ticket', 'Bilheteria'], sponsor: ['handshake', 'Patrocínio'], members: ['id-card', 'Sócios'], ventures: ['building-2', 'Negócios'], store: ['store', 'Loja'], prize: ['award', 'Prêmios'], tv: ['tv', 'Cota de TV'], sales: ['tag', 'Venda de jogadores'], extras: ['sparkles', 'Receitas avulsas'] };
 const EXPENSE = { wages: ['users', 'Salários'], upkeep: ['wrench', 'Manutenção'], construction: ['hammer', 'Obras'], signings: ['user-plus', 'Contratações'], fines: ['gavel', 'Multas'], misc: ['receipt', 'Despesas avulsas'] };
 
 export default {

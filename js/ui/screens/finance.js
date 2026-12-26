@@ -6,7 +6,7 @@ import { readySegments, segmentView, pendingOffers, creditCard } from './commerc
 
 const INCOME = {
   tickets: ['ticket', 'Bilheteria'], sponsor: ['handshake', 'Patrocínio'], members: ['id-card', 'Sócios'], ventures: ['store', 'Negócios'], store: ['shirt', 'Loja'],
-  prize: ['award', 'Premiação'], sales: ['arrow-left-right', 'Venda de jogadores'], extras: ['sparkles', 'Receitas avulsas'],
+  prize: ['award', 'Premiação'], tv: ['tv', 'Cota de TV'], sales: ['arrow-left-right', 'Venda de jogadores'], extras: ['sparkles', 'Receitas avulsas'],
 };
 const EXPENSE = {
   wages: ['users', 'Salários'], upkeep: ['wrench', 'Manutenção'], construction: ['hammer', 'Obras'], signings: ['user-plus', 'Contratações'], fines: ['gavel', 'Multas'], misc: ['receipt', 'Despesas avulsas'],
