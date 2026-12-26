@@ -1,6 +1,8 @@
-import { FORMATIONS, MENTALITIES, SQUAD_MIN, SQUAD_MAX } from './constants.js';
+import { FORMATIONS, LIFE, MENTALITIES, SQUAD_MIN, SQUAD_MAX } from './constants.js';
 import { clamp, fail, own, addNews } from './util.js';
 import { communityKid } from './players.js';
+import { chemistryBonus, chemistryOf } from './bonds.js';
+import { captainBoost } from './social.js';
 
 const FIT = {
   GK: { GK: 1, DEF: 0.4, MID: 0.35, ATT: 0.35 },
@@ -14,21 +16,25 @@ export function slotPositions(formation) {
   return ['GK', ...Array(f.DEF).fill('DEF'), ...Array(f.MID).fill('MID'), ...Array(f.ATT).fill('ATT')];
 }
 
-// Força efetiva numa vaga: posição, energia e moral.
+// O cansaço pesa pouco no começo e muito abaixo de 70.
+export const fatigue = (energy) => (100 - energy) * LIFE.tired + Math.max(0, 70 - energy) * LIFE.worn;
+
+// Força efetiva numa vaga: posição, energia, moral, ritmo de jogo e o efeito da última conversa com você.
 export function effective(player, slotPos) {
-  return player.ovr * FIT[slotPos][player.pos] - (100 - player.energy) * 0.07 + (player.morale - 60) * 0.04;
+  return player.ovr * FIT[slotPos][player.pos] - fatigue(player.energy)
+    + (player.morale - 60) * LIFE.morale + (player.sharpness - 70) * LIFE.sharp + (player.lift ?? 0);
 }
 
 const average = (list) => (list.length ? list.reduce((s, v) => s + v, 0) / list.length : 5);
 
-// slots: [{ pos, player | null }]. Vaga vazia pesa no setor e um pouco nos outros.
+// slots: [{ pos, player | null, plus? }]; plus = pontos a mais só deste jogador. Vaga vazia pesa no setor e um pouco nos outros.
 export function sectorStrength(slots) {
   const by = { GK: [], DEF: [], MID: [], ATT: [] };
   const missing = { GK: 0, DEF: 0, MID: 0, ATT: 0 };
   const count = { GK: 0, DEF: 0, MID: 0, ATT: 0 };
-  for (const { pos, player } of slots) {
+  for (const { pos, player, plus = 0 } of slots) {
     count[pos] += 1;
-    if (player) by[pos].push(effective(player, pos));
+    if (player) by[pos].push(effective(player, pos) + plus);
     else missing[pos] += 1;
   }
   const holes = missing.DEF + missing.MID + missing.ATT;
@@ -43,15 +49,28 @@ export function sectorStrength(slots) {
 }
 
 export const findPlayer = (state, id) => state.squad.find((p) => p.id === id) ?? null;
-export const isAvailable = (p) => p.injuredWeeks <= 0;
+export const isAvailable = (p) => p.injuredWeeks <= 0 && !(p.suspended > 0);
 export const availablePlayers = (state) => state.squad.filter(isAvailable);
 export const squadLimits = () => ({ min: SQUAD_MIN, max: SQUAD_MAX });
 export const realSquad = (state) => state.squad.filter((p) => !p.temp);
 
 export function lineupStrength(state) {
   const positions = slotPositions(state.lineup.formation);
-  return sectorStrength(positions.map((pos, i) => ({ pos, player: findPlayer(state, state.lineup.starters[i]) })));
+  const { starters, formation } = state.lineup;
+  const base = sectorStrength(positions.map((pos, i) => ({ pos, player: findPlayer(state, starters[i]) })));
+  return addTeamwork(base, chemistryBonus(chemistryOf(state, formation, starters)), captainBoost(state, starters));
 }
+
+// Soma entrosamento e braçadeira aos três setores.
+export function addTeamwork(sector, chem, captain) {
+  return {
+    atk: clamp(sector.atk + chem.atk + captain, 1, 99),
+    mid: clamp(sector.mid + chem.mid + captain, 1, 99),
+    def: clamp(sector.def + chem.def + captain, 1, 99),
+  };
+}
+
+const isWorn = (p) => p.energy < LIFE.exhausted;
 
 // Mantém a linha do seu clube em state.teams igual à escalação.
 export function syncTeam(state) {
@@ -61,13 +80,17 @@ export function syncTeam(state) {
   team.mid = Math.round(s.mid);
   team.def = Math.round(s.def);
   team.fans = state.club.fans;
+  team.stadiumLevel = state.buildings.stadium.level;
 }
+
+// O auxiliar poupa só quem já está no osso; rodar o elenco com antecedência é trabalho do treinador.
+const tomorrow = (p) => Math.max(0, 55 - p.energy) * 0.1;
 
 function bestFor(pool, pos) {
   let best = null;
   let bestScore = -Infinity;
   for (const p of pool) {
-    const score = effective(p, pos);
+    const score = effective(p, pos) - tomorrow(p);
     if (score > bestScore) {
       best = p;
       bestScore = score;
@@ -81,7 +104,9 @@ export function fillStarters(state, starters) {
   const positions = slotPositions(state.lineup.formation);
   const out = positions.map((_, i) => (findPlayer(state, starters[i]) ? starters[i] : null));
   const passes = [
+    (p, pos) => isAvailable(p) && p.pos === pos && !isWorn(p),
     (p, pos) => isAvailable(p) && p.pos === pos,
+    (p, pos) => isAvailable(p) && !isWorn(p) && (p.pos !== 'GK' || pos === 'GK'),
     (p, pos) => isAvailable(p) && (p.pos !== 'GK' || pos === 'GK'),
     (p) => isAvailable(p),
     (p, pos) => p.pos === pos,
@@ -96,6 +121,28 @@ export function fillStarters(state, starters) {
   }
   state.lineup.starters = out;
   syncTeam(state);
+}
+
+// Troca quem rende menos no conjunto: um reserva entrosado pode valer mais que um estranho melhor.
+function polish(state) {
+  const { starters } = state.lineup;
+  const total = () => {
+    const s = lineupStrength(state);
+    return s.atk + s.mid + s.def - starters.reduce((n, id) => n + tomorrow(findPlayer(state, id)), 0) * 0.27;
+  };
+  const positions = slotPositions(state.lineup.formation);
+  let now = total();
+  positions.forEach((pos, i) => {
+    if (pos === 'GK') return;
+    for (const p of state.squad) {
+      if (p.pos !== pos || !isAvailable(p) || isWorn(p) || starters.includes(p.id)) continue;
+      const old = starters[i];
+      starters[i] = p.id;
+      const next = total();
+      if (next > now + 0.05) now = next;
+      else starters[i] = old;
+    }
+  });
 }
 
 export function removeTemps(state) {
@@ -127,6 +174,8 @@ export function autoLineup(state) {
     called += 1;
   }
   fillStarters(state, []);
+  polish(state);
+  syncTeam(state);
   if (called) {
     addNews(state, 'squad', called === 1
       ? 'Sem gente suficiente, um garoto da comunidade completa o time no próximo jogo.'
@@ -140,24 +189,46 @@ export function rescueLineup(state) {
   if (shortage(state)) autoLineup(state);
 }
 
-export function lineupIssues(state) {
-  const issues = [];
+// Pendências da escalação, com a vaga onde se resolvem. blocking: impede o time de entrar em campo; o resto é aviso.
+// kind: injured | suspended | exhausted | keeper (jogador de linha no gol) | missing (vaga vazia) | position | noKeeper | short.
+export function lineupProblems(state) {
+  const out = [];
   const { starters, formation } = state.lineup;
-  const seen = new Set();
-  let empty = 0;
-  slotPositions(formation).forEach((pos, i) => {
+  const positions = slotPositions(formation);
+  const seen = new Map();
+  const empty = [];
+  const add = (kind, player, slot, text, blocking = true) => out.push({ kind, playerId: player?.id ?? null, slot, text, blocking });
+  positions.forEach((pos, i) => {
     const player = findPlayer(state, starters[i]);
     if (!player || seen.has(player.id)) {
-      empty += 1;
+      empty.push(i);
       return;
     }
-    seen.add(player.id);
-    if (!isAvailable(player)) issues.push(`Titular lesionado: ${player.nick}`);
-    else if (pos === 'GK' && player.pos !== 'GK') issues.push(`${player.nick} não é goleiro: escale um goleiro no gol`);
+    seen.set(player.id, i);
+    if (player.injuredWeeks > 0) add('injured', player, i, `Titular lesionado: ${player.nick}`);
+    else if (player.suspended > 0) add('suspended', player, i, `Titular suspenso: ${player.nick}`);
+    else if (pos === 'GK' && player.pos !== 'GK') add('keeper', player, i, `${player.nick} não é goleiro: escale um goleiro no gol`);
   });
-  if (empty) issues.push(empty === 1 ? 'Falta 1 titular na escalação' : `Faltam ${empty} titulares na escalação`);
-  return issues;
+  // Exausto só trava a escalação quando há alguém descansado da posição para entrar.
+  for (const [id, i] of seen) {
+    const p = findPlayer(state, id);
+    if (isAvailable(p) && isWorn(p) && state.squad.some((q) => q.pos === p.pos && isAvailable(q) && !isWorn(q) && !seen.has(q.id))) {
+      add('exhausted', p, i, `Titular exausto: ${p.nick} precisa descansar`);
+    }
+  }
+  if (empty.length) add('missing', null, empty[0], empty.length === 1 ? 'Falta 1 titular na escalação' : `Faltam ${empty.length} titulares na escalação`);
+  // Avisos: não seguram o jogo.
+  for (const [id, i] of seen) {
+    const p = findPlayer(state, id);
+    if (i > 0 && isAvailable(p) && p.pos !== positions[i]) add('position', p, i, `${p.nick} joga fora de posição`, false);
+  }
+  const ready = availablePlayers(state);
+  if (!ready.some((p) => p.pos === 'GK')) add('noKeeper', null, 0, 'Nenhum goleiro em condições: um garoto da comunidade vai para o gol', false);
+  if (ready.length < 11) add('short', null, null, `Só ${ready.length} em condições de jogo: garotos da comunidade completam o time`, false);
+  return out;
 }
+
+export const lineupIssues = (state) => lineupProblems(state).filter((x) => x.blocking).map((x) => x.text);
 
 export function setFormation(state, formation) {
   if (state.match) return fail('A formação só muda fora da partida.');
@@ -179,7 +250,8 @@ export function setStarter(state, slotIndex, playerId) {
   if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex > 10) return fail('Vaga inválida na escalação.');
   const player = findPlayer(state, playerId);
   if (!player) return fail('Esse jogador não está no seu elenco.');
-  if (!isAvailable(player)) return fail(`${player.nick} está lesionado.`);
+  if (player.injuredWeeks > 0) return fail(`${player.nick} está lesionado.`);
+  if (player.suspended > 0) return fail(`${player.nick} está suspenso.`);
   const { starters } = state.lineup;
   const from = starters.indexOf(playerId);
   if (from >= 0) starters[from] = starters[slotIndex];

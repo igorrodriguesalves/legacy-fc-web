@@ -1,5 +1,16 @@
 // Aba Clube: situação, próximo jogo, obras (com etiquetas sobre a maquete) e notícias.
-import { h, icon, money, moneyFull, formDots, clubBadge, ovrBadge, openSheet, toast, emptyState, openSheetCount, SIDE_PANEL } from '../kit.js';
+import { h, icon, money, moneyFull, formDots, clubBadge, ovrBadge, openSheet, toast, emptyState, openSheetCount, duo, ask, meter } from '../kit.js';
+import { view, isSheet, onLayout } from '../layout.js';
+import * as world from './world.js';
+import { openPress, tvOfferCard } from './press.js';
+import { openCommercial, pendingOffers } from './commercial.js';
+import { firstStepsCard, coachTip } from './guide.js';
+import { assistantGate, assistantNote } from './tutor.js';
+import { staffCard } from './staff.js';
+import { staffFace } from '../portrait.js';
+
+/** Hoje no clube: o assunto de cada lugar, para a linha levar o rosto de quem cuida dele (staffFor). Loja e sede seguem com o ícone. */
+const TODAY_WHO = { medical: 'injury', pitch: 'training', stadium: 'training', gym: 'energy', academy: 'academy' };
 
 /** Ícone e cor de cada obra. */
 export const BUILDING_LOOK = {
@@ -39,9 +50,15 @@ export default {
   id: 'club', label: 'Clube', icon: 'stadium', panel: 'half',
   mount(root, ctx) {
     const { sim } = ctx;
-    const box = h('div', { class: 'stack' });
+    const box = h('div', { class: 'stack clubstack' });
     root.append(box);
+    let alive = true;
+    let refocus = 0;
     let sheet = null; // { id, render }
+    let frameSheet = null; // reenquadra a obra acima da folha aberta
+    let watch = null; // { id, el, draw }: obra vista de perto, com o painel recolhido
+    let gestao = null; // tela de gestão, se existir: traz a meta da diretoria
+    import('./gestao.js').then((m) => { gestao = m; if (alive) render(); }).catch(() => {});
 
     // ---------- blocos ----------
     function header() {
@@ -77,7 +94,8 @@ export default {
             h('p', { class: 'next__when' }, icon(fx.isHome ? 'house' : 'bus', 15), fx.isHome ? 'Próximo jogo, em casa' : 'Próximo jogo, fora'),
             h('h3', { class: 'next__name' }, fx.opponent.name)),
           ovrBadge(st.ovr)),
-        h('button', { class: 'btn btn--primary btn--block', type: 'button', id: 'go-match', onClick: () => ctx.go('match') }, icon('play', 18), ctx.state.match ? 'Voltar para a partida' : 'Preparar a partida'));
+        part(world.matchSeals),
+        h('button', { class: 'btn btn--primary btn--block', type: 'button', id: 'go-match', onClick: () => ctx.go('match') }, icon('play', 18), ctx.state.match ? ['Voltar', h('span', { class: 'next__more' }, ' para a partida')] : ['Preparar', h('span', { class: 'next__more' }, ' a partida')]));
     }
 
     function works() {
@@ -89,46 +107,157 @@ export default {
             h('span', { class: 'work__sub' }, levelDots(b), h('span', { class: 'row__sub' }, b.effectText))))));
     }
 
+    /** O que a cena mostra nesta obra agora; null sem WebGL. */
+    function life(id) { try { return ctx.scene.lifeInfo?.(id) || null; } catch { return null; } }
+
+    /** Meta da diretoria em uma linha; o toque abre o cartão completo. */
+    function objective() {
+      const o = gestao?.objectiveCard && ask(ctx, 'objectives');
+      if (!o) return null;
+      const [cls, text] = { acima: ['is-good', 'acima da meta'], abaixo: ['is-bad', 'abaixo da meta'] }[o.status] || ['', 'na meta'];
+      return h('button', { class: 'card row row--tap goalrow', type: 'button', id: 'open-goal', onClick: () => openSheet({ title: 'Meta da temporada', content: gestao.objectiveCard(ctx) }) },
+        h('span', { class: 'tile', style: { '--tile': '#3f7fc4' } }, icon('flag', 19)),
+        h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, o.text),
+          h('span', { class: 'row__sub' }, o.position ? [`${o.position}º agora, `, h('b', { class: cls }, text)] : 'A bola ainda não rolou')),
+        h('span', { class: 'goalrow__c' }, h('span', null, 'Diretoria', h('b', { class: 'num' }, Math.round(o.confidence))), meter(o.confidence)), icon('chevron-right', 18));
+    }
+
+    /** Atalhos do clube: ícone, nome e o estado em uma palavra. O número é o que espera resposta. */
+    function doors() {
+      const press = ask(ctx, 'pressInfo'), w = ask(ctx, 'worldInfo'), fans = ask(ctx, 'supportersInfo'), offers = part(pendingOffers) || 0;
+      const rumors = (ask(ctx, 'rumorMill') || []).filter((x) => !x.reply).length, talk = !!ask(ctx, 'conferenceInfo');
+      const list = sim.listBuildings(ctx.state), ready = list.filter((b) => b.canUpgrade.ok).length, busy = list.filter((b) => b.buildWeeksLeft > 0).length;
+      const door = (id, ic, color, label, text, open, count) => h('button', { class: 'door', type: 'button', id, onClick: open, 'aria-label': `${label}: ${text}${count > 0 ? `, ${count} esperando você` : ''}` },
+        h('span', { class: 'door__i', style: { '--tile': color } }, icon(ic, 21), count > 0 && h('b', { class: 'num' }, count)), h('strong', null, label), h('span', { class: 'door__s' }, text));
+      return h('nav', { class: 'card doors', 'aria-label': 'Atalhos do clube' },
+        door('open-works', 'hammer', '#d98412', 'Obras', busy ? 'em obra' : ready ? `${ready} ${ready === 1 ? 'pronta' : 'prontas'}` : 'sem caixa', () => box.querySelector('#works')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })),
+        door('open-sponsors', 'handshake', '#2a9d6e', 'Patrocínio', offers ? (offers === 1 ? 'proposta' : 'propostas') : money(sim.weeklyForecast(ctx.state).income.sponsor || 0), () => openCommercial(ctx, 'patrocinios'), offers),
+        press && door('open-press', 'newspaper', '#3f7fc4', 'Imprensa', talk ? 'coletiva' : rumors ? (rumors === 1 ? 'boato' : 'boatos') : String(press.pressureLabel).toLowerCase(), () => openPress(ctx), rumors + (talk ? 1 : 0)),
+        fans && door('open-supporters', 'drum', '#d4477e', 'Torcida', String(fans.relationLabel).toLowerCase(), () => world.openSupporters(ctx)),
+        w && door('open-world', 'globe', '#7a5bea', 'Mundo', w.active?.length ? `${w.active.length} em vigor` : 'calmo', () => world.openWorld(ctx)));
+    }
+
+    /** Cartão de outro módulo: se falhar, só ele some. */
+    function part(card) { try { return card(ctx); } catch (err) { console.error(err); return null; } }
+
+    // ---------- hoje no clube ----------
+    const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+    function todayRows() {
+      const { squad, buildings, training } = ctx.state, on = (id) => buildings[id].level > 0 && !buildings[id].buildWeeksLeft;
+      const hurt = squad.filter((p) => p.injuredWeeks > 0), fit = squad.length - hurt.length, field = on('pitch') ? 'pitch' : 'stadium';
+      const focus = { balanced: 'equilibrado', physical: 'físico', technical: 'técnico', rest: 'regenerativo' }[training?.focus] || 'equilibrado';
+      const drill = life(field)?.lines || [];
+      const rows = [{ id: field, title: drill[0] || `Treino ${focus}: ${plural(fit, 'jogador disponível', 'jogadores disponíveis')}`, sub: drill[1] || (field === 'pitch' ? 'No campo de treino' : 'No gramado do estádio') }];
+      if (hurt.length) rows.push({ id: 'medical', title: `${plural(hurt.length, 'jogador', 'jogadores')} em tratamento`, sub: hurt.slice(0, 3).map((p) => `${p.nick || p.name} (${p.injuredWeeks} sem)`).join(', ') + (hurt.length > 3 ? ` e mais ${hurt.length - 3}` : '') });
+      const works = sim.listBuildings(ctx.state).filter((b) => b.buildWeeksLeft > 0).sort((a, b) => a.buildWeeksLeft - b.buildWeeksLeft);
+      if (works.length) rows.push({ id: works[0].id, wip: true, title: `Obra: ${works[0].next?.levelName || works[0].name}`, sub: (works[0].buildWeeksLeft === 1 ? 'Falta 1 semana' : `Faltam ${works[0].buildWeeksLeft} semanas`) + (works.length > 1 ? `, e mais ${plural(works.length - 1, 'obra', 'obras')} em andamento` : '') });
+      for (const [id, fallback] of [['gym', 'Academia aberta'], ['academy', 'Garotos da base em treino'], ['store', 'Loja aberta'], ['office', 'Expediente na sede']]) {
+        if (rows.length >= 4) break;
+        if (!on(id)) continue;
+        const l = life(id)?.lines || [];
+        rows.push({ id, title: l[0] || fallback, sub: l[1] || sim.buildingInfo(ctx.state, id).levelName });
+      }
+      return rows;
+    }
+    let todayBox = null, todayKey = '';
+    function today() { todayKey = ''; todayBox = h('section', { class: 'card card--flush today' }); drawToday(); return todayBox; }
+    function drawToday() {
+      const rows = todayRows(), key = rows.map((r) => r.id + (r.wip || '')).join();
+      if (key !== todayKey) {
+        todayKey = key;
+        todayBox.replaceChildren(...rows.map((r) => h('button', { class: 'row row--tap', type: 'button', id: 'today-' + r.id, onClick: () => startWatch(r.id) },
+          r.wip ? h('span', { class: 'tile', style: { '--tile': '#c77a10' } }, icon('hammer', 21)) : (TODAY_WHO[r.id] && staffFace(ask(ctx, 'staffFor', TODAY_WHO[r.id]), { size: 44 })) || tile(r.id),      // quem cuida daquilo hoje: a médica, o preparador, a base
+          h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, r.title), h('span', { class: 'row__sub' }, r.sub)), icon('eye', 18))));
+        return;
+      }
+      rows.forEach((r, i) => { const m = todayBox.children[i].querySelector('.row__main'); for (const [k, t] of [[0, r.title], [1, r.sub]]) if (m.children[k].textContent !== t) m.children[k].textContent = t; });
+    }
+
+    // ---------- ver de perto ----------
+    function startWatch(id) {
+      if (openSheetCount()) return;
+      stopWatch(true);
+      clearTimeout(refocus);
+      const back = root.closest('.panel')?.dataset.pos || 'half', scroller = root.closest('.panel__scroll'), scroll = scroller?.scrollTop || 0;
+      if (scroller) scroller.scrollTop = 0; // recolhido, o painel mostra o cabeçalho do clube
+      const title = h('strong', { class: 'watch__title' }), line = h('span', { class: 'watch__line', 'aria-live': 'off' });
+      const el = h('div', { class: 'watch glass glass--strong', role: 'group', 'aria-label': `Vendo de perto: ${sim.buildingInfo(ctx.state, id).name}` }, tile(id),
+        h('div', { class: 'watch__main' }, title, line),
+        h('button', { class: 'btn btn--sm', type: 'button', id: 'watch-back', onClick: () => stopWatch() }, icon('arrow-left', 17), 'Voltar'));
+      let n = -1;
+      watch = { id, back, el, restore: () => { if (scroller) scroller.scrollTop = scroll; }, draw() {
+        const i = life(id), L = i?.lines || [sim.buildingInfo(ctx.state, id).effectText];
+        n = (n + 1) % L.length;
+        title.textContent = sim.buildingInfo(ctx.state, id).name;
+        line.textContent = L[n];
+        if (line.animate && L.length > 1) line.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 260 });
+      } };
+      (shell || document.body).append(el);
+      watch.draw();
+      ctx.setPanel('peek');
+      placeWatch();
+      ctx.scene.focus(id);
+    }
+    function placeWatch() { const hud = shell?.querySelector('.hud'); if (watch) watch.el.style.top = Math.round((hud ? hud.offsetTop + hud.offsetHeight : 60) + 8) + 'px'; }
+    /** keep: outra obra vai entrar em foco logo em seguida. */
+    function stopWatch(keep) {
+      if (!watch) return;
+      const { el, back, restore } = watch;
+      watch = null;
+      el.remove();
+      ctx.setPanel(back === 'peek' ? 'half' : back);
+      restore();
+      if (!keep) ctx.scene.focus(null);
+    }
+
+    let allNews = false;
     function news() {
-      const list = ctx.state.news.slice(0, 6);
+      const all = ctx.state.news.slice(0, 20), list = allNews ? all : all.slice(0, 3);
       if (!list.length) return h('section', { class: 'card' }, emptyState('newspaper', 'Nenhuma notícia ainda', 'Jogue a primeira rodada e o clube vira assunto.'));
       return h('section', { class: 'card card--flush' }, list.map((n) => {
         const [ic, color] = NEWS_LOOK[n.kind] || NEWS_LOOK.club;
         return h('div', { class: 'row news' }, h('span', { class: 'tile', style: { '--tile': color } }, icon(ic, 20)),
           h('span', { class: 'row__main' }, h('span', { class: 'news__text' }, n.text),
             h('span', { class: 'row__sub' }, n.round ? `Temporada ${n.season}, rodada ${n.round}` : `Temporada ${n.season}`)));
-      }));
+      }), all.length > 3 && h('button', { class: 'more', type: 'button', id: 'more-news', 'aria-expanded': String(allNews), onClick: () => { allNews = !allNews; render(); } }, allNews ? 'Mostrar menos' : 'Ver mais notícias', icon(allNews ? 'chevron-up' : 'chevron-down', 15)));
     }
 
     function render() {
-      box.replaceChildren(...[header(), nextMatch(),
-        h('h3', { class: 'section-title' }, 'Obras'), works(),
-        h('h3', { class: 'section-title' }, 'Notícias'), news()].filter(Boolean));
+      box.replaceChildren(header(), duo(
+        // a ordem é a da pressa: jogar, o que espera resposta, a meta, os assuntos do clube; obras e leitura vêm depois
+        [nextMatch(), doors(), coachTip(ctx), part(world.disciplineCard), part(tvOfferCard), firstStepsCard(ctx), objective()],
+        [h('h3', { class: 'section-title', id: 'works' }, 'Obras'), works(), h('h3', { class: 'section-title' }, 'Hoje no clube'), today(), part(staffCard), h('h3', { class: 'section-title' }, 'Notícias'), news()]));
     }
 
     // ---------- folha da obra ----------
     function openBuilding(id) {
       if (sheet || openSheetCount()) return;
-      let built = false;
+      stopWatch(true);
+      let built = false, near = false;
       clearTimeout(refocus);
       const s = openSheet({
         title: sim.buildingInfo(ctx.state, id).name,
         content: null,
         onClose: () => {
-          sheet = null;
+          sheet = frameSheet = null;
           ctx.refreshInsets();
-          if (!alive) return;
+          if (!alive || near) return;
           if (built) refocus = setTimeout(() => { if (alive && !sheet) ctx.scene.focus(null); }, 3200);
           else ctx.scene.focus(null);
         },
       });
       const draw = () => {
         const info = sim.buildingInfo(ctx.state, id);
-        s.setContent(buildingBody(info));
+        s.setContent(buildingBody(info, () => { near = true; s.close(); startWatch(id); }));
         s.setActions(info.next && !info.buildWeeksLeft ? [{
           label: info.canUpgrade.ok ? `${info.level ? 'Ampliar' : 'Construir'} por ${money(info.next.cost)}` : info.level ? 'Ampliar' : 'Construir',
           kind: 'primary', icon: 'hammer', disabled: !info.canUpgrade.ok,
           onClick: () => {
+            assistantGate(ctx, { kind: 'build', id }).then((go) => { if (go && start()) s.close(); });
+            return false;
+          },
+        }] : []);
+        function start() {
             const r = sim.upgradeBuilding(ctx.state, id);
             if (!r.ok) { toast(r.reason, 'warn'); draw(); return false; }
             built = true;
@@ -137,22 +266,42 @@ export default {
             toast(`Obra começou: ${info.next.levelName}`, 'good');
             ctx.scene.focus(id);
             return true;
-          },
-        }] : []);
+        }
       };
-      sheet = { id, draw };
+      sheet = { id, draw, live: () => { const el = s.el.querySelector('.now'); if (el) fillNow(el, id); } };
       draw();
       ctx.scene.focus(id);
       // a folha cobre mais (ou menos) que o painel: reenquadra a obra na área livre
-      if (!SIDE_PANEL.matches) ctx.scene.setInsets({ top: 72, right: 0, bottom: Math.min(innerHeight * 0.75, s.el.offsetHeight + 8), left: 0 });
+      frameSheet = () => { if (isSheet()) ctx.scene.setInsets({ top: 72, right: 0, bottom: Math.min(view.h * 0.75, s.el.offsetHeight + 8), left: 0 }); };
+      frameSheet();
     }
 
-    function buildingBody(info) {
+    // Bloco "Agora": o que a cena mostra nesta obra, atualizado enquanto a folha está aberta.
+    function fillNow(el, id) {
+      const i = life(id), text = i ? i.title + i.lines.join('|') : '';
+      if (el.dataset.text === text) return;
+      el.dataset.text = text;
+      el.querySelector('.now__list').replaceChildren(...(i?.lines || []).map((t) => h('li', null, t)));
+      el.querySelector('.now__title').textContent = i?.title || 'Agora';
+    }
+    function nowCard(id, see) {
+      if (!life(id)) return null;
+      const el = h('section', { class: 'card now' },
+        h('div', { class: 'now__head' }, h('span', { class: 'now__dot', 'aria-hidden': 'true' }), h('div', { class: 'row__main' }, h('span', { class: 'stat__label' }, 'Agora'), h('strong', { class: 'now__title' })),
+          h('button', { class: 'btn btn--sm', type: 'button', id: 'see-close', onClick: see }, icon('eye', 17), 'Ver de perto')),
+        h('ul', { class: 'now__list' }));
+      fillNow(el, id);
+      return el;
+    }
+
+    function buildingBody(info, see) {
       const n = info.next;
+      const facts = [];
       const parts = [
         h('div', { class: 'work-hero' }, tile(info.id, 'tile--lg'),
           h('div', { class: 'row__main' }, h('strong', { class: 'work-hero__level' }, info.levelName), levelDots(info))),
         h('p', { class: 'muted' }, info.desc),
+        nowCard(info.id, see),
       ];
       if (info.buildWeeksLeft > 0 && n) {
         parts.push(h('div', { class: 'card work-wip' }, pill(['warn', 'hammer', 'Em obra']),
@@ -164,12 +313,12 @@ export default {
           n && h('div', { class: 'compare__side compare__side--next' }, h('span', { class: 'stat__label' }, n.levelName), h('strong', null, n.effectText))));
       }
       if (n && !info.buildWeeksLeft) {
-        parts.push(h('div', { class: 'grid-3 work-facts' },
+        facts.push(h('div', { class: 'grid-3 work-facts' },
           fact('banknote', 'Custo', money(n.cost)), fact('calendar-clock', 'Prazo', weeks(n.weeks)), fact('wrench', 'Semanal', money(n.upkeep))));
-        if (!info.canUpgrade.ok) parts.push(h('p', { class: 'work-reason', id: 'work-reason' }, icon('lock', 16), info.canUpgrade.reason));
-      } else if (info.upkeep) parts.push(h('p', { class: 'muted' }, `Manutenção de ${moneyFull(info.upkeep)} por semana.`));
-      if (info.id === 'stadium') parts.push(ticket());
-      return h('div', { class: 'stack' }, parts);
+        if (!info.canUpgrade.ok) facts.push(h('p', { class: 'work-reason', id: 'work-reason' }, icon('lock', 16), info.canUpgrade.reason));
+      } else if (info.upkeep) facts.push(h('p', { class: 'muted' }, `Manutenção de ${moneyFull(info.upkeep)} por semana.`));
+      if (info.id === 'stadium') facts.push(ticket());
+      return facts.length ? duo(parts, facts) : h('div', { class: 'stack' }, parts);
     }
     function fact(ic, label, value) {
       return h('div', { class: 'card stat' }, h('span', { class: 'stat__label' }, icon(ic, 14), label), h('strong', { class: 'stat__value' }, value));
@@ -178,6 +327,7 @@ export default {
     function ticket() {
       const price = h('strong', { class: 'stepper__value num' });
       const note = h('p', { class: 'muted ticket__note', 'aria-live': 'polite' });
+      const advice = h('div', { 'aria-live': 'polite' });
       const minus = h('button', { class: 'btn btn--icon', type: 'button', id: 'ticket-minus', 'aria-label': 'Baixar o ingresso', onClick: () => step(-1) }, icon('minus'));
       const plus = h('button', { class: 'btn btn--icon', type: 'button', id: 'ticket-plus', 'aria-label': 'Subir o ingresso', onClick: () => step(1) }, icon('plus'));
       const show = () => {
@@ -187,17 +337,19 @@ export default {
       function step(d) {
         const before = ctx.state.club.ticketPrice;
         const jump = before >= 40 ? 5 : before >= 20 ? 2 : 1;
+        const heed = d > 0 && assistantNote(ctx, { kind: 'ticket', price: before + d * jump });      // antes do comando: compara com o preço de agora
         const r = sim.setTicketPrice(ctx.state, before + d * jump);
         if (!r.ok) { toast(r.reason || 'Preço fora da faixa', 'warn'); return; }
         minus.disabled = r.price <= r.min;
         plus.disabled = r.price >= r.max;
         ctx.commit();
         show();
+        advice.replaceChildren(heed || '');
       }
       show();
       return h('div', { class: 'card ticket' },
         h('div', { class: 'ticket__row' }, h('div', { class: 'row__main' }, h('span', { class: 'row__title' }, 'Ingresso'), h('span', { class: 'row__sub' }, `Lotação: ${sim.stadiumCapacity(ctx.state).toLocaleString('pt-BR')} lugares`)),
-          h('div', { class: 'stepper' }, minus, price, plus)), note);
+          h('div', { class: 'stepper' }, minus, price, plus)), note, advice);
     }
 
     // ---------- etiquetas sobre a maquete ----------
@@ -229,12 +381,12 @@ export default {
       const pr = panel && panel.getBoundingClientRect();
       const top = hud ? hud.getBoundingClientRect().bottom : 0;
       const seen = new Set();
-      const covered = openSheetCount() || panel && panel.dataset.pos === 'full' && !SIDE_PANEL.matches;
+      const covered = watch || openSheetCount() || panel && panel.dataset.pos === 'full' && view.split === 'folha';
       if (!covered) {
         for (const a of ctx.scene.anchors()) {
           const chip = chips.get(a.id);
           if (!chip || !a.visible) continue;
-          const under = a.y < top + 22 || a.x < 24 || a.x > innerWidth - 24
+          const under = a.y < top + 22 || a.x < 24 || a.x > view.w - 24
             || (pr && a.y > pr.top - 20 && a.x > pr.left - 30);
           if (under) continue;
           seen.add(a.id);
@@ -244,19 +396,26 @@ export default {
       for (const [id, chip] of chips) chip.classList.toggle('is-on', seen.has(id));
     }
 
-    let alive = true;
-    let refocus = 0;
+    // a janela mudou (aparelho abriu ou girou): o shell já reposicionou o painel; aqui, a folha da obra e a barra de quem vê de perto
+    const offLayout = onLayout(() => requestAnimationFrame(() => { if (!alive) return; placeWatch(); if (frameSheet) frameSheet(); }));
     ctx.scene.onPick = openBuilding;
     render();
     renderChips();
     tick();
+    const beat = setInterval(() => {
+      if (document.hidden) return;
+      if (sheet) sheet.live(); else if (watch) watch.draw(); else if (todayBox) drawToday();
+    }, 3400);
 
     return {
-      update() { render(); renderChips(); },
+      update() { render(); renderChips(); if (watch) watch.draw(); },
       unmount() {
         alive = false;
+        offLayout();
         cancelAnimationFrame(raf);
         clearTimeout(refocus);
+        clearInterval(beat);
+        if (watch) { watch.el.remove(); watch = null; }
         layer.remove();
         ctx.scene.onPick = null;
         ctx.scene.focus(null);

@@ -38,10 +38,10 @@ export function textBits(str) {
   return rows;
 }
 
+/** Dobro da área com sinal: positiva quando o polígono roda de +x para +z (rectPoly, roundRect e circlePoly rodam assim). */
+const turn = (poly) => { let a = 0; for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; a += p[0] * q[1] - q[0] * p[1]; } return a; };
 export function insetPoly(poly, d) {
-  const n = poly.length; let area = 0;
-  for (let i = 0; i < n; i++) { const a = poly[i], b = poly[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
-  const s = area > 0 ? 1 : -1;
+  const n = poly.length, s = turn(poly) > 0 ? 1 : -1;
   return poly.map((p, i) => {
     const a = poly[(i + n - 1) % n], c = poly[(i + 1) % n];
     let e1 = [p[0] - a[0], p[1] - a[1]], e2 = [c[0] - p[0], c[1] - p[1]];
@@ -107,19 +107,20 @@ export class Builder {
     for (const [i, j, k] of tris) this.tri([poly[i][0], y, poly[i][1]], [poly[k][0], y, poly[k][1]], [poly[j][0], y, poly[j][1]], col, mat);
   }
   ring(outer, inner, y, col, mat = 'flat') {
-    for (let i = 0; i < outer.length; i++) { const j = (i + 1) % outer.length; const p = (q) => [q[0], y, q[1]]; this.quad(p(outer[i]), p(outer[j]), p(inner[j]), p(inner[i]), col, mat); }
+    const p = (q) => [q[0], y, q[1]], up = turn(outer) > 0;
+    for (let k = 0; k < outer.length; k++) { let i = k, j = (k + 1) % outer.length; if (up) [i, j] = [j, i]; this.quad(p(outer[i]), p(outer[j]), p(inner[j]), p(inner[i]), col, mat); }
   }
   /** Mancha irregular no chão. */
   patch(x, z, r, y, col, sx = 1, seg = 9) {
     this.flat(Array.from({ length: seg }, (_, i) => { const t = i / seg * Math.PI * 2, k = r * (0.72 + this.rand() * 0.5); return [x + Math.cos(t) * k * sx, z + Math.sin(t) * k]; }), y, col);
   }
-  /** Prisma de polígono com chanfro no topo. */
+  /** Prisma de polígono com chanfro no topo. As faces saem viradas para fora, rode o polígono para que lado rodar: a sombra desloca o ponto pela normal (normalBias), e uma parede do avesso sombreia a si mesma. */
   prism(poly, y0, y1, col, o = {}) {
     const { bevel = 0, ao = 0.18, top = col, taper = 0, mat = 'matte', cap = true } = o;
     const n = poly.length, lo = shade(col, 1 - ao), c = C(col), yb = y1 - bevel;
-    const up = taper ? insetPoly(poly, taper) : poly, cp = bevel ? insetPoly(up, bevel) : up;
-    for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n;
+    const up = taper ? insetPoly(poly, taper) : poly, cp = bevel ? insetPoly(up, bevel) : up, out = turn(poly) > 0;
+    for (let k = 0; k < n; k++) {
+      let i = k, j = (k + 1) % n; if (out) [i, j] = [j, i];
       this.quad([poly[i][0], y0, poly[i][1]], [poly[j][0], y0, poly[j][1]], [up[j][0], yb, up[j][1]], [up[i][0], yb, up[i][1]], lo, mat, c);
       if (bevel) this.quad([up[i][0], yb, up[i][1]], [up[j][0], yb, up[j][1]], [cp[j][0], y1, cp[j][1]], [cp[i][0], y1, cp[i][1]], mix(c, top, 0.5), mat);
     }
@@ -134,7 +135,7 @@ export class Builder {
     const { seg = 10, mat = 'matte', top = col, ao = 0.15, cap = true } = o;
     const lo = shade(col, 1 - ao);
     for (let i = 0; i < seg; i++) {
-      const a = i / seg * Math.PI * 2, b = (i + 1) / seg * Math.PI * 2;
+      const b = i / seg * Math.PI * 2, a = (i + 1) / seg * Math.PI * 2;   // de b para a: faces para fora, tampa para cima
       const p = (t, r, yy) => [x + Math.cos(t) * r, yy, z + Math.sin(t) * r];
       if (r1 > 0.001) this.quad(p(a, r0, y), p(b, r0, y), p(b, r1, y + h), p(a, r1, y + h), lo, mat, col); else this.tri(p(a, r0, y), p(b, r0, y), [x, y + h, z], lo, mat, lo, col);
       if (cap && r1 > 0.001) this.tri(p(a, r1, y + h), p(b, r1, y + h), [x, y + h, z], top, mat);
@@ -173,11 +174,12 @@ export class Builder {
   gable(x, y, z, w, d, h, col, wall, o = 0.6) {
     const a = w / 2 + o, b = d / 2 + o, e = h * o / (d / 2), t = 0.28, y0 = y - e;
     for (const s of [1, -1]) {
-      this.slope([x - a, y0 + t, z + b * s], [x + a, y0 + t, z + b * s], [x + a, y + h + t, z], [x - a, y + h + t, z], col);
-      this.quad([x - a, y0, z + b * s], [x + a, y0, z + b * s], [x + a, y0 + t, z + b * s], [x - a, y0 + t, z + b * s], '#f4ead9');
-      this.quad([x - a, y0, z + b * s], [x + a, y0, z + b * s], [x + a, y + h, z], [x - a, y + h, z], '#8d7a66');
-      this.tri([x + w / 2 * s, y, z - d / 2], [x + w / 2 * s, y, z + d / 2], [x + w / 2 * s, y + h, z], wall);
-      for (const q of [1, -1]) this.quad([x + a * s, y0, z + b * q], [x + a * s, y + h, z], [x + a * s, y + h + t, z], [x + a * s, y0 + t, z + b * q], '#f4ead9');
+      const l = x - a * s, r = x + a * s, f = z + b * s;   // esquerda e direita de quem olha esta água de fora
+      this.slope([l, y0 + t, f], [r, y0 + t, f], [r, y + h + t, z], [l, y + h + t, z], col);
+      this.quad([l, y0, f], [r, y0, f], [r, y0 + t, f], [l, y0 + t, f], '#f4ead9');
+      this.quad([r, y0, f], [l, y0, f], [l, y + h, z], [r, y + h, z], '#8d7a66');
+      this.tri([x + w / 2 * s, y, z + d / 2 * s], [x + w / 2 * s, y, z - d / 2 * s], [x + w / 2 * s, y + h, z], wall);
+      for (const q of [1, -1]) { const e = [r, y0, z + b * q], g = [r, y + h, z], i = [r, y + h + t, z], j = [r, y0 + t, z + b * q]; if (q * s > 0) this.quad(e, g, i, j, '#f4ead9'); else this.quad(j, i, g, e, '#f4ead9'); }
     }
     this.box(x, y + h + t - 0.08, z, w + 2 * o, 0.18, 0.36, shade(col, 0.8));
   }
@@ -244,8 +246,10 @@ export class Builder {
   }
   pole(x, y, z, h, w, fh, cols, ry = 0.3) { this.limb([x, y, z], [x, y + h, z], 0.1, 0.06, '#eef0f2'); this.cyl(x, y + h, z, 0.14, 0.05, 0.18, '#f2c14e', { seg: 6 }); this.flag(x + 0.08, y + h - fh - 0.1, z, w, fh, cols, ry); }
 
-  build(mats, { cast = true } = {}) {
+  /** merge: junta pisos e detalhes na malha principal (uma chamada de desenho a menos por grupo). Não serve para milhares de cadeiras, que assim projetariam sombra. */
+  build(mats, { cast = true, merge = false } = {}) {
     const g = new THREE.Group();
+    if (merge) for (const k of ['flat', 'deco']) { const s = this.buckets[k]; if (!s) continue; const m = this.bucket('matte'); for (const q of ['p', 'c']) for (const n of s[q]) m[q].push(n); delete this.buckets[k]; }
     for (const [name, bk] of Object.entries(this.buckets)) {
       if (!bk.p.length) continue;
       const geo = new THREE.BufferGeometry();
@@ -273,19 +277,49 @@ export function makeMaterials() {
   const g = cv.getContext('2d'); g.strokeStyle = '#fff'; g.lineWidth = 9; g.strokeRect(0, 0, 64, 64);
   const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 4;
   const S = { vertexColors: true, side: THREE.DoubleSide };
+  // Face vista por trás (o quad solto não tem lado certo): a luz já vira a normal, e aqui a sombra vira junto. Sem isso o normalBias empurra o ponto para dentro da parede, que sombreia a si mesma.
+  const facing = (s) => { s.vertexShader = s.vertexShader.replace('#include <shadowmap_vertex>', 'if (dot(transformedNormal, mvPosition.xyz) > 0.0) transformedNormal = -transformedNormal;\n#include <shadowmap_vertex>'); };
+  // De perto (near de 0 a 1, conforme a distância da câmera) a superfície ganha grão, mancha leve e escurece junto ao chão. Na visão geral nada muda.
+  const near = { value: 0 }, VARY = 'varying vec3 vWp; varying float vWu;\n';
+  const finish = (s, body) => {
+    facing(s); s.uniforms.uNear = near;
+    s.vertexShader = VARY + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      { vec4 q = vec4(transformed, 1.); vec3 n = normal;
+      #ifdef USE_INSTANCING
+      q = instanceMatrix * q; n = mat3(instanceMatrix) * n;
+      #endif
+      vWp = (modelMatrix * q).xyz; vWu = abs(normalize(mat3(modelMatrix) * n).y); }`);
+    s.fragmentShader = VARY + `uniform float uNear;
+      float gh(vec2 p){ p = fract(p*vec2(.1031,.1030)); p += dot(p, p.yx+33.33); return fract((p.x+p.y)*p.x*1.7); }
+      float gn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y); }
+      ` + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\nif (uNear > .001) { ${body} }`);
+  };
+  // Textura procedural some antes de ficar menor que um pixel: não cintila.
+  const WALL = `vec2 g = vWu > .6 ? vWp.xz : vec2(vWp.x+vWp.z, vWp.y); float px = max(fwidth(g.x), fwidth(g.y));
+    float k = 1. + (gn(g*.55)-.5)*.10 + (gn(g*3.1)-.5)*.07*(1.-smoothstep(.1,.3,px)) + (gn(g*17.)-.5)*.09*(1.-smoothstep(.015,.05,px));
+    if (vWu > .9) { float v = smoothstep(.03, .13, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)); k += v*((gn(vec2(g.x*7.+g.y*2., g.y*22.))-.5)*.5*(1.-smoothstep(.02,.08,px)) + (gn(g*.8+4.)-.5)*.14); }   // piso verde é grama
+    if (vWu < .6) k *= mix(.74, 1., smoothstep(-.05, .55, vWp.y)); diffuseColor.rgb *= mix(1., k, uNear);`;
+  const GRASS = `vec2 g = vWp.xz; float px = max(fwidth(g.x), fwidth(g.y)), a = gn(g*.38), b = gn(g*1.3+7.), f = 1.-smoothstep(.03,.11,px); mat2 R = mat2(.8,.6,-.6,.8);
+    float s = gn((R*g)*vec2(16.,5.))*.5 + gn((g*R)*vec2(5.,18.)+3.)*.5; vec3 c = diffuseColor.rgb; c *= 1. + (a-.5)*.30 + (b-.5)*.20 + (s-.5)*.75*f; c = mix(c, c*vec3(1.28,1.08,.62), smoothstep(.62,.86,gn(g*.21+19.))*.55); diffuseColor.rgb = mix(diffuseColor.rgb, c, uNear);`;
+  const patch = (m, key, body) => { m.onBeforeCompile = (s) => finish(s, body); m.customProgramCacheKey = () => key; return m; };
+  const lit = (Type, o) => patch(new Type({ ...S, ...o }), 'maquete', WALL);
+  /** Material do chão de grama do lote, com a textura `map`. */
+  const lawn = (map) => patch(new THREE.MeshLambertMaterial({ map }), 'gramado', GRASS);
   const flag = new THREE.MeshLambertMaterial(S);
   flag.onBeforeCompile = (s) => {
+    facing(s);
     s.uniforms.uTime = time;
     s.vertexShader = 'attribute vec3 aDir; uniform float uTime;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat fl = length(aDir)*9.0; transformed += aDir * sin(uTime*4.6 - fl + position.x*0.7)*1.5; transformed.y -= length(aDir)*0.35;');
   };
   const M = {
-    matte: new THREE.MeshLambertMaterial(S),
-    flat: new THREE.MeshLambertMaterial(S),
-    deco: new THREE.MeshLambertMaterial(S), // recebe sombra mas não projeta (cadeiras, detalhes miúdos)
-    glass: new THREE.MeshPhongMaterial({ ...S, shininess: 60, specular: 0x8a7a5a }),
+    matte: lit(THREE.MeshLambertMaterial),
+    flat: lit(THREE.MeshLambertMaterial),
+    deco: lit(THREE.MeshLambertMaterial), // recebe sombra mas não projeta (cadeiras, detalhes miúdos)
+    glass: (() => { const m = new THREE.MeshPhongMaterial({ ...S, shininess: 60, specular: 0x8a7a5a }); m.onBeforeCompile = facing; return m; })(),
+    leaf: (() => { const m = new THREE.MeshLambertMaterial(S); m.onBeforeCompile = (s) => { facing(s); s.fragmentShader = s.fragmentShader.replace('faceDirection = gl_FrontFacing ? 1.0 : - 1.0', 'faceDirection = 1.0').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);'); }; m.customProgramCacheKey = () => 'folha'; return m; })(),   // folha e capim: a luz não muda quando a face vira
     glow: new THREE.MeshBasicMaterial({ ...S, toneMapped: false }),
     net: new THREE.MeshBasicMaterial({ ...S, map: tex, transparent: true, opacity: 0.75, depthWrite: false }),
     flag,
   };
-  return { ...M, time, dispose() { tex.dispose(); Object.values(M).forEach((m) => m.dispose()); } };
+  return { ...M, time, near, lawn, dispose() { tex.dispose(); Object.values(M).forEach((m) => m.dispose()); } };
 }

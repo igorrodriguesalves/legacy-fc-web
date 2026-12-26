@@ -1,0 +1,91 @@
+/* Computador (contrato, seção 21). Carregado por último. Leiaute sob [data-desk] (js/ui/layout.js); mouse sob hover fino.
+   Navegação lateral à esquerda, cena no meio, coluna de trabalho à direita, folhas em janela. */
+[data-desk] {
+  --rail: 84px;
+  --read: 68ch;                 /* largura máxima de texto corrido */
+  --sheet-w: 760px;             /* folha que vira janela */
+  --gap: 14px;
+}
+[data-desk]:not([data-short]) { --m: 16px; --pad: 18px; --radius-l: 30px; }
+
+/* ---------- navegação lateral ---------- */
+[data-desk] .tabbar { left: calc(var(--safe-l) + var(--m)); right: auto; top: 50%; bottom: auto; width: 76px; height: auto; flex-direction: column; gap: 4px; padding: 6px; border-radius: 28px; transform: translateY(-50%); }
+[data-desk] .tab { flex: none; height: clamp(54px, 9vh, 68px); gap: 5px; border-radius: 22px; }
+[data-desk] .tabbar__drop { top: 6px; bottom: auto; left: 6px; width: calc(100% - 12px); height: clamp(54px, 9vh, 68px); transform: translateY(calc(var(--i, 0) * (100% + 4px))); }
+[data-desk] .tabbar__drop i { border-radius: 22px; }
+[data-desk] .tab__label { font-size: 12px; }
+[data-desk] .is-immersive .tabbar { transform: translate(-140%, -50%); }
+[data-desk] body:has(.sheet-layer:not(.sheet-layer--alert, .is-closing)) .tabbar { transform: translateY(-50%); opacity: 1; }
+/* o vidro tem a altura do conteúdo, até o limite da janela */
+[data-desk] .panel { --dock: 0px; bottom: auto; min-height: 300px; max-height: calc(100% - var(--safe-t) - var(--safe-b) - var(--m) * 2); }
+[data-desk] .panel__scroll { flex: 0 1 auto; }
+[data-desk] .panel__scroll { padding: 18px var(--pad) 20px; -webkit-mask-image: none; mask-image: none; }
+[data-desk] .hud { left: calc(var(--safe-l) + var(--m)); }
+
+/* ---------- folhas viram janelas ---------- */
+[data-desk] .sheet-layer { align-items: flex-start; padding: var(--m); }
+[data-desk] .sheet { animation-name: win-side; }
+/* conteúdo largo ou decisão: janela no meio */
+[data-desk] .sheet-layer:has(.screens, .keys, .dilemma__options, .bk-text) { align-items: center; justify-content: center; }
+[data-desk] .sheet-layer:has(.screens, .keys, .dilemma__options) .sheet { max-width: min(var(--sheet-w), 100%); max-height: min(100%, 860px); animation-name: alert-in; }
+[data-desk] .sheet-layer:has(.screens) .sheet { max-width: min(960px, 100%); }
+[data-desk]:not([data-fold]) .sheet--com { max-width: max(var(--side), min(920px, 62vw)); }
+[data-desk] .sheet-layer--alert { align-items: center; }
+[data-desk] .sheet-layer--alert .sheet { max-width: 400px; animation-name: alert-in; }
+[data-desk] .sheet-layer.is-closing .sheet { transform: translateX(24px); opacity: 0; }
+[data-desk] .sheet__grab { display: none; }
+[data-desk] .sheet__top { padding-top: 12px; }
+[data-desk] .sheet__actions { justify-content: flex-end; }
+@keyframes win-side { from { transform: translateX(40px); opacity: 0; } }
+
+/* ---------- leitura e densidade ---------- */
+[data-desk] :is(.dilemma__text, .news__text, .row__sub, .panel p, .sheet p) { max-width: var(--read); }
+[data-desk] .topslot { left: calc(var(--safe-l) + var(--m)); }
+[data-desk] .board__main { max-width: 480px; }
+[data-desk] .shell > .watch { left: calc(var(--safe-l) + var(--m) + var(--rail)); }
+[data-desk] .toasts { left: calc(var(--rail) + 12px); }
+/* título: nome maior e mais respiro */
+[data-desk]:not([data-short]) .intro { --mark: clamp(84px, 7vw, 132px); padding: clamp(32px, 5vh, 64px) clamp(48px, 5vw, 110px); }
+
+/* a partida: comandos sempre à vista, lances rolando embaixo deles */
+@container painel (min-width: 640px) {
+  [data-desk] .live { grid-template-columns: minmax(330px, .9fr) minmax(0, 1.1fr); }
+}
+@container painel (min-width: 640px) {
+  [data-desk] .trow { font-size: 15px; grid-template-columns: 28px 30px minmax(0, 1fr) repeat(4, 38px) 46px 46px; }
+}
+
+/* ---------- mouse ---------- */
+.only-mouse { display: none; }
+[data-desk] .only-mouse { display: block; }
+.tip { position: fixed; z-index: 95; left: 0; top: 0; display: flex; align-items: center; gap: 8px; max-width: 300px; padding: 7px 11px; border-radius: 11px; background: rgba(10, 18, 24, .94); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 8px 24px -8px rgba(0, 0, 0, .7); color: #fff; font-size: 13px; font-weight: 600; line-height: 1.3; pointer-events: none; animation: fade .14s; }
+kbd { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 7px; background: rgba(255, 255, 255, .16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 -2px 0 rgba(0, 0, 0, .25); font: 650 12.5px/1 var(--font); white-space: nowrap; }
+.keys { columns: 2 300px; column-gap: 16px; }
+.keys__g { break-inside: avoid; margin-bottom: 14px; }
+.keys h3 { margin-bottom: 8px; font-size: 15px; }
+.keys dl { display: grid; gap: 7px; margin: 0; }
+.keys dl > div { display: grid; grid-template-columns: 112px 1fr; align-items: center; gap: 12px; }
+.keys dd { margin: 0; font-size: 14px; line-height: 1.3; }
+
+@media (hover: hover) and (pointer: fine) {
+  .only-mouse { display: block; }
+  /* barra de rolagem fina, no tom do vidro */
+  .panel__scroll, .sheet__body, .intro__scroll { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .28) transparent; }
+  :is(.panel__scroll, .sheet__body, .intro__scroll):hover { scrollbar-color: rgba(255, 255, 255, .5) transparent; }
+  :is(.panel__scroll, .sheet__body, .intro__scroll)::-webkit-scrollbar { display: block; }
+  /* todo clicável reage ao passar o mouse; o que tem fundo próprio só clareia */
+  :is(.tab, .chip, .topt, .talk, .screens__opt, .segmented > button, .hud button, .more, .com-link, .pair__w, .tie, .clique__p, .subp, .tag, .swatch, .savecard, .focus, .dilemma__option, .bid__h):not(:disabled) { transition: background .16s, filter .16s, color .16s, transform .3s var(--spring); }
+  :is(.chip, .topt, .talk, .screens__opt, .hud button, .clique__p, .subp, .focus, .dilemma__option, .savecard, .tag):not(:disabled):hover { filter: brightness(1.25); }
+  .segmented > button:not([aria-pressed='true']):hover, .tab:not([aria-current]):hover { background: rgba(255, 255, 255, .1); color: #fff; }
+  :is(.more, .com-link, .pair__w, .tie, .bid__h):hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+  .swatch:hover { transform: scale(1.1); }
+  .trow--tap:not(.trow--head, .trow--me):hover, .table .trow:not(.trow--head, .trow--me):has(button):hover { background: rgba(255, 255, 255, .09); }
+  /* alvo de mouse: um pouco mais baixo que o do dedo */
+  [data-desk] .segmented > button { min-height: 38px; }
+  [data-desk] .chip { min-height: 38px; }
+  [data-desk] .btn { min-height: 44px; }
+  [data-desk] .btn--sm { min-height: 38px; }
+  [data-desk] .sheet__actions > .btn { flex: 0 1 auto; min-width: 180px; min-height: 46px; }
+}
+:is(button, a, input, [tabindex]):focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.sheet:focus-visible { outline: none; }

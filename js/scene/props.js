@@ -17,16 +17,16 @@ export const ICONS = {
   stadium: ['0011100', '0100010', '1010101', '1001001', '1010101', '0100010', '0011100'],
 }
 export function lamp(b, x, z, h = 3.6, ry = 0) {
-  b.push(x, 0, z, ry); b.cyl(0, 0, 0, 0.2, 0.12, 0.3, INK, { seg: 6 }); b.limb([0, 0, 0], [0, h, 0], 0.07, 0.05, INK, 5); b.limb([0, h, 0], [0.7, h + 0.25, 0], 0.05, 0.05, INK, 4);
+  b.push(x, 0, z, ry); b.cyl(0, 0, 0, 0.2, 0.12, 0.3, INK, { seg: 6 }); b.limb([0, 0, 0], [0, h, 0], 0.07, 0.05, INK, 4); b.limb([0, h, 0], [0.7, h + 0.25, 0], 0.05, 0.05, INK, 4);
   b.box(0.8, h + 0.12, 0, 0.7, 0.12, 0.3, INK, { r: 0 }); b.box(0.8, h + 0.05, 0, 0.55, 0.08, 0.22, '#ffe9b0', { r: 0, mat: 'glow' }); b.pop();
 }
 export function bench(b, x, z, ry = 0) { b.at(x, 0, z, ry, () => { for (const i of [0, 1, 2]) b.box(0, 0.42, -0.18 + i * 0.2, 1.7, 0.08, 0.16, '#a8703f', { r: 0 }); b.box(0, 0.7, -0.32, 1.7, 0.32, 0.08, '#a8703f', { r: 0 }); for (const s of [-0.65, 0.65]) b.box(s, 0, 0, 0.1, 0.42, 0.5, INK, { r: 0 }); }); }
 
-export function car(b, x, z, ry, col) {
+export function car(b, x, z, ry, col, pane = 'glass') {
   b.push(x, 0, z, ry);
   b.prism(rectPoly(0, 0, 3.1, 1.45, 0.25), 0.28, 0.85, col, { bevel: 0.12, ao: 0.3 });
   b.push(-0.15, 0.85, 0);
-  b.prism(rectPoly(0, 0, 1.8, 1.3, 0.2), 0, 0.52, '#24404f', { taper: 0.2, ao: 0, mat: 'glass', top: col }); b.pop();
+  b.prism(rectPoly(0, 0, 1.8, 1.3, 0.2), 0, 0.52, '#24404f', { taper: 0.2, ao: 0, mat: pane, top: col }); b.pop();
   for (const i of [-1, 1]) for (const j of [-1, 1]) { b.push(i * 0.95, 0.3, j * 0.66, 0, Math.PI / 2); b.cyl(0, -0.12, 0, 0.3, 0.3, 0.24, '#23282c', { seg: 9, top: '#23282c' }); b.cyl(0, j > 0 ? 0.12 : -0.14, 0, 0.15, 0.15, 0.02, STEEL, { seg: 7 }); b.pop(); }
   for (const j of [-0.45, 0.45]) { b.box(1.54, 0.5, j, 0.06, 0.16, 0.3, '#fff3c4', { r: 0, mat: 'glow' }); b.box(-1.54, 0.5, j, 0.06, 0.16, 0.3, '#d8402f', { r: 0 }); }
   b.pop();

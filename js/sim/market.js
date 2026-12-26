@@ -1,19 +1,28 @@
+import { worldRules } from './world-core.js';
 import { BALANCE, POSITIONS, SQUAD_MAX, SQUAD_MIN } from './constants.js';
-import { chance, range, shuffle, weighted } from './rng.js';
+import { chance, hashString, range, shuffle, weighted } from './rng.js';
 import { addNews, book, brl, fail, nextId, niceMoney } from './util.js';
 import { BUILDINGS } from './buildings.js';
 import { randomPlayer } from './players.js';
-import { fillStarters, findPlayer, realSquad } from './lineup.js';
+import { findPlayer, realSquad } from './lineup.js';
+import { meetSquad } from './bonds.js';
+import { naturalRole } from './social.js';
+import { leave } from './contracts.js';
+import { noteBuy, noteSale } from './history.js';
 
 const LISTINGS = 8;
 const SELL_RATE = 0.8;
 const POSITION_ODDS = { GK: 1, DEF: 3, MID: 3, ATT: 2.4 };
 
 function newListing(state, pos) {
-  const mean = BALANCE.strength[state.season.division] + 0.5 + BUILDINGS.office.market[state.buildings.office.level];
+  // Jogador olha o nome do clube: quem acabou de subir atrai um pouco menos, mas acha reforço do nível da divisão nova.
+  const { division } = state.season;
+  const { slope, low, high } = BALANCE.marketFame;
+  const fame = Math.max(low, Math.min(high, (state.club.reputation - BALANCE.reputation[division] - 2) * slope));
+  const mean = BALANCE.strength[division] + 0.5 + fame + BUILDINGS.office.market[state.buildings.office.level];
   const player = randomPlayer(state, { pos, mean });
   // Preço nunca abaixo do valor: comprar e revender não dá lucro.
-  return { id: nextId(state, 'm'), player, price: niceMoney(player.value * range(state.rng, 1, 1.25)) };
+  return { id: nextId(state, 'm'), player, price: niceMoney(player.value * range(state.rng, 1, 1.25) * worldRules(state).marketPrices) };
 }
 
 // Renova a lista; alguns nomes continuam de uma janela para a outra.
@@ -30,7 +39,7 @@ export function refreshMarket(state, keepSome = true) {
 
 export const sellPrice = (state, playerId) => {
   const player = findPlayer(state, playerId);
-  return player ? Math.round(player.value * SELL_RATE) : 0;
+  return player ? Math.round(player.value * SELL_RATE * worldRules(state).marketPrices) : 0;
 };
 
 export function buyPlayer(state, listingId) {
@@ -44,8 +53,20 @@ export function buyPlayer(state, listingId) {
   book(state, 'signings', -price);
   state.market.listings.splice(index, 1);
   state.squad.push(player);
-  addNews(state, 'squad', `${player.nick} é o novo reforço do ${state.club.name}, por ${brl(price)}.`);
-  return { ok: true, player, price };
+  // Janela de abertura: quem chega antes da primeira rodada faz a pré-temporada com o grupo.
+  const preseason = state.season.round === 0;
+  meetSquad(state, player.id, preseason);
+  player.role = naturalRole(state, player);
+  player.contract = { seasons: player.age >= 33 ? 1 : player.age >= 31 ? 2 : 3 };
+  // Um em cada três reforços vem de um rival da liga: a cena lê formerTeamId para a comemoração contida contra o ex-clube.
+  // Sai da semente e do jogador, sem gastar sorteio, e não mexe em força nem em dinheiro.
+  const rivals = state.teams.filter((t) => !t.isPlayer);
+  const origin = hashString(`${state.sim.seed}:ex:${player.id}:${player.name}`);
+  const former = origin % 3 === 0 && rivals.length ? rivals[Math.floor(origin / 3) % rivals.length] : null;
+  if (former) player.formerTeamId = former.id;
+  addNews(state, 'squad', `${player.nick} é o novo reforço do ${state.club.name}, por ${brl(price)}.${former ? ` Veio do ${former.name}.` : ''}`);
+  noteBuy(state, player, price);      // memória do clube: a contratação do ano e o número da camisa
+  return { ok: true, player, price, preseason };
 }
 
 export function sellPlayer(state, playerId) {
@@ -53,13 +74,14 @@ export function sellPlayer(state, playerId) {
   const player = findPlayer(state, playerId);
   if (!player) return fail('Esse jogador não está no seu elenco.');
   if (player.temp) return fail('Garoto da comunidade não pode ser vendido.');
+  if (player.loan) return fail(`${player.nick} está emprestado pelo ${player.loan.from} e não pode ser vendido.`);
   const squad = realSquad(state);
   if (squad.length <= SQUAD_MIN) return fail(`Elenco no mínimo: você precisa de pelo menos ${SQUAD_MIN} jogadores.`);
   if (player.pos === 'GK' && squad.filter((p) => p.pos === 'GK').length <= 1) return fail('Você não pode vender seu único goleiro.');
   const price = sellPrice(state, playerId);
   book(state, 'sales', price);
-  state.squad = state.squad.filter((p) => p !== player);
-  fillStarters(state, state.lineup.starters);
+  leave(state, player, 'foi vendido');
   addNews(state, 'squad', `${player.nick} foi vendido por ${brl(price)}.`);
+  noteSale(state, player, price);      // memória do clube: a venda do ano e a despedida
   return { ok: true, price };
 }

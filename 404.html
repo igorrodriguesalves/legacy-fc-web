@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Bola fora — Legacy FC</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#17333a">
+<style>
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: grid; place-items: center; padding: 24px; box-sizing: border-box; text-align: center;
+    background: linear-gradient(#3d7f9c, #a5c6bd 34%, #2f7d4a 34.2%, #14432f) fixed;
+    color: #fff; font: 400 17px/1.45 -apple-system, BlinkMacSystemFont, system-ui, Roboto, 'Segoe UI', sans-serif;
+  }
+  main { max-width: 340px; padding: 28px 24px; border-radius: 36px; background: rgba(15, 24, 31, .82); }
+  h1 { margin: 0 0 8px; font-size: 24px; line-height: 1.2; }
+  p { margin: 0 0 20px; color: rgba(238, 243, 247, .85); }
+  a { display: block; padding: 15px 20px; border-radius: 99px; background: #0b7a80; color: #fff; font-weight: 650; text-decoration: none; }
+  a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bola fora</h1>
+  <p>Esta página não existe. O jogo continua no lugar de sempre.</p>
+  <a id="voltar" href="/">Voltar para o jogo</a>
+</main>
+<script>
+  // Esta página aparece em qualquer endereço errado, então o caminho do jogo sai do próprio endereço:
+  // na raiz do domínio é "/"; no github.io e na pasta do site da empresa é a primeira pasta.
+  var parte = location.pathname.split('/')[1] || '';
+  if (/\.github\.io$/.test(location.hostname) || parte === 'legacyfc') document.getElementById('voltar').href = '/' + parte + '/';
+</script>
+</body>
+</html>

@@ -14,6 +14,12 @@ export const PLOTS = {
   medical: { x: -6.6, z: 36, w: 15, d: 14 },
   store: { x: 25, z: 35.5, w: 19, d: 14 },
 };
+/** Contorno do lote com recuo d: fundo arredondado, frente reta até z = front. Da frente direita, pelo fundo, à frente esquerda. */
+export function outline(d = 0, front = LOT.hd, seg = 10) {
+  const x = LOT.hw - d, c = LOT.hd - LOT.r, r = LOT.r - d, P = [[x, front]];
+  for (let i = 0; i <= seg; i++) { const t = i / seg * Math.PI / 2; P.push([x - r + Math.cos(t) * r, -c - Math.sin(t) * r]); }
+  return [...P, ...P.map(([a, z]) => [-a, z]).reverse()];
+}
 export const IDS = ['stadium', 'pitch', 'gym', 'medical', 'academy', 'store', 'office'];
 /** Meia-largura do lote em um dado z. */
 export function halfWidthAt(z, inset = 0) {
