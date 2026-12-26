@@ -212,3 +212,12 @@ Com a chave ligada, `index.js` carrega `js/scene/crowd-real.js` no lugar de `cro
 - `spots.lowFar(setores, origem)` é posto pela torcida e usado por `stadium-real-near.js` no lado S.
 - `crowd.fill` recebe `sky: mats.sky`, para a noite acender os celulares.
 - Conferência sem navegador: `node out/festa/t-real.mjs real` (rascunho local, fora do repositório).
+
+## Acertos da câmera e do campo (26/12, frente ACERTOS)
+
+- **Área livre estreita** (`slim` em `tv-frame.js`: cheio até 490 px de largura, nenhum a partir de 590): o boneco tem 34 px na altura da bola (`bodyPx`; 27 no celular em pé sem painel, menos numa faixa muito baixa), a câmera fica mais perto e `liftToStand` sobe o olhar até o alto do quadro mostrar a torcida. Área larga não muda.
+- **Nível 2 na área estreita**: com a bola na área, a câmera corre ao longo da arquibancada (`tv.sl`) e a lente abre até 13% para o gol caber. Ver o gol vale mais que o tamanho do boneco.
+- **Desvios conhecidos em `tools/camera-check.mjs`** (critérios não alterados, por decisão da coordenação): 1c, que espera o campo visível para um boneco de 26 px, e 2f com a bola na ponta de lá.
+- **Abertura**: `Director.curtain()` mostra o estádio do alto com o gramado vazio até a primeira cena; `veil(false)` devolve os jogadores.
+- **Câmera tática**: discos na cor da camisa (`director/tv-tags.js`), de tamanho fixo na tela.
+- **Terrão (porte 0)**: `dirtPitch` e `chalk` em `stadium-field.js`, uma malha com cor por ponto. **Porte 1**: falhas esfareladas (`scuff`).

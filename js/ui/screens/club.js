@@ -131,7 +131,7 @@ export default {
       const door = (id, ic, color, label, text, open, count) => h('button', { class: 'door', type: 'button', id, onClick: open, 'aria-label': `${label}: ${text}${count > 0 ? `, ${count} esperando você` : ''}` },
         h('span', { class: 'door__i', style: { '--tile': color } }, icon(ic, 21), count > 0 && h('b', { class: 'num' }, count)), h('strong', null, label), h('span', { class: 'door__s' }, text));
       return h('nav', { class: 'card doors', 'aria-label': 'Atalhos do clube' },
-        door('open-works', 'hammer', '#d98412', 'Obras', busy ? 'em obra' : ready ? `${ready} ${ready === 1 ? 'pronta' : 'prontas'}` : 'sem caixa', () => box.querySelector('#works')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })),
+        door('open-works', 'hammer', '#d98412', 'Obras', busy ? 'em obra' : ready ? `${ready} ${ready === 1 ? 'liberada' : 'liberadas'}` : 'sem caixa', () => box.querySelector('#works')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })),
         door('open-sponsors', 'handshake', '#2a9d6e', 'Patrocínio', offers ? (offers === 1 ? 'proposta' : 'propostas') : money(sim.weeklyForecast(ctx.state).income.sponsor || 0), () => openCommercial(ctx, 'patrocinios'), offers),
         press && door('open-press', 'newspaper', '#3f7fc4', 'Imprensa', talk ? 'coletiva' : rumors ? (rumors === 1 ? 'boato' : 'boatos') : String(press.pressureLabel).toLowerCase(), () => openPress(ctx), rumors + (talk ? 1 : 0)),
         fans && door('open-supporters', 'drum', '#d4477e', 'Torcida', String(fans.relationLabel).toLowerCase(), () => world.openSupporters(ctx)),

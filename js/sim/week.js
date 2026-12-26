@@ -26,6 +26,7 @@ import { maybeEvent } from './events.js';
 import { startMatch, stepMatch } from './match.js';
 import { closeHistory, noteSale } from './history.js';
 import { skyReport } from './weather.js';
+import { gameReading } from './report.js';
 
 // Semana de descanso devolve perna e tira ritmo de jogo de todo mundo: serve de vez em quando, não sempre.
 const FOCUS = {
@@ -130,6 +131,7 @@ export function finishMatch(state) {
       position: positionOf(state, PLAYER_TEAM_ID),
       lines,
       world: structuredClone(state.world.facts),
+      reading: gameReading(match),       // por que o jogo terminou assim, na voz do auxiliar; null se nada se destaca
       sky: skyReport(state, match),      // horário, tempo e a frase do clima (docs/CLIMA.md)
       seasonOver: season.over,
     },

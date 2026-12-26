@@ -789,7 +789,7 @@ export default {
           }))),
           h('span', { class: 'finale__i', style: { '--tile': mood[3] } }, icon(mood[1], 44)),
           h('h2', null, mood[2]),
-          h('p', { class: 'muted' }, `${sm.position}º lugar na divisão ${sm.divisionName}, temporada ${state.season.number}`)),
+          h('p', { class: 'muted' }, `Temporada ${state.season.number}: ${sm.position}º lugar, ${sm.divisionName}`)),
         btn('Começar a próxima temporada', 'arrow-right', 'btn--primary btn--block btn--stay', nextSeason, 'next'),
       ], [
         h('div', { class: 'card grid-2' },

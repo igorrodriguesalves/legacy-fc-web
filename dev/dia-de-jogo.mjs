@@ -8,16 +8,18 @@ import { Cuts, SCENES } from '../js/scene/cutscenes.js';
 import { RITES } from '../js/scene/cutscenes-party.js';
 import { installDay, DAY } from '../js/scene/matchday-scenes.js';
 import { rule } from '../js/scene/matchday-rule.js';
+import { arrivalPlan, exitPlan } from '../js/scene/street-plan.js';
 import { SPARE, COACH, COACH2, hyp } from '../js/scene/director/const.js';
 
 const args = process.argv.slice(2), flag = (k, d) => { const q = args.find((x) => x.startsWith('--' + k)); return q ? (q.includes('=') ? q.split('=')[1] : true) : d; }, only = flag('so', ''), seeds = +flag('sementes', 2), dt = 1 / 30, U = rule();
 const asked = []; // o que os roteiros pediram à parte desenhada
 const hooks = {
+  arrival: (o) => (asked.push('arrival'), arrivalPlan(now, o)), leaving: (o) => (asked.push('leaving'), exitPlan(now, o)),
   outside: (k) => { asked.push('outside:' + k); return { eye: [10, 6, 70], see: [[8, 0, 50], [8, 4, 50], [-4, 0, 52], [20, 0, 54]], T: 1.9, near: 0.8 }; }, inside: () => asked.push('inside'), fill: (k) => asked.push('fill:' + k), arrive: (d) => asked.push('arrive:' + d),
   toss: (o) => asked.push(o ? 'toss' : 'toss:off'), stage: (o) => asked.push(o ? 'stage' : 'stage:off'), confetti: () => asked.push('confetti'), flash: () => asked.push('flash'), shirts: () => asked.push('shirts'), shirtsBack: () => asked.push('shirtsBack'), break: () => asked.push('break'),
   queue: (name, data) => { asked.push('queue:' + name); queued.push([name, data]); }, fate: () => null, ceremony: () => null, screen: () => null,
 };
-const queued = [], undo = installDay(SCENES, RITES, hooks);
+let now = null; const queued = [], undo = installDay(SCENES, RITES, hooks);
 const state = (o = {}) => ({ club: { name: 'Legacy FC', short: 'LEG', colors: { primary: '#0b7a80', secondary: '#f2c14e' } }, teams: [{ id: 't0', name: 'Legacy FC', isPlayer: true }, { id: 't1', name: 'União da Serra' }], supporters: { heat: o.heat ?? 20 }, season: { round: o.round ?? 3, totalRounds: 14 }, match: { homeId: 't0', awayId: 't1', isHome: true, score: o.score || [0, 0], stakes: { derby: !!o.derby, decisive: o.decisive || null }, atmosphere: {} } });
 // nome → [como dispara, dados da cena, estado]
 const CASES = {
@@ -30,7 +32,7 @@ const CASES = {
 const out = { cenas: 0, erros: [], dura: {}, avisos: {}, pedidos: {} }, KEY = { entrada: 'entrada', intervalo: 'intervalo', fim: 'fim ', titulo: 'título', acesso: 'acesso', queda: 'queda', volta: 'volta' };
 for (let s = 1; s <= seeds; s++) for (const pace of [1, 2, 4]) for (const level of [0, 3, 5]) for (const [label, [how, X0, st]] of Object.entries(CASES)) for (const cutAt of s === 1 ? [0] : [0.4, 1.6, 3.1, 5.2, 8.4]) {
   if (only && !label.startsWith(KEY[only] ?? only)) continue; DAY.memo.pre = s + level; DAY.memo.swap = s === 1 ? 0 : 1; asked.length = 0; queued.length = 0;
-  const T = makeTest(s * 11 + level), { D, cues } = T, C = new Cuts(D, { pace, level, state: state(st), aspect: s % 2 ? 0.78 : 1.45, board: () => (level < 3 ? { x: U.gx - 1, y: 4, z: -U.bz - 3.5, ry: 0 } : null) }), id = `${label} ${pace}x n${level} s${s}${cutAt ? ` pulo ${cutAt}` : ''}`; D.begin(1); for (let k = 0; k < 90; k++) D.step(dt); let done = false; const X = { ...X0 };
+  const T = makeTest(s * 11 + level), { D, cues } = T, C = new Cuts(D, { pace, level, state: now = state(st), aspect: s % 2 ? 0.78 : 1.45, board: () => (level < 3 ? { x: U.gx - 1, y: 4, z: -U.bz - 3.5, ry: 0 } : null) }), id = `${label} ${pace}x n${level} s${s}${cutAt ? ` pulo ${cutAt}` : ''}`; D.begin(1); for (let k = 0; k < 90; k++) D.step(dt); let done = false; const X = { ...X0 };
   if (how === 'kickoff' || how === 'halftime') D.start({ type: how, kind: null, side: 'home', minute: how === 'kickoff' ? 0 : 45, score: [0, 0], text: '' }, null, () => { done = true; });
   else { if (!C.want(how)) continue; D.over = 'fulltime'; D.suspend(); D.run(C.run(how, X), () => { done = true; }); }
   let prev = null, shot = null, t = 0, seen = 0, off = -1, sk = false; while (!done && t < 70) {

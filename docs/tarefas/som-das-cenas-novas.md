@@ -18,6 +18,7 @@ A cena avisa o som por **cues** (`{ type, ... }`). Cue desconhecido é ignorado,
 | Agradecimento, troca de camisa, cumprimento | `day` · `thanks`, `shirts`, `handshake` | mudo | palmas esparsas, vozes de perto |
 | Roda, cara ou coroa, foto, bênção, banho | `day` · `huddle`, `coin`, `photo`, `blessing`, `bath` | mudo | um som curto para cada |
 | Queda | `day` · `defeat` | mudo | silêncio pesado, choro ao longe |
+| Rua em dia de jogo: chegada, catraca, buzina | `day` · `street`, `gates`, `horns` | tem som (`PLACES`, em `world.js`), feito antes de a imagem existir | conferir com a cena nova: ambulante, freio do ônibus, catraca girando, a multidão indo embora |
 | Briga entre jogadores e confusão no apito | `incident` com `kind: 'fight:*'` | usa o tumulto da arquibancada (`drama.js`) | empurra-empurra de perto, bancos invadindo, apito que não para, e a graça da confusão geral |
 | Assinatura de patrocínio | `press` · `flash` (em `vitrine.js`) | só os flashes | carimbo ou caneta e a placa acendendo |
 | Contratação | `audio.ui('confirm')` (em `signing.js`) | toque comum | aperto de mão, flashes, um motivo curto de chegada |
@@ -27,7 +28,7 @@ Depois, ouça as dez cenas da seção 9 de `docs/AUDIO.md` em `dev/som.html` e r
 ## Arquivos liberados
 - `js/audio/**`, `assets/audio/**`, `js/ui/screens/sound.js`, `dev/som.html`, `docs/AUDIO.md`.
 - Uma linha de cue, se faltar, em `js/ui/screens/vitrine.js` e `js/ui/screens/signing.js`.
-- Todo o resto é de outros agentes.
+- O resto do jogo não é desta tarefa.
 
 ## Regras do som
 - Nada copiado de vídeo, e nenhum canto, grito ou hino de torcida real. Só som gerado por código ou gravação **CC0 ou CC-BY**, com autor, endereço e licença registrados em `docs/AUDIO.md` (seção 7) e em `assets/audio/manifesto.json`.

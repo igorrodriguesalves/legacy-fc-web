@@ -3,7 +3,7 @@
 // Importar este módulo liga as trilhas no guia (dicas, manual e ajustes). O progresso mora nas anotações do guia, no aparelho.
 import { h, icon, ask, has, openSheet, toast } from '../kit.js';
 import { onLayout } from '../layout.js';
-import { COACH, byMouse, coachFace, gesture, goTo, notes, plugTutor, saveNotes } from './guide.js';
+import { COACH, byMouse, coachFace, gesture, goTo, look, notes, plugTutor, saveNotes } from './guide.js';
 import { assistantCheck } from './tutor-check.js';
 import { TRAILS, trailById, snapshot } from './tutor-trails.js';
 
@@ -87,7 +87,7 @@ function enter(i) {
   saveNotes();
   tick();
 }
-export const nextStep = () => { if (run) enter(run.i + 1); };
+export const nextStep = () => { if (!run) return; if (run.step?.mark && run.el) safe(() => look(run.ctx, run.step.mark)); enter(run.i + 1); };
 
 function finish() {
   const { ctx, trail } = run, m = memo(ctx);
@@ -233,7 +233,7 @@ function fillCard(mode) {
     h('div', { class: 'tt-prog', 'aria-hidden': 'true' }, h('i', { style: { width: ((i + 1) / total) * 100 + '%' } })),
     h('div', { class: 'tt-card__a' },
       step.skipAll ? act(step.skipAll, 'btn--ghost', () => { dropTrail(ctx, trail.id); if (trail.next) dropTrail(ctx, trail.next); toast('Combinado. Se precisar, o manual tem tudo.', 'good'); }, 'tour-out') : (waits || mode === 'card' && step.at) && act('Pular', 'btn--ghost', nextStep, 'tour-skip'),
-      waits ? (step.show || mode === 'spot') && act('Me mostra', 'tt-main', reveal, 'tour-show')
+      waits ? (step.tap ? step.show || mode === 'spot' : step.show && mode !== 'spot') && act('Me mostra', 'tt-main', reveal, 'tour-show')      // com o alvo à vista e o toque sendo do jogador, o botão não teria o que fazer
         : mode === 'card' && step.at && step.show ? act('Me mostra', 'btn--primary tt-main', reveal, 'tour-show')
           : act(step.ok || (i + 1 === total ? 'Fechar' : 'Entendi'), 'btn--primary tt-main', nextStep, 'tour-ok')));
 }

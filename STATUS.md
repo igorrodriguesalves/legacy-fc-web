@@ -1,6 +1,6 @@
 # Legacy FC Web — status
 
-Atualizado em 26/12/2026, 08h30. **Versão 2, terceira volta**: terceira foto da pasta de trabalho (07h39 de 26/12), validada numa pasta separada antes de ir ao ar. A segunda volta (`97a68c9`) foi publicada às 06h25 de 26/12.
+Atualizado em 26/12/2026, 09h. **No ar: versão 2, terceira volta** (`34c65f1`, publicada às 08h32). **Na `main`, ainda não publicado: o começo da quarta volta** (lista abaixo). O que falta está dividido em seis tarefas, em `docs/tarefas/README.md`.
 
 ## Onde jogar
 
@@ -17,6 +17,16 @@ Levar o progresso de um para o outro: Ajustes, Exportar e Importar progresso (`d
 - **Interface** (`js/ui/`, `css/`): Liquid Glass; celular em pé, dobrável aberto e fechado, e computador com teclado e mouse; tutorial do auxiliar e manual; rostos dos jogadores.
 - **Som** (`js/audio/`, `assets/audio/`): torcida gravada, bola, vinhetas e narração de rádio.
 - **Save e site** (`js/save.js`, `js/pwa.js`, `sw.js`): cópias de segurança, exportar e importar, recuperação de save que não abre, aplicativo instalável com atualização avisada.
+
+### Quarta volta, em andamento (só na `main`, não está no ar)
+
+Base de trabalho das tarefas de `docs/tarefas/`. Nada disto passou pela validação completa.
+
+- **Rua em dia de jogo** (`js/scene/street*.js`): chegada da torcida, ônibus, catraca e saída; cena da queda. Ligada na partida.
+- **Mascote e beira do campo viva** (`js/scene/mascot*.js`, `js/scene/sideline*.js`): 14 atores na beira, treinadores que reagem ao placar, parada para hidratação. Ligados na partida.
+- **Medidor de desempenho** (`js/ui/medidor.js`): `?medidor=1` no endereço ou toque longo na engrenagem; `tools/medir.py` mede daqui.
+- **Clima na proporção real, discos na câmera tática e replay de beira de campo** (`js/scene/sky*.js`, `director/tv*.js`): prontos.
+- **Leitura do jogo** no relatório da rodada (`gameReading`), adversário machucado que sai de verdade, `matchFate` (o que a última rodada decidiu) e uma passada nos textos.
 
 ### Novo na terceira volta
 
@@ -66,6 +76,8 @@ Na candidata congelada, na manhã de 26/12/2026 (WebGL por software, Chrome sem 
 - Na candidata desta volta ainda não rodaram: estádio nível 6, várzea à noite, 390×844 e 1280×800 com a cena, partida em proporção clássica no navegador e os demais cenários do `tools/e2e.py`. Na pasta de trabalho, antes da foto, passaram 390×844 inteira com briga e a maior parte desses cenários em 416×537.
 
 ## Pendências conhecidas
+
+As que têm dono estão nos cartões de `docs/tarefas/`.
 
 - **`camera-check` na proporção real acusa 53 desvios aceitos nesta volta**, e os limites da prova ficaram como estavam: 42 de `1c` (boneco maior em tela estreita, então cabe menos campo), 10 de `2f` (boneco a 0,88 a 0,90 do nível 1 com a bola na ponta de lá, para o gol caber no quadro) e 1 de `7b` (0,1 ponto de céu a mais num plano de gol). Número acima desses é regressão.
 - Dois avisos ao mesmo tempo: `css/polimento.css` passou a dar altura para os dois, para o "Desfazer" do mais velho não ficar cortado. Falta conferir em imagem.

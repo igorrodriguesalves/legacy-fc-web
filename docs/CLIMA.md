@@ -120,6 +120,8 @@ Conferência de sintaxe: `node --check` não lê estes arquivos como módulo. Us
 
 ## 9. Para a proporção real (`scale.real`, `docs/ESCALA.md`)
 
+**Feito em 26/12** (frente ACERTOS): película e poças de luz acompanham o campo (a poça d'água fica do tamanho de poça), gambiarra da várzea em metros (`wiresReal`, em `sky-lamps.js`, malha `gambiarra-real`), névoa com o plano distante × `ENTORNO`, postes do lote recolhidos já na escala certa e a caixa de sombra da câmera baixa (esta, da ESCALA). Não mudou: limites do volume da chuva. O texto abaixo é o levantamento de antes.
+
 A adaptação fica para uma frente nova. A maquete do clube continua na proporção antiga, então **só o modo partida muda**. O que hoje tem número fixo de campo, arquivo por arquivo:
 
 - **`js/scene/sky-rain.js`, película do gramado** (`makeFilm`, `FILM_F`, `PUDDLES`): plano de 40 × 28 em `STADIUM`; a máscara do campo (`inF`: 19,2 a 17,6 em x e 13,6 a 12 em z), as poças de luz (elipses em ±9, ±4,6 e ±15, 0, com raios de 4 a 8,5) e as poças d'água por nível (`PUDDLES`) estão em unidades do campo antigo. Trocar por coordenadas normalizadas: passar `CAMPO.a` e `CAMPO.b` num uniforme, dimensionar o plano por `CAMPO.edge` e posicionar as poças de luz pelos refletores de verdade (a lista `lamps` de `StadiumLight`), não por elipses fixas.

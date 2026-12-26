@@ -128,7 +128,7 @@ Pedido do dono em 26/12/2026: "mostrar somente o placar durante os gols, e não 
 
 - **Relatório em sequência** (`roundup.js`): placar, tabela andando, renda, recado do auxiliar, em 2,6 s. O relatório nasce inteiro e o Continuar vale desde o começo; um toque em qualquer lugar mostra tudo. Seletores: `[data-rnd="table"]`, `[data-rnd="income"]`, `[data-rnd="note"]`; quem já entrou tem `.is-in`. A linha do seu time é `.rnd-row--me`.
 - **Contratar abre a cena** (`signing.js`): folha "Contrato assinado", `.sg-stage`; fecha em "Bem-vindo ao clube" (`.sheet__actions .btn--primary`) ou no X. A compra já valeu antes dela.
-- **Letra do canto** (`chant.js`): `.chant`, embaixo do placar, com o verso de `audio.onChant`. Liga e desliga em `#set-lyrics` (Ajustes → Som).
+- **Letra do canto** (`chant.js`): `.chant`, embaixo do placar, com o verso de `audio.onChant`, uma metade de cada vez (o texto vem como "verso / resposta"). Some enquanto houver placar, gaveta, dica, faixa da rodada ou legenda do lance na tela. Liga e desliga em `#set-lyrics` (Ajustes → Som).
 - **Clube**: na primeira abertura, "Gente do clube", "Memória" e "Notícias" entram logo depois da tela (o lugar deles é `.later`). Espere o seletor em vez de ler na hora.
 - **Troca de aba**: `.panel__root[data-dir]` = `1`, `-1` ou `0`, o lado de onde a tela entra.
 

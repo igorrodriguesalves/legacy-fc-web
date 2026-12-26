@@ -53,6 +53,7 @@ async function start({ state } = {}) {
   }
 
   const sceneReady = loadScene();
+  if (/[?&]medidor=1\b/.test(location.search)) import('./ui/medidor.js').then((m) => m.openMeter(sceneReady)).catch((err) => console.warn('Medidor:', err?.message || err));      // docs/DESEMPENHO.md
   let shell = null;
 
   async function play(st) {

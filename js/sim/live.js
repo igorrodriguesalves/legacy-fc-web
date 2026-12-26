@@ -1,8 +1,8 @@
 // Rodada ao vivo: os outros jogos são sorteados no começo da sua partida, com o minuto de cada gol.
-import { MATCH } from './constants.js';
+import { MATCH, PLAYER_TEAM_ID } from './constants.js';
 import { chance } from './rng.js';
 import { applyRedCards, resolvePossession } from './engine.js';
-import { leagueTable, teamById } from './league.js';
+import { divisionInfo, leagueTable, teamById } from './league.js';
 import { teamNow } from './rivals.js';
 import { stream } from './world-core.js';
 
@@ -70,4 +70,14 @@ export function liveTable(state, minute) {
     return { ...g, score: isMine(match, g) ? mine : live ? scoreAt(live.goals, now) : g.score };
   });
   return leagueTable({ ...state, season: { ...season, fixtures } });
+}
+
+// O que o campo decidiu para o seu clube no apito final da última rodada: 'title' | 'promotion' | 'relegation' | null.
+// Os outros jogos já têm placar (match.others), então a conta é a mesma que finishMatch fará. Só leitura; partida de save antigo, sem eles, dá null.
+export function matchFate(state) {
+  const { match, season } = state;
+  if (!match?.finished || !match.others || season.over || match.round !== season.totalRounds - 1) return null;
+  const { teams, promote, relegate } = divisionInfo(state);
+  const { pos } = liveTable(state, 999).find((r) => r.teamId === PLAYER_TEAM_ID);      // 999: todos os gols, mesmo se a sua partida acabou antes da hora
+  return pos === 1 ? 'title' : pos <= promote ? 'promotion' : pos > teams - relegate ? 'relegation' : null;
 }

@@ -1,0 +1,21 @@
+# Tarefas abertas
+
+Seis partes, na ordem de prioridade. Cada uma tem um cartão nesta pasta, com o que já existe, o que falta, os arquivos liberados e o que precisa estar certo para valer como pronta.
+
+| Ordem | Parte | Cartão | Ramo | Situação em 26/12/2026 |
+| --- | --- | --- | --- | --- |
+| 1 | Desempenho no celular | [desempenho.md](desempenho.md) | `astra/desempenho` | medidor pronto; falta medir e consertar |
+| 2 | Som das cenas novas | [som-das-cenas-novas.md](som-das-cenas-novas.md) | `astra/som` | não começou |
+| 3 | Mascote e beira do campo | [mascote-e-beira.md](mascote-e-beira.md) | `astra/mascote` | ligado na partida; falta conferir, polir e levar ao clube |
+| 4 | Rua, catraca e cidade | [rua-e-catraca.md](rua-e-catraca.md) | `astra/rua` | ligada na partida; falta conferir, polir e levar à cidade |
+| 5 | Versão de computador | [computador.md](computador.md) | `astra/computador` | só levantamento |
+| 6 | Revisão geral | [revisao.md](revisao.md) | `astra/revisao` | primeira passada de textos feita |
+
+## Como trabalhar
+- **Uma tarefa por ramo, um Pull Request por tarefa.** Terminou uma, abra o Pull Request e comece a próxima a partir da `main`, sem esperar a revisão. Os arquivos liberados de cada cartão quase não se cruzam, então dá para fazer assim.
+- **Só o que está em `main` vale como base.** Nada de copiar código do ramo `gh-pages`.
+- Um cartão diz "falta conferir" quando o código existe, mas ninguém olhou a imagem com calma. Trate como suspeito até ver.
+- Terminou de verdade? Atualize a coluna "Situação" aqui e a parte correspondente do `STATUS.md`.
+
+## O dono joga assim
+Galaxy Z Fold8 em pé, fechado (416 × 537) e aberto (932 × 640), e no computador. Toda tela e toda cena precisam funcionar nesses três. Ele quer "ar de futebol raiz", um mundo vivo, menus que se entendem na primeira olhada e ninguém perdido.

@@ -24,6 +24,9 @@ const PRESS = await import('./press-set.js').catch((e) => { console.warn('Partid
 export const PRESS_CREW = PRESS?.CREW || 0;
 /** Intervalo e saída de campo (matchday-break.js): opcional do mesmo jeito. Sem ele, a partida segue como antes. */
 const DAY = await import('./matchday-break.js').catch((e) => { console.warn('Partida sem o ritual do intervalo:', e?.message || e); return null; });
+/** Beira do campo: mascote, auxiliares, reservas, gandulas (sideline.js, docs/BEIRA.md). Também opcional; ocupa os últimos SIDE_CREW lugares do elenco. */
+const SIDE = await import('./sideline.js').catch((e) => { console.warn('Partida sem a beira do campo:', e?.message || e); return null; });
+export const SIDE_CREW = SIDE?.CREW || 0;
 
 const Y = 0.1;                                   // piso do gramado
 const dist = (a, b) => { a = C(a); b = C(b); return Math.hypot(Math.sqrt(a[0]) - Math.sqrt(b[0]), Math.sqrt(a[1]) - Math.sqrt(b[1]), Math.sqrt(a[2]) - Math.sqrt(b[2])); };
@@ -51,10 +54,12 @@ export class Match {
     this.fx = new KeyFx({ parent: this.group, reduced: !!reduced }); D.onNet = (v, s, z, out) => { const i = s > 0 ? 1 : 0; this.netA[i] = clamp(v / 22, 0.12, 1); this.netT[i] = 0; this.fx.hit(v, s, D.ball, z, !!out || !D.ball.inNet); };
     D.onCut = () => { this.jump = true; };   // corte seco do diretor (proporção real, docs/ESCALA.md): gente reposicionada, a câmera salta junto
     D.trail = (on, o = {}) => { if (on && quality.near > 0) { const k = this.kit?.[o.t ? 'a' : 'h']; this.fx.trail.start(k ? hex(k[0]) : '#ffffff', o.wide); } else this.fx.trail.stop(); }; D.onHero = (p, ev) => { this.hero = p; this.christen(p, ev); };
-    this.day = null; this.dayDo(() => { this.day = DAY?.createRecess(this, time) || null; });
+    this.day = null; this.dayDo(() => { this.day = DAY?.createRecess(this, time) || null; }); this.side = null; this.sideDo(() => { this.side = SIDE?.createSideline(this) || null; });
   }
   /** Conversa com o recesso (gramado vazio no intervalo e no fim): um erro dele o desliga e não chega à partida. */
   dayDo(fn) { try { return fn(this.day); } catch (e) { console.warn('Partida sem o ritual do intervalo:', e?.message || e); const q = this.day; this.day = null; try { q?.stop(); } catch { /* já caiu */ } return false; } }
+  /** Beira do campo: um erro dela a desliga e não chega à partida. */
+  sideDo(fn) { try { return fn(this.side); } catch (e) { console.warn('Partida sem a beira do campo:', e?.message || e); const q = this.side; this.side = null; try { q?.dispose(); } catch { /* já caiu */ } return undefined; } }
   /** Toda conversa com a imprensa passa por aqui: um erro dela a desliga e não chega à partida. */
   pressDo(fn, plain = null) { try { return fn(this.media) ?? plain; } catch (e) { console.warn('Partida sem imprensa:', e?.message || e); const q = this.media; this.media = null; try { q?.stop(); } catch { /* já caiu */ } return plain; } }
   // ---- Torcida ----
@@ -109,7 +114,7 @@ export class Match {
   get act() { return this.cur ? { name: this.D.lastPlay } : null; }
   recording() { return this.replay.ok && this.replays && this.pace === 1 && !this.reduced && (this.cur?.ev.type === 'goal' ? this.D.lateGoal !== this.cur.ev : !!this.cur?.keyed); } // gol validado pelo vídeo já parou o jogo uma vez: sem replay
   cue(c) {
-    this.pressDo((q) => q?.cue(c));
+    this.pressDo((q) => q?.cue(c)); this.sideDo((q) => q?.cue(c));
     if (c.type === 'incident') { const k = `${c.kind}|${c.phase}`; if (k === this.incKey) return; this.incKey = k; } // o lance e a cena avisam; sai um aviso só
     if (c.type === 'attack') { this.heat = Math.max(this.heat, 0.4 + c.danger * 0.5); this.atmo?.cue('attack', c); } else if (c.type === 'goal') { this.heat = 1; this.D.goalX = this.D.ball.x; if (this.cur?.ev.score) this.onScore?.(this.cur.ev); if (!this.reduced) this.rig.shake = 0.35; }
     this.stands(c); this.out(c);
@@ -128,7 +133,7 @@ export class Match {
     this.shape(state); mySlots(state).forEach((s, i) => { const p = D.sides[my][i]; p.pid = s.pid; p.out = !s.pid; }); for (const id of m.sim?.injured || []) { const p = D.sides[my].find((q) => q.pid === id); if (p) p.out = true; }
     D.sides[1 - my].forEach((p, i) => { p.pid = `o${i + 1}`; p.out = i >= 11 - (m.sim?.oppReds || 0); }); for (const p of D.P) if (p.t < 2) this.dress(p, state); this.staff(COACH, 'coach', 0); this.staff(COACH2, 'coach', 1); D.coach(D.P[COACH]); D.coach(D.P[COACH2]);
     for (const i of [REF, AS1, AS2]) { this.look(i, { outfit: 'referee', referee: true, shirt: '#23272c', shorts: '#23272c', socks: '#23272c', trim: '#f2d13c', skin: SKINS[(i * 3) % 6] }); this.actors.setActive(i, true); } for (const i of [AS1, AS2]) this.actors.setProp?.(i, 'linesflag');
-    D.team10 = [0, 1].map((t) => D.sides[t].some((p) => p.out)); this.half = m.half === 2 ? 2 : 1; const fresh = !(m.minute > 0) && !(m.events?.length > 1); D.begin(this.half, fresh); const last = m.events?.at(-1)?.type; if (m.finished || last === 'fulltime') D.over = 'fulltime'; else if (last === 'halftime') D.over = 'halftime'; if (D.over) { D.idle(); this.seen = m.events.length; } else this.seen = m.events?.length || 0; this.tv.kind = ''; this.sync(state); this.spoke = false; this.told = null; this.pressDo((q) => q?.start(stadium, state)); this.draw(); this.tv.update(0.01, null); this.tv.f.x = 0;
+    D.team10 = [0, 1].map((t) => D.sides[t].some((p) => p.out)); this.half = m.half === 2 ? 2 : 1; const fresh = !(m.minute > 0) && !(m.events?.length > 1); D.begin(this.half, fresh); const last = m.events?.at(-1)?.type; if (m.finished || last === 'fulltime') D.over = 'fulltime'; else if (last === 'halftime') D.over = 'halftime'; if (D.over) { D.idle(); this.seen = m.events.length; } else this.seen = m.events?.length || 0; this.tv.kind = ''; this.sync(state); this.spoke = false; this.told = null; this.pressDo((q) => q?.start(stadium, state)); this.sideDo((q) => q?.start(stadium, state)); this.draw(); this.tv.update(0.01, null); this.tv.f.x = 0;
   }
   look(i, o) { this.looks[i] = o; this.actors.setLook(i, o); }
   dress(p, state) {
@@ -179,7 +184,7 @@ export class Match {
   ended(cur) { if (this.cur !== cur) return; this.cur = null; this.doneEv = cur.ev; if (cur.ev.incident) this.cue({ type: 'incident', kind: cur.ev.incident.kind || cur.ev.kind, side: cur.ev.incident.side || cur.ev.side, phase: 'end' }); this.replay.reset(); this.moment(cur.ev); this.vignette(cur.ev); if (cur.replaying) this.out({ type: 'replay', on: false }); cur.res(); if (this.dirty && this.state) queueMicrotask(() => this.active && this.sync(this.state)); }
   finish() { if (this.cs) this.endCs(); if (!this.cur) return; const c = this.cur; this.D.abort(); if (this.cur === c) this.ended(c); if (this.active && !this.D.over && !this.D.co) this.D.resume(); }
   setPace(n) { this.pace = n === 2 || n === 4 ? n : 1; if (this.pace !== 1 && this.replay.on) this.endReplay(); if (this.pace === 4 && this.cuts.cur && this.cuts.cur.name !== 'goal') this.skipCutscene(); }
-  stop() { this.ballMesh.setBoost?.(1); this.dayDo((q) => q?.stop()); this.active = false; this.pressDo((q) => q?.stop()); this.group.visible = false; this.frozen = false; if (this.cur || this.cs) this.finish(); this.cuts.close(); this.stretcher.visible = false; this.things?.clear(); this.rig.release?.();  this.D.idle(); this.replay.reset(); this.nets.forEach((n) => n.scale.set(1, 1, 1)); }
+  stop() { this.ballMesh.setBoost?.(1); this.dayDo((q) => q?.stop()); this.active = false; this.pressDo((q) => q?.stop()); this.sideDo((q) => q?.stop()); this.group.visible = false; this.frozen = false; if (this.cur || this.cs) this.finish(); this.cuts.close(); this.stretcher.visible = false; this.things?.clear(); this.rig.release?.();  this.D.idle(); this.replay.reset(); this.nets.forEach((n) => n.scale.set(1, 1, 1)); }
 
   // ---- Cenas de corte (docs/CONTRATO.md 9.8 e 9.12) ----
   /** Toca uma cena por fora dos lances. Entra na fila se houver lance ou cena em curso. Sempre resolve. */
@@ -226,12 +231,12 @@ export class Match {
   update(dt) {
     if (!this.active) return; const D = this.D, R = this.replay; let r = null; this.rig.easeInsets?.(dt); const rest = this.dayDo((q) => q?.tick(dt)); /* intervalo: o gramado vive mesmo com a folha aberta, que congela a partida */ if (this.frozen && !rest) { this.tv.update(0, R.on ? R : null); return; }
     const job = this.cs || this.cur; if (job && (job.left -= dt * (this.pace > 1 && !D.cuts.cur ? this.pace : 1)) <= 0) this.finish(); const rate = (rest ? 1 : D.cuts.cur ? [1, 1.3, 1, 1.6][this.pace - 1] : this.pace) * D.slow;
-    if (R.on) { r = R; if (!R.wiped && R.end - R.t < 0.36 * 0.24) { R.wiped = true; this.out({ type: 'wipe' }); } if (!R.update(dt)) { r = null; this.endReplay(); D.update(Math.min(dt, 1 / 30)); } } else { D.update(dt * rate); this.dayDo((q) => q?.tick(0)); if (R.want) { this.startReplay(); if (R.on) { R.update(1e-3); r = R; } } }
+    if (R.on) { r = R; if (!R.wiped && R.end - R.t < 0.36 * 0.24) { R.wiped = true; this.out({ type: 'wipe' }); } if (!R.update(dt)) { r = null; this.endReplay(); D.update(Math.min(dt, 1 / 30)); } } else { D.update(dt * rate); this.dayDo((q) => q?.tick(0)); this.sideDo((q) => q?.update(dt * rate)); if (R.want) { this.startReplay(); if (R.on) { R.update(1e-3); r = R; } } }
     if (this.dog?.group.visible) this.dog.update(dt); this.things?.update(dt * rate); if (this.boardT > 0 && (this.boardT -= dt * rate) <= 0) this.boardDown(); this.draw(r); this.pressDo((q) => q?.update(dt * rate, this.D.ball)); this.ballMesh.update(dt * rate); const jump = this.jump && !this.tv.cuts; this.jump = false; if (jump) { this.tv.kind = ''; this.ballMesh.first = true; } this.tv.update(dt * (1 + (this.pace - 1) * 0.6), r); if (jump) this.rig.snap(); /* sem perseguir a bola de um lado ao outro do campo */ const m = this.state?.match, base = 0.3 + clamp((m?.minute || 0) / 90, 0, 1) * 0.15 + (m && Math.abs(m.score[0] - m.score[1]) < 2 ? 0.08 : 0); this.heat += (base - this.heat) * (1 - Math.exp(-dt * 0.35)); this.atmo?.setIntensity(this.heat); this.atmo?.setMoment?.(m);
     if (this.fx.goals !== this.nets) this.fx.setGoals(this.nets); const K = this.tv.kind, down = (K === 'shot' || K === 'replay') && quality.near > 0; this.fx.update(dt, R.on ? 0.36 : rate, R.on ? { ...r?.ball, inNet: 0 } : D.ball, this.rig.camera, down); // de perto, a rede fina; de cima, a de sempre
     for (let i = 0; i < 2; i++) { const n = this.nets[i]; if (!n || this.netT[i] > 1.8) continue; if (down) { this.netT[i] = 9; n.scale.set(1, 1, 1); continue; } this.netT[i] += dt * (R.on ? 0.4 : this.pace); const T = this.netT[i], k = this.netA[i] * Math.exp(-T * 3.2); if (T > 1.8) n.scale.set(1, 1, 1); else n.scale.set(1 + 0.36 * k * Math.cos(T * 12), 1 - 0.03 * k * Math.sin(T * 15), 1 + 0.025 * k * Math.sin(T * 17)); }
   }
   draw(r) { const B = r ? r.ball : this.D.ball; this.ballMesh.held = r ? !!B.held : this.D.ballHeld; this.ballMesh.side = !r && B.fl && !B.fl.ground ? clamp((B.vz * B.ax - B.vx * B.az) / (B.vx * B.vx + B.vz * B.vz + 1) * -26, -20, 20) : r ? this.ballMesh.side : 0; this.ballMesh.set(B.x, B.y, B.z); }
   debug() { const D = this.D; return { ...D.info(), cam: this.tv.kind === 'shot' ? `${this.cuts.cur?.name || ''}/${D.cam.shot?.kind}` : this.tv.kind, paused: this.frozen, replay: this.replay.on, my: this.my, half: this.half, ball: [D.ball.x, D.ball.y, D.ball.z].map((v) => +v.toFixed(2)), out: D.P.filter((p) => p.i < 22 && p.out).map((p) => p.i), foot: D.ball.owner ? +Math.hypot(D.ball.x - D.ball.owner.x, D.ball.z - D.ball.owner.z).toFixed(2) : null }; }
-  dispose() { this.stop(); this.dayDo((q) => q?.dispose()); this.pressDo((q) => q?.dispose()); this.stretcher.userData.dispose(); this.things?.dispose(); this.fx.dispose(); this.dog?.dispose(); this.actors.dispose(); this.ballMesh.dispose(); this.group.removeFromParent(); }
+  dispose() { this.stop(); this.dayDo((q) => q?.dispose()); this.pressDo((q) => q?.dispose()); this.sideDo((q) => q?.dispose()); this.stretcher.userData.dispose(); this.things?.dispose(); this.fx.dispose(); this.dog?.dispose(); this.actors.dispose(); this.ballMesh.dispose(); this.group.removeFromParent(); }
 }

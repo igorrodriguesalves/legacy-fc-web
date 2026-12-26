@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as sim from '../js/sim/index.js';
 import { COUNT, KINDS, LINES, STANCE } from '../js/sim/narration.js';
 import { fill } from '../js/sim/util.js';
+import { gameReading } from '../js/sim/report.js';
 import { start } from './helpers.mjs';
 
 // Retrato do arquivo de antes das variações: um item por frase original, com o tipo de jogada e os marcadores.
@@ -175,4 +176,49 @@ test('narração: a troca devolve frase com quem entra e quem sai, sem gastar o 
   }
   assert.equal(said.size, 3);
   assert.equal(JSON.stringify(s.rng), before);
+});
+
+test('narração: adversário que saiu machucado não volta a aparecer, e a troca de nome não mexe no sorteio', () => {
+  let hurt = 0;
+  for (let i = 0; i < 60; i++) {
+    const s = start(`machucado${i}`);
+    sim.startMatch(s);
+    const mine = s.match.isHome ? 'home' : 'away';
+    const gone = new Set();
+    for (let e; (e = sim.stepMatch(s));) {
+      for (const name of gone) assert.ok(e.playerName !== name && !e.text.includes(name), `${name}: ${e.text}`);
+      if (e.type !== 'injury' || e.side === mine) continue;
+      hurt += 1;
+      gone.add(e.playerName);
+      const names = s.match.sim.oppPlayers.map((p) => p.name);
+      assert.equal(new Set(names).size, 11);
+      assert.ok(!names.includes(e.playerName));
+    }
+  }
+  assert.ok(hurt >= 5, `${hurt}`);
+});
+
+test('relatório: a leitura do jogo bate com os números da partida e não mexe no estado', () => {
+  const game = (over) => ({ isHome: true, score: [0, 1], stats: { shots: [9, 9], onTarget: [4, 4], possession: [50, 50] }, sim: { reds: [] }, ...over });
+  const stats = (shots, onTarget, possession = [50, 50]) => ({ shots, onTarget, possession });
+  assert.equal(gameReading(game()), null);
+  assert.match(gameReading(game({ stats: stats([5, 12], [1, 7]) })), /7 chutes deles no gol contra 1 dos nossos/);
+  assert.match(gameReading(game({ isHome: false, score: [1, 0], stats: stats([12, 5], [7, 0]) })), /7 chutes deles no gol contra nenhum dos nossos/);
+  assert.match(gameReading(game({ stats: stats([14, 6], [5, 4]) })), /Chutamos 14 vezes contra 6/);
+  assert.match(gameReading(game({ stats: stats([8, 9], [3, 4], [40, 60]) })), /60% da bola/);
+  assert.match(gameReading(game({ sim: { reds: [{ id: 'x' }], leave: { x: 10 } } })), /um a menos/);
+  assert.equal(gameReading(game({ sim: { reds: [{ id: 'x' }], leave: { x: 999 } } })), null);
+  assert.match(gameReading(game({ score: [2, 1], stats: stats([5, 12], [4, 7]) })), /Vencemos, mas eles chutaram 12/);
+  let said = 0;
+  for (let i = 0; i < 40; i++) {
+    const s = start(`leitura${i}`);
+    sim.startMatch(s);
+    while (sim.stepMatch(s));
+    const before = JSON.stringify(s.match), text = gameReading(s.match);
+    assert.equal(JSON.stringify(s.match), before);
+    const { report } = sim.finishMatch(s);
+    assert.equal(report.reading, text);
+    if (text) said += 1;
+  }
+  assert.ok(said >= 5, `${said}`);
 });

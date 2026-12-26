@@ -13,7 +13,7 @@ globalThis.document = { createElement: () => ({ width: 1, height: 1, getContext:
 const args = process.argv.slice(2), flag = (k, d) => { const q = args.find((x) => x === '--' + k || x.startsWith('--' + k + '=')); return q ? (q.includes('=') ? q.slice(q.indexOf('=') + 1) : true) : d; };
 const imp = (f) => import(pathToFileURL(path.join(ROOT, f)).href);
 const { Actors } = await imp('js/scene/actors.js'), { BW, LW } = await imp('js/scene/actors-body.js'), { mascotLook, COSTUMES } = await imp('js/scene/mascot-costumes.js'), { mascotOf, mascotOfSpecies } = await imp('js/sim/mascot.js'), { CLUBS } = await imp('js/sim/names.js');
-await imp('js/scene/moves-show.js').catch(() => null);
+await imp('js/scene/moves-show.js').catch(() => null); await imp('js/scene/mascot-moves.js').then((m) => m.installPlush(Actors)).catch((e) => console.warn('sem gestos do mascote:', e.message));
 const { Cam, Sheet } = await imp('tools/pintor.mjs');
 const OUT = path.join(ROOT, 'out/beira'), TMP = '/tmp/beira-tiras'; fs.mkdirSync(OUT, { recursive: true }); fs.mkdirSync(TMP, { recursive: true });
 const SUN = (() => { const v = [-68, 84, 74], l = Math.hypot(...v); return v.map((x) => x / l); })(), SH = [0.81, -0.88], lerp = (a, b, t) => a + (b - a) * t;
@@ -70,17 +70,17 @@ const orbit = (x, z, az, d, h, y, fov, w, hh) => new Cam([x + Math.sin(az) * d, 
 if (flag('folha')) {
   const n = flag('folha') === true ? 12 : +flag('folha'), L = elenco(n), cols = +flag('cols', n > 12 ? 5 : 4), w = 300, h = 380, sh = new Sheet(w * cols, h * Math.ceil(L.length / cols)), tags = [], az = +flag('az', 0.0);
   L.forEach(({ club, m }, i) => { const A = mk(1); poe(A, 0, mascotLook(m), 0, 0, 0.4); run(A, 0.5); if (i % 3 === 1) { A.act(0, 'wave-fans'); run(A, 0.9); } else if (i % 3 === 2) { A.act(0, 'celebrate', { style: 'arms' }); run(A, 0.5); }
-    const x = (i % cols) * w, y = Math.floor(i / cols) * h; sh.put(paint(A, orbit(0, 0, az, 7.2, 1.25, 1.1, 21, w * 2, h * 2)), w * 2, h * 2, x, y); tags.push([`${m.name}, ${m.article} ${m.label}`, x + 8, y + 8], [club.name, x + 8, y + h - 26]); A.dispose?.(); });
+    const x = (i % cols) * w, y = Math.floor(i / cols) * h; sh.put(paint(A, orbit(0, 0, az, 7.2, 1.35, 1.2, 25, w * 2, h * 2)), w * 2, h * 2, x, y); tags.push([`${m.name}, ${m.article} ${m.label}`, x + 8, y + 8], [club.name, x + 8, y + h - 26]); A.dispose?.(); });
   save(sh, String(flag('nome', 'mascotes')), tags); for (const { m } of L) console.log(' ', m.full);
 }
 if (flag('especies')) {
   const az = flag('costas') ? Math.PI - 0.45 : flag('lado') ? Math.PI / 2 : 0.35, cols = 7, w = 230, h = 330, sh = new Sheet(w * cols, h * Math.ceil(COSTUMES.length / cols)), tags = [];
-  COSTUMES.forEach((id, i) => { const A = mk(1), m = mascotOfSpecies(id, i % 2 ? FORA : CASA, i); poe(A, 0, mascotLook(m), 0, 0, 0); run(A, 0.5); const x = (i % cols) * w, y = Math.floor(i / cols) * h; sh.put(paint(A, orbit(0, 0, az, 7.2, 1.25, 1.1, 21, w * 2, h * 2)), w * 2, h * 2, x, y); tags.push([`${id} · ${A.art.cos[`mascote-${id}`].g.index.count / 3} tri`, x + 6, y + 6]); });
+  COSTUMES.forEach((id, i) => { const A = mk(1), m = mascotOfSpecies(id, i % 2 ? FORA : CASA, i); poe(A, 0, mascotLook(m), 0, 0, 0); run(A, 0.5); const x = (i % cols) * w, y = Math.floor(i / cols) * h; sh.put(paint(A, orbit(0, 0, az, 7.2, 1.35, 1.2, 25, w * 2, h * 2)), w * 2, h * 2, x, y); tags.push([`${id} · ${A.art.cos[`mascote-${id}`].g.index.count / 3} tri`, x + 6, y + 6]); });
   save(sh, `especies${flag('costas') ? '-costas' : flag('lado') ? '-lado' : ''}`, tags);
 }
 if (flag('gesto')) {
   const id = String(flag('id', 'galo')), names = String(flag('gesto')).split(','), N = +flag('n', 8), w = 220, h = 290, sh = new Sheet(w * N, h * names.length), tags = [], { STANCES } = await imp('js/scene/actors-moves.js');
-  names.forEach((name, r) => { const A = mk(1); poe(A, 0, mascotLook(mascotOfSpecies(id, CASA)), 0, 0, 0); run(A, 0.4); let d = 3; if (STANCES[name]) A.setStance(0, name); else d = A.act(0, name, {})?.duration || 2; let t = 0; for (let k = 0; k < N; k++) { const s = 0.05 + k * (d - 0.1) / (N - 1); run(A, s - t); t = s; const a = A.get(0); sh.put(paint(A, orbit(a.x, a.z, +flag('az', 0.6), 8.5, 1.5, 1.0, 21, w * 2, h * 2)), w * 2, h * 2, k * w, r * h); } tags.push([`${name} (${id})`, 6, r * h + 6]); });
+  names.forEach((name, r) => { const A = mk(1); poe(A, 0, mascotLook(mascotOfSpecies(id, CASA)), 0, 0, 0); run(A, 0.4); let d = 3; if (STANCES[name]) A.setStance(0, name); else d = A.act(0, name, {})?.duration || 2; let t = 0; for (let k = 0; k < N; k++) { const s = 0.05 + k * (d - 0.1) / (N - 1); run(A, s - t); t = s; const a = A.get(0); sh.put(paint(A, orbit(a.x, a.z, +flag('az', 0.6), 8.5, 1.5, 1.05, 25, w * 2, h * 2)), w * 2, h * 2, k * w, r * h); } tags.push([`${name} (${id})`, 6, r * h + 6]); });
   save(sh, `gesto-${names[0]}`, tags);
 }
 if (flag('tira')) {
@@ -88,7 +88,7 @@ if (flag('tira')) {
   names.forEach((name, r) => {
     const A = mk(8), id = id0 || COSTUMES[(r * 5 + 3) % COSTUMES.length], c = r % 2 ? FORA : CASA, m = mascotOfSpecies(id, c, r); for (let k = 0; k < 4; k++) { poe(A, 1 + k, crianca(k, c), 6 + k, 6, 0); A.setActive(1 + k, false); } for (let k = 0; k < 3; k++) { poe(A, 5 + k, jog(k, c), 8 + k, 6, 0); A.setActive(5 + k, false); }
     const mk2 = new Mascot({ actors: A, i: 0, kids: [1, 2, 3, 4], mates: [5, 6, 7], seed: 7 + r }); mk2.dress(m); mk2.setPlace({ home: { x: 0, z: 0, f: 0 }, crowd: { x: 0, z: -5, f: 0 }, tunnel: { x: -7, z: 0 }, centre: { x: 6, z: 2 } }); run(A, 0.3, (dt) => mk2.update(dt)); const d = mk2.play(name) || 4; let t = 0;
-    for (let k = 0; k < N; k++) { const s = 0.1 + k * (d - 0.2) / (N - 1); run(A, s - t, (dt) => mk2.update(dt)); t = s; const a = A.get(0), wide = MASCOT_ACTS[name].wide; sh.put(paint(A, wide ? orbit(a.x * 0.5 + (wide.x || 0), a.z * 0.5 + (wide.z || 0), +flag('az', 0.5), wide.d || 15, 3.2, 0.9, 21, w * 2, h * 2) : orbit(a.x, a.z, +flag('az', 0.6), 9, 1.6, 1.0, 21, w * 2, h * 2)), w * 2, h * 2, k * w, r * h); }
+    for (let k = 0; k < N; k++) { const s = 0.1 + k * (d - 0.2) / (N - 1); run(A, s - t, (dt) => mk2.update(dt)); t = s; const a = A.get(0), wide = MASCOT_ACTS[name].wide; sh.put(paint(A, wide ? orbit(a.x + (wide.x || 0), a.z + (wide.z || 0), +flag('az', 0.5), wide.d || 15, 3.2, 0.9, 21, w * 2, h * 2) : orbit(a.x, a.z, +flag('az', 0.6), 9, 1.6, 1.05, 25, w * 2, h * 2)), w * 2, h * 2, k * w, r * h); }
     tags.push([`${name}: ${MASCOT_ACTS[name].pt || ''} (${m.name}, ${m.label}) ${d.toFixed(1)} s`, 6, r * h + 6]);
   });
   save(sh, String(flag('nome', `mascote-${names.length > 3 ? 'comportamentos' : names.join('-')}`)), tags);

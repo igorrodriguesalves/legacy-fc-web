@@ -129,7 +129,7 @@ const CAM = {
   /** Na área, na hora da cabeçada: por trás do artilheiro, de perfil ou de dentro do gol. */
   box: (K, F, P, z, s, type) => {
     const { d, B, r } = K, k0 = r(), k = K.slim || (CAMPO.real && GX - F.x * d > 8) ? 0 : k0, ball = () => [clamp(B.x * d, F.x * d - 3, GX + 0.6) * d, clamp(B.y, 0.1, 2.9), clamp(B.z, F.z - 3, F.z + 3)], sd = k < 0.5 ? 1 : -1;
-    if (k < 0.36) return view('area-atras', { eye: K.slim ? [F.x - d * 8, 1.5, F.z - s * 1.5] : [F.x - d * 5.2, 1.1, F.z - s * 1.7], see: () => [[P.x, 0, P.z], [F.x, 2.75, F.z], ...(K.slim ? [[F.x, 1, F.z + s * 0.6], [d * GX, GH, -s * GW * 0.6]] : [...K.goal(1, GH), ball()])], m: [0.05, 0.05], fov: [22, 66], lag: 8 });
+    if (k < 0.36) return view('area-atras', { eye: K.slim ? [F.x - d * 8, sel(1.2, 1.5), F.z - s * 1.5] : [F.x - d * 5.2, 1.1, F.z - s * 1.7], see: () => [[P.x, 0, P.z], [F.x, 2.75, F.z], ...(K.slim ? [[F.x, 1, F.z + s * 0.6], [d * GX, GH, -s * GW * 0.6]] : [...K.goal(1, GH), ball()])], m: [0.05, 0.05], fov: [22, 66], lag: 8 });
     if (k < 0.72) return view('area-perfil', { eye: [F.x + d * 0.3, 0.7, F.z - s * (K.tall ? sel(8, 5.4) : sel(7.6, 5.9))], see: () => [[P.x - d * 0.4, 0, P.z], [F.x, 2.7, F.z], [d * GX, GH, 0], [d * (GX - 0.6), 0, 0], ball()], m: [0.06, 0.05], fov: [20, sel(82, 64)], lag: 8 });
     return view('area-gol', { eye: [d * (GX + 0.9), 0.75, -sgn(z) * (GW - 0.6)], see: () => [[P.x, 0, P.z], [F.x, 2.65, F.z], [F.x, 1, F.z + sd * 0.7], [d * (GX - 0.4), 1.1, clamp(z, 0.5 - GW, GW - 0.5)], ball()], m: [0.05, 0.05], fov: [28, 78], lag: 8, near: 0.12 });
   },

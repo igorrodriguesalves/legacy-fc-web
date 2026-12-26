@@ -406,7 +406,7 @@ export function refereeCard(ctx) {
   return h('div', { class: 'card mw-ref' }, h('span', { class: 'mw-ref__a', 'aria-hidden': 'true' }, h('i'), h('i'), h('span', null, ico('whistle', 23))),
     h('div', { class: 'row__main' }, h('span', { class: 'stat__label' }, 'Quem apita'), h('strong', null, r.name),
       h('div', { class: 'cluster' }, stylePill(r), h('span', { class: ['pill', video && 'pill--info'] }, icon(video ? 'monitor-play' : 'monitor-off', 13), video ? 'Com vídeo' : 'Sem vídeo')),
-      (text || r.text) && h('p', { class: 'small' }, r.text || text, home && h('b', { class: fx.isHome ? 'is-good' : 'is-bad' }, fx.isHome ? ' Hoje é a gente.' : ' Hoje são eles.'))));
+      (text || r.text) && h('p', { class: 'small' }, r.text || text, home && h('b', { class: fx.isHome ? 'is-good' : 'is-bad' }, fx.isHome ? ' Hoje somos nós.' : ' Hoje são eles.'))));
 }
 
 // ---------- rodada ao vivo ----------

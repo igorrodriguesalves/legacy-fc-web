@@ -12,9 +12,9 @@ import { coachFace, pickTip, COACH } from './guide.js';
 const rowsNow = () => (view.short ? 3 : 5);      // linhas da tabela à vista: a sua e as vizinhas
 /** O recado quando o auxiliar não tem dica na fila: só comenta o que o relatório já diz (resultado e colocação). */
 const SAY = {
-  W: ['Três pontos na conta. Agora é manter o pé no chão e a perna descansada.', 'Vitória boa. Olha quem cansou antes de fechar o time da próxima.'],
+  W: ['Três pontos na conta. Agora é manter o pé no chão e a perna descansada.', 'Vitória boa. Olhe quem cansou antes de fechar o time da próxima.'],
   D: ['Um ponto é um ponto. Dá para ajustar o time para a próxima.', 'Empate não é o fim do mundo. Vamos ver onde faltou perna.'],
-  L: ['Dia ruim. Cabeça erguida: a tabela ainda tem jogo.', 'Perdemos, e eu anotei o porquê. Passa no vestiário antes da próxima.'],
+  L: ['Dia ruim. Cabeça erguida: a tabela ainda tem jogo.', 'Perdemos no detalhe. Passe no vestiário antes da próxima.'],
 };
 const TONE = { W: 'good', D: 'info', L: 'warn' };
 
@@ -89,10 +89,11 @@ export function roundup(ctx, rep, before) {
   let tip = null;
   try { tip = pickTip(ctx, 'club'); } catch (err) { console.error(err); }
   const pool = SAY[rep.result] || SAY.D;
-  const text = tip?.text || pool[(rep.week?.round || 0) % pool.length];
+  const says = [rep.reading, tip?.text].filter(Boolean);      // primeiro o que decidiu o jogo, depois o que fazer
+  if (!says.length) says.push(pool[(rep.week?.round || 0) % pool.length]);
   const note = h('div', { class: ['card rnd rnd-note', 'rnd-note--' + (tip?.kind || TONE[rep.result] || 'info')], dataset: { rnd: 'note' }, role: 'note' },
     coachFace(ctx, tip?.kind || TONE[rep.result] || 'info', 44),
-    h('div', { class: 'rnd-note__b' }, h('span', { class: 'rnd-note__w' }, `${COACH.nick}, seu auxiliar`), h('p', null, text)));
+    h('div', { class: 'rnd-note__b' }, h('span', { class: 'rnd-note__w' }, `${COACH.nick}, seu auxiliar`), says.map((t) => h('p', null, t))));
 
   // ---------- a sequência ----------
   const parts = [income, table, note].filter(Boolean);

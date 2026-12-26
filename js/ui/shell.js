@@ -45,13 +45,14 @@ export function createShell({ ui, sim, scene, save, onNewGame, onImport }) {
   let immersive = false;
   let asking = false;
   let saveStatus = 'local';
+  let held = 0;            // espera do toque longo na engrenagem; 'fim' quando ele já valeu
 
   // ---------- estrutura ----------
   const hudClub = h('button', { class: 'hud__club', type: 'button', id: 'hud-club', onClick: () => ctx.go('club') });
   const hudMoney = h('button', { class: 'hud__money', type: 'button', id: 'hud-money', onClick: () => openFinance(ctx) });
   const hudSeason = h('div', { class: 'hud__season' });
   const hud = h('header', { class: 'hud glass' }, hudClub, hudMoney, hudSeason,
-    h('button', { class: 'hud__gear', type: 'button', id: 'hud-settings', 'aria-label': 'Ajustes', onClick: openSettings }, icon('settings', 21)));
+    h('button', { class: 'hud__gear', type: 'button', id: 'hud-settings', 'aria-label': 'Ajustes', onPointerdown: holdGear, onPointerup: dropGear, onPointerleave: dropGear, onPointercancel: dropGear, onContextmenu: (e) => e.preventDefault(), onClick: () => { if (held === 'fim') { held = 0; return; } openSettings(); } }, icon('settings', 21)));
   const topSlot = h('div', { class: 'topslot' });
 
   const root = h('div', { class: 'panel__root' });
@@ -311,6 +312,10 @@ export function createShell({ ui, sim, scene, save, onNewGame, onImport }) {
   }
   save.onStatus((st) => { saveStatus = st; renderSaveRow(); });
   const guard = guardSaves({ sim, save, running: () => running, free: () => !immersive && !asking && !ctx.state?.pendingEvent, getState: () => ctx.state, onOpen: (st) => onImport(st) });
+
+  /** Toque longo na engrenagem: abre ou fecha o medidor de desempenho (js/ui/medidor.js), que só é baixado aí. */
+  function holdGear() { clearTimeout(held); held = setTimeout(() => { held = 'fim'; import('./medidor.js').then((m) => m.toggleMeter(scene)).catch((err) => console.info('Medidor:', err?.message)); }, 700); }
+  function dropGear() { if (held !== 'fim') { clearTimeout(held); held = 0; } }
 
   function openSettings() {
     settingsRow = h('button', { class: 'row row--tap', type: 'button', id: 'save-status', onClick: () => { if (saveStatus === 'conflict') { sheet.close(); guard.ask(); } else if (saveStatus === 'memory') guard.exportNow(); } });

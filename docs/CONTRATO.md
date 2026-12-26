@@ -226,6 +226,7 @@ report = {
   otherResults: [ { homeId, awayId, score } ],
   positionBefore, position,            // sua colocação antes e depois
   lines: [ string ],                   // destaques: obra concluída, lesão, evolução, garoto que estreou
+  reading: string | null,              // por que o jogo terminou assim, na voz do auxiliar (gameReading, js/sim/report.js)
   seasonOver: boolean,
 }
 // Quando seasonOver: state.season.over = true e
@@ -248,6 +249,7 @@ scene.focus(buildingId | null)    // voa até a obra; null reenquadra o clube
 scene.onPick = (buildingId) => {} // toque ou clique numa obra, no modo clube
 scene.setInsets({ top, right, bottom, left })   // px cobertos pela interface; a cena centraliza na área livre
 scene.setPaused(bool)             // para o loop de render (aba em segundo plano, telas cheias)
+scene.setProbe(probe | null)      // medidor de desempenho (js/ui/medidor.js): { frame(draw, dt, renderer), shadow() }. null desliga
 scene.anchors() → [ { id, x, y, visible } ]   // posição de cada obra na tela, em px CSS do canvas, no quadro atual; para etiquetas de vidro sobre a cena
 scene.dispose()
 ```
@@ -979,6 +981,7 @@ matchStakes(state) → { derby, decisive, label, text } | null          // do pr
 refereeReport(state) → { name, style, grade, errors: [ { minute, text, favors } ], text } | null   // depois do jogo
 liveRound(state) → [ { homeId, awayId, home, away, homeShort, awayShort, score: [h, a], lastGoal: { minute, side } | null } ]   // os outros jogos no minuto atual
 liveTable(state) → mesma forma de leagueTable, com os placares do minuto atual
+matchFate(state) → 'title' | 'promotion' | 'relegation' | null      // no apito final da última rodada, antes de finishMatch: o que o campo decidiu para o seu clube. Só leitura
 ```
 
 ## 16.3 Comandos (padrão `{ ok, … }` / `{ ok: false, reason }`)

@@ -240,7 +240,7 @@ export const HEADS = {
   'ref:against': {
     any: ['Erro de arbitragem marca {t} e {r}', 'Lance polêmico: {lanceMin}', '{juiz} erra, e o {t} reclama com razão'],
     serio: ['Arbitragem interfere no resultado de {t} e {r}', 'Imagem mostra erro contra o {t}'],
-    popular: ['Cadê o óculos do juiz? {t} sai prejudicado', 'Tungaram o {t}!'],
+    popular: ['Cadê os óculos do juiz? {t} sai prejudicado', 'Tungaram o {t}!'],
     corneta: ['O juiz errou, e desta vez não foi desculpa', 'Até o corneteiro viu: erraram contra o {t}'],
     chapa: ['{t} joga contra doze', 'Assim fica difícil: erro prejudica o {t}'],
   },

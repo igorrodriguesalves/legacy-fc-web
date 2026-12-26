@@ -6,6 +6,9 @@ import { h, icon, toast, openSheet } from './ui/kit.js';
 const VERSION = 'dev';
 const BUILT = '';
 
+/** A versão que está rodando, para o medidor (js/ui/medidor.js). */
+export const buildName = () => (BUILT ? `${VERSION} de ${BUILT}` : VERSION);
+
 const ROOT = new URL('../', import.meta.url);      // a pasta do jogo: raiz do domínio, /legacyfc/ ou onde for
 const THEME = '#17333a';
 const CHECK_EVERY = 10 * 60 * 1000;      // ms entre procuras por versão nova, para quem deixa o jogo aberto por dias

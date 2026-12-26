@@ -29,18 +29,30 @@ const POSITION_WEIGHTS = {
   injury: { GK: 0.4, DEF: 1, MID: 1, ATT: 1 },
 };
 
+function foeName(rng, used) {
+  let name = '';
+  for (let i = 0; i < 30 && (!name || used.has(name)); i++) {
+    name = chance(rng, 0.6) ? pick(rng, BR.nick) : `${pick(rng, BR.first)} ${pick(rng, BR.last)}`;
+  }
+  used.add(name);
+  return name;
+}
+
 // Os nomes do adversário saem de uma semente própria: o mesmo clube tem sempre o mesmo time na temporada.
 export function opponentPlayers(state, team) {
   const rng = createRng(`${state.sim.seed}:${state.season.number}:${team.id}`);
   const used = new Set(state.squad.map((p) => p.nick));
-  return slotPositions('4-4-2').map((pos) => {
-    let name = '';
-    for (let i = 0; i < 30 && (!name || used.has(name)); i++) {
-      name = chance(rng, 0.6) ? pick(rng, BR.nick) : `${pick(rng, BR.first)} ${pick(rng, BR.last)}`;
-    }
-    used.add(name);
-    return { name, pos, yellow: false, off: false };
-  });
+  return slotPositions('4-4-2').map((pos) => ({ name: foeName(rng, used), pos, yellow: false, off: false }));
+}
+
+// O machucado do adversário não volta: a vaga passa a um reserva, com outro nome e sem cartão. Semente à parte, para não gastar state.rng.
+function relieveFoe(state, player) {
+  const { match } = state;
+  const { sim } = match;
+  sim.oppHurt = [...(sim.oppHurt ?? []), player.name];
+  const used = new Set([...state.squad.map((p) => p.nick), ...sim.oppPlayers.map((p) => p.name), ...sim.oppHurt]);
+  const rng = createRng(`${state.sim.seed}:${state.season.number}:${rival(state).id}:${match.round}:reserva:${sim.oppHurt.length}`);
+  Object.assign(player, { name: foeName(rng, used), yellow: false });
 }
 
 export function startMatch(state) {
@@ -350,7 +362,9 @@ function injure(state, sideIndex) {
   const { match, rng } = state;
   const player = protagonist(state, sideIndex, 'injury');
   if (sideIndex !== mySide(match)) {
-    return emit(state, 'injury', sideIndex, player, narrate(state, 'injury', sideIndex, player, 'injuryOther'));
+    const out = emit(state, 'injury', sideIndex, player, narrate(state, 'injury', sideIndex, player, 'injuryOther'));
+    relieveFoe(state, player);
+    return out;
   }
   const severity = chance(rng, 0.12) ? int(rng, 5, 8) : chance(rng, 0.45) ? int(rng, 2, 4) : 1;
   player.injuredWeeks = Math.max(1, Math.round(severity * (1 - 0.15 * state.buildings.medical.level)));

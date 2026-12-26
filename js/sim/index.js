@@ -49,7 +49,7 @@ export { refereeInfo, refereeReport } from './referee.js';
 // Briga em campo e confusão no apito final (docs/CONTRATO.md, seção 24).
 export { fightRisk } from './fights.js';
 export { matchCards, suspensionInfo, suspensions } from './bans.js';
-export { liveRound, liveTable } from './live.js';
+export { liveRound, liveTable, matchFate } from './live.js';
 export {
   pressInfo, pressFeed, matchPress, conferenceInfo, rumorMill, tvOffer, pressActions, pressCrew, pressForm, matchRatings,
   answerPress, skipConference, answerRumor, giveExclusive, setSilence, openTraining, respondTv,
