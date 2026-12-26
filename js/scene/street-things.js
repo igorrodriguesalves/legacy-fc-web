@@ -14,7 +14,13 @@ export function streetUniforms(time, glow) {
 export function movingMaterial(U, soft) {
   const m = cityMaterial(U, true, { close: true, soft }), f = m.onBeforeCompile; m.onBeforeCompile = (s, r) => {
     f(s, r); s.vertexShader = s.vertexShader.replace('if (mTy == 40.)', `if (mTy == ${FLUT}.) { float a = aUv.x; mR.z += sin(uTime*8.5 - a*4.5 + iB.z*3. + mR.y*1.5)*.17*a; mR.y -= .10*a*a + .05*a*sin(uTime*5.+a*3.); mTy = 0.; } else if (mTy == ${ARM}.) { float a = .5*sin(uTime*6.5 + aUv.x*9.+iB.z), y = mR.y-aUv.y; mR.x += y*sin(a); mR.y = aUv.y+y*cos(a); mTy = 0.; } else if (mTy == ${STEP}.) { float a = .4*sin(uTime*4.2+iB.z)*aUv.x, y = mR.y-aUv.y; mR.x += y*sin(-a); mR.y = aUv.y+y*cos(a); mTy = 0.; }\n if (mTy == 40.)`).replace('vec3 mP = mR*mS;', 'if (iB.w > 1.5 && iB.w < 2.5) mS *= 1.+iE.z; vec3 mP = mR*mS;');
-    s.fragmentShader = s.fragmentShader.replace('t == 32.) {', 't == 32.) { c *= vTint;');
+    // Os vidros da frota refletem o céu. Janelas de prédio acesas à noite virariam faróis no para-brisa.
+    s.fragmentShader = s.fragmentShader.replace('t == 32.) {', 't == 32.) { c *= vTint;')
+      .replace(/t == 18\.\) \{[^}]*\}/, `t == 18.) {
+        float faixa = smoothstep(.55,.59,p.y-.32*p.x)*(1.-smoothstep(.61,.67,p.y-.32*p.x));
+        c = mix(vec3(.015,.035,.05), vec3(.09,.18,.22), p.y);
+        cityGlow += citySky(.38 + .32*p.y) * (.28 + .18*faixa) + vec3(.07,.09,.12)*uGlow*(.2+.6*p.y);
+      }`);
   }; m.customProgramCacheKey = () => (soft ? 'rua-fumaca' : 'rua-anda'); return m;
 }
 /** Sombra do que anda, no rumo do sol de agora. Se o texto do shader da cidade mudar, fica sem sombra em vez de quebrar. */
@@ -37,7 +43,10 @@ const MODEL = {
   sound(m, k) { CARS.pickup(m, ONE, T.PAINT, true); for (const s of [-1, 1]) { m.box(-1.1, 0.9, s * 0.36, 1.0, 0.95, 0.6, DARK); for (const y of [1.12, 1.56]) for (const q of [-1.38, -0.86]) { m.box(q, y - 0.02, s * 0.67, 0.36, 0.36, 0.02, '#59626a'); m.box(q, y + 0.06, s * 0.69, 0.2, 0.2, 0.02, '#111517'); } } for (const x of [0.1, 0.5]) { m.box(x, 1.48, 0, 0.12, 0.2, 0.12, STEEL); m.box(x + 0.16, 1.56, 0, 0.3, 0.34, 0.5, '#d9dcd8', 0, WHITE, 9, 9, 0.08); } flag(m, -1.75, 1.0, 0.7, 1.7, 1.5, k.c1, k.c2, 0.2); flag(m, -1.75, 1.0, -0.7, 1.7, 1.5, k.c2, k.c1, 0.2); },
   truck(m, k) { CARS.pickup(m, ONE, T.PAINT, true); for (let i = 0; i < 5; i++) { const x = -1.7 + (i % 3) * 0.5, z = i < 3 ? 0.36 : -0.36; bust(m, x, 1.0, z, i % 2 ? k.c2 : k.c1, SK[i % 4]); arm(m, x, 1.42, z + (z > 0 ? 0.24 : -0.24), i, SK[i % 4], i % 2 ? k.c2 : k.c1); } flag(m, -0.4, 1.4, 0.3, 1.9, 1.7, k.c1, k.c2, 0.2); flag(m, -1.75, 1.0, -0.6, 2.1, 1.8, k.c2, k.c1, 0.25); },
   bus(m, k) {
-    bus(m, ONE, T.PAINT, true, k.route); const u = k.side, z = 1.09; if (u) for (const s of [-1, 1]) { m.quad(s * -2.9, 0.5, s * z, s * 1.6, 0.5, s * z, s * 1.6, 1.06, s * z, s * -2.9, 1.06, s * z, k.c1, 1, 1, T.SIGN, ...u); } m.box(0, 1.18, 0, 7.76, 0.12, 2.2, k.c2); m.box(0, 0.38, 0, 7.76, 0.1, 2.2, k.c2);
+    bus(m, ONE, T.PAINT, true, k.route); const u = k.side, z = 1.09; if (u) for (const s of [-1, 1]) { m.quad(s * -3.68, 0.5, s * z, s * -0.96, 0.5, s * z, s * -0.96, 1.06, s * z, s * -3.68, 1.06, s * z, col(k.c1), 1, 1, T.SIGN, ...u); } m.box(0, 1.18, 0, 7.76, 0.12, 2.2, k.c2); m.box(0, 0.38, 0, 7.76, 0.1, 2.2, k.c2);
+    // Moldura central e dois limpadores sobre o vidro inclinado.
+    m.box(3.835, 1.32, 0, 0.07, 1.0, 0.04, DARK);
+    for (const z of [-0.48, 0.48]) m.quad(3.88, 1.38, z + 0.32, 3.87, 1.51, z - 0.32, 3.87, 1.55, z - 0.32, 3.88, 1.42, z + 0.32, col(DARK));
     for (const [x, s] of [[2.2, 1], [0.7, 1], [-1.4, 1], [-2.6, 1], [1.6, -1], [-0.8, -1]]) arm(m, x, 1.66, s * 1.06, x, SK[(x + 9 | 0) % 4], x > 0 ? k.c1 : k.c2); flag(m, 1.5, 1.7, 1.08, 1.5, 1.7, k.c1, k.c2, 0.35); flag(m, -2.0, 1.7, 1.08, 1.6, 1.8, k.c2, k.c1, 0.4); flag(m, 0.2, 1.7, -1.08, 1.6, 1.8, k.c1, k.c2, 0.4); m.box(3.86, 0.78, 0, 0.03, 0.3, 1.1, WHITE); if (k.plate) m.quad(3.885, 0.8, 0.5, 3.885, 0.8, -0.5, 3.885, 1.06, -0.5, 3.885, 1.06, 0.5, col(WHITE), 1, 1, T.SIGN, ...k.plate);
   },
   bike(m, k) { bike(m, k.c1, 0, true, true); flag(m, -0.62, 0.7, 0, 1.6, 1.1, k.c1, k.c2, 0.1); }, moto(m) { moto(m, ONE, T.PAINT, true, true); }, cart(m, k) { cart(m, k.c1, 0, true, true); flag(m, -1.8, 0.9, 0.5, 1.7, 1.3, k.c1, k.c2, 0.1); },
@@ -65,8 +74,13 @@ export class Fleet {
   raw(k, a, b, c, e) { const M = this.model(k); if (M.n >= M.max) return -1; const i = M.n++, q = Array.isArray(c) ? c : col(c); M.A.iA.array.set(a, i * 4); M.A.iB.array.set(b, i * 4); M.A.iC.array[i * 3] = q[0] * q[0]; M.A.iC.array[i * 3 + 1] = q[1] * q[1]; M.A.iC.array[i * 3 + 2] = q[2] * q[2]; M.A.iE.array.set(e, i * 4); return i; }
   /** Veículo em (x, z), no rumo (dx, dz), a `v` metros por segundo (0: parado, e drive() o leva). y: altura da pista. */
   go(k, x, z, dx, dz, v, c, y = -0.12) { return this.raw(k, [x - dx * 40, z - dz * 40, dx, dz], [2000, v, ((40 - this.time.value * v) % 2000 + 2000) % 2000, 0], c, [1950, y, 9999, 0]); }
-  /** Leva o veículo i a `s` metros de onde nasceu. */
-  drive(k, i, s) { const M = this.kinds[k]; if (!M || i < 0) return; M.A.iB.array[i * 4 + 2] = 40 + s; M.A.iB.needsUpdate = true; }
+  /** Rodas seguem a distância percorrida e a carroceria acompanha a tangente da curva. */
+  drive(k, i, s, x, z, slope) {
+    const M = this.kinds[k]; if (!M || i < 0) return;
+    const { iA, iB } = M.A, d = 40 + s, dx = 1 / Math.hypot(1, slope), dz = dx * slope;
+    iA.setXYZW(i, x - d * dx, z - d * dz, dx, dz); iB.setZ(i, d);
+    iA.needsUpdate = iB.needsUpdate = true;
+  }
   /** Peça parada, virada para o ângulo a. */
   fix(k, x, z, a, c = ONE, y = 0) { return this.raw(k, [x, z, Math.cos(a), Math.sin(a)], [1, 0, 0, 3], c, [0, y, 0, 0]); }
   turn(k, i, a) { const M = this.kinds[k]; if (!M || i < 0) return; const A = M.A.iA; A.array[i * 4 + 2] = Math.cos(a); A.array[i * 4 + 3] = Math.sin(a); A.needsUpdate = true; }

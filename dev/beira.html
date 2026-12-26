@@ -10,7 +10,8 @@
 // Aqui (sem ?cena): foto('galo')   folha(['galo', 'bode'], { w, h, cols })   mascotes(n, { w, h, cols })   tira('danca', { T, w, h, cols })   conta('galo')
 // Tudo anda em passos fixos e desenha só os quadros pedidos (?manual não anima sozinho).
 const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s), log = (t) => { $('#log').textContent = t; };
-if (Q.has('cena')) await import('./beira-cena.js').catch((e) => { log('cena: ' + (e?.message || e)); throw e; });
+// Usa a bancada do estádio, com os controles de porte, câmera e ritmo. &beira=0 desliga a equipe extra.
+if (Q.has('cena')) { Q.delete('cena'); location.replace('./escala.html?' + Q); }
 else {
 const THREE = await import('../js/scene/three.js'), { Actors } = await import('../js/scene/actors.js'), { Ball } = await import('../js/scene/ball.js');
 const { mascotLook, COSTUMES } = await import('../js/scene/mascot-costumes.js'), { mascotOf, mascotOfSpecies } = await import('../js/sim/mascot.js'), { CLUBS } = await import('../js/sim/names.js');

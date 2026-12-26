@@ -26,8 +26,8 @@ window.setup = (o = {}) => {
     others: [{ homeId: 't2', awayId: 't3', goals: [{ minute: 12, side: 'home' }, { minute: 77, side: 'away' }] }, { homeId: 't4', awayId: 't5', goals: [{ minute: 30, side: 'away' }, { minute: 41, side: 'away' }] }, { homeId: 't6', awayId: 't7', goals: [] }] };
   state.season.round = O.round; state.buildings.stadium.level = O.home ? O.level : 1; state.match = m; scene.sync(state); scene.setMode('match'); scene.setMatchPace(O.pace); scene.setSky?.(O.hour === null && !O.kind ? null : { ...(O.hour !== null ? { hour: O.hour } : {}), ...(O.kind ? { kind: O.kind } : {}) }, true); $('#cap').textContent = ''; marks(); return O;
 };
-/** Avança a cena (e o dia de jogo, que anda por fora do diretor) em passos fixos. */
-const step = window.step = (t) => { try { scene.getDay?.()?.advance?.(Math.max(0, t - 1 / 30)); } catch (e) { console.error(e); } scene.step(t); };
+/** O próprio Match avança a rua com o relógio do diretor. */
+const step = window.step = (t) => scene.step(t);
 const ev = (type, x = {}) => ({ type, kind: null, side: null, minute: 0, score: state.match.score, text: '', ...x });
 /** Dispara um ritual. */
 window.fire = (name, data = {}) => {
@@ -45,7 +45,7 @@ window.measure = (max = 60) => { toStart(); let t = 0; while (on && t < max) { s
 /** Olha de um ponto para outro, em coordenadas do gramado (z do mundo = z - 3). */
 window.eye = (px, py, pz, x, y, z, w = 6) => { const D = scene.match.D; D.cam.kind = 'shot'; D.cam.shot = shot('olho', { at: { x, y, z }, from: { x: px, y: py, z: pz }, free: true, w, t: w * 0.7, y, clip: 0.01, sway: 0 }); D.cam.p = null; step(1 / 30); return scene.info(); };
 window.cam = (kind, o = {}) => { const D = scene.match.D; Object.assign(D.cam, { kind, shot: null, p: null }, o); step(0.5); step(0.5); return scene.info(); };
-window.cost = () => { step(1 / 30); const i = scene.info(); return { calls: i.calls, tris: i.tris, mode: i.mode, cam: scene.debugMatch?.().cam, day: scene.getDay?.()?.info?.() }; };
+window.cost = () => { step(1 / 30); const i = scene.info(); return { calls: i.calls, tris: i.tris, mode: i.mode, cam: scene.debugMatch?.().cam, day: scene.match.day?.art?.street?.on || null }; };
 window.png = () => $('#scene').toDataURL('image/jpeg', 0.86).split(',')[1];
 const ui = $('#ui'), head = (t) => { const b = document.createElement('b'); b.textContent = t; ui.append(b); }, B = [], btn = (id, label, fn, k) => { const b = document.createElement('button'); b.id = id; b.textContent = label; b.onclick = fn; ui.append(b); B.push([b, k]); return b; }, marks = () => B.forEach(([b, k]) => k && b.classList.toggle('on', k()));
 head('Estádio, mando, hora e ritmo'); for (const n of [0, 1, 2, 3, 4, 5, 6]) btn('lv' + n, 'porte ' + n, () => setup({ level: n }), () => O.level === n); btn('casa', 'em casa', () => setup({ home: true }), () => O.home); btn('fora', 'fora', () => setup({ home: false }), () => !O.home); for (const [h, t] of [[null, 'hora do jogo'], [15, 'tarde'], [18.3, 'fim de tarde'], [21, 'noite']]) btn('h' + h, t, () => setup({ hour: h }), () => O.hour === h); btn('chuva', 'chuva', () => setup({ kind: O.kind ? null : 'rain' }), () => !!O.kind); for (const n of [1, 2, 4]) btn('p' + n, n + '×', () => { O.pace = n; scene.setMatchPace(n); marks(); }, () => O.pace === n);
@@ -53,5 +53,9 @@ head('Peso do jogo'); btn('comum', 'jogo comum', () => setup({ decisive: null, d
 head('Rituais'); btn('r-in', 'antes e entrada', () => { setup(); fire('entrance'); }); btn('r-half', 'intervalo', () => fire('halftime', { score: [1, 0] })); btn('r-2', '2º tempo', () => fire('second')); btn('r-w', 'fim: vitória', () => fire('fulltime', { score: O.home ? [2, 1] : [1, 2] })); btn('r-big', 'fim: goleada', () => fire('fulltime', { score: O.home ? [4, 0] : [0, 4] })); btn('r-d', 'fim: empate', () => fire('fulltime', { score: [1, 1] })); btn('r-l', 'fim: derrota', () => fire('fulltime', { score: O.home ? [0, 3] : [3, 0] }));
 btn('r-title', 'fim: título', () => fire('fulltime', { score: O.home ? [2, 0] : [0, 2], party: true, fate: 'title' })); btn('r-up', 'fim: acesso', () => fire('fulltime', { score: O.home ? [1, 0] : [0, 1], party: true, fate: 'promotion' })); btn('r-down', 'fim: queda', () => fire('fulltime', { score: O.home ? [0, 1] : [1, 0], fate: 'relegation' }));
 head('Controle'); btn('skip', 'pular', () => scene.skipCutscene()); let fz = false; btn('pause', 'pausar / seguir', () => { fz = !fz; scene.match.setPaused(fz); }, () => fz); btn('step1', '+0,1 s', () => step(0.1)); btn('step5', '+0,5 s', () => step(0.5)); btn('hide', 'esconder painel', () => document.body.classList.add('clean'));
+// Não perca a hora forçada nem a primeira chegada ao abrir a bancada com cache frio.
+// O jogo carrega estes módulos opcionais em paralelo e continua mesmo se algum faltar.
+await Promise.allSettled([import('../js/scene/sky.js'), import('../js/scene/matchday.js')]);
+await Promise.allSettled([import('../js/scene/street.js')]);
 const wide = innerWidth > innerHeight; scene.setInsets(wide ? { top: 64 } : { top: 92, bottom: 96 }); setup({ level: +(Q.get('level') ?? 3), style: +(Q.get('style') ?? 0), home: !Q.has('fora'), pace: +(Q.get('pace') ?? 1), hour: Q.has('hour') ? +Q.get('hour') : null, kind: Q.get('kind') || null, decisive: Q.get('decisive') || null, derby: Q.has('classico'), round: Q.has('round') ? +Q.get('round') : 3 }); if (Q.has('limpo')) document.body.classList.add('clean'); if (!Q.has('auto')) scene.step(1 / 30); window.ready = true;
 </script></body></html>

@@ -6,6 +6,7 @@
 import { GX, BZ, REAL, EDGE_X, EDGE_Z, REF, AS1, AS2, SPARE, EXTRA, COACH, AUX, COUNT, clamp, hyp, rng } from './director/const.js';
 import { BEIRA, RECUO, sel } from './scale.js';
 import { resolve } from './director/shots.js';
+import { decisive } from './director/keyrule.js';
 import { STANCES, ACTS } from './actors-moves.js';
 import { numberOf } from './director/squad.js';
 import { quality } from './quality.js';
@@ -18,7 +19,7 @@ import { installScenes } from './sideline-scenes.js';
 export const CREW = 14;
 /** Lugar de cada um dentro do elenco emprestado: mascote, auxiliares, quarto árbitro, gandulas (fundo e frente) e quatro reservas por time. */
 const M0 = 0, AID = 1, FOURTH = 3, BOY = 4, SUB = 6, PI = Math.PI;
-const WARM = ['sh-warm-arms', 'jacks', 'sh-warm-gate', 'knees-high'], has = (n) => Object.hasOwn(STANCES, n);
+const WARM = ['sh-warm-arms', 'jacks', 'sh-warm-gate', 'knees-high'];
 // Medidas da beira: na proporção real saem de BEIRA; na clássica, da faixa de metro e pouco entre a linha e a placa.
 const Z = sel({ mk: BZ + 2.7, aid: BZ + 3.1, four: BZ + 2.7, boy: BZ + 2.9, warm: BEIRA.aquece.z, front: BZ + 1.0, crowd: BZ + 1.9 }, { mk: BZ + 1.15, aid: BZ + 1.2, four: BZ + 1.2, boy: BZ + 1.05, warm: BZ + 0.85, front: BZ + 0.7, crowd: BZ + 0.95 });
 const X = sel({ mk: 21, aid: 9.6, warm: BEIRA.aquece.x, run: 6.5, gap: 0.78, boy: EDGE_X - 4 }, { mk: 12.4, aid: 3.9, warm: 9.4, run: 2.2, gap: 0.64, boy: 14.5 });
@@ -33,10 +34,13 @@ export class Sideline {
   get level() { return this.m.level; } get low() { return !(quality.near > 0); } get score() { return this.m.state?.match?.score || [0, 0]; } get minute() { return this.m.state?.match?.minute || 0; }
   /** Vantagem do time t. */
   lead(t) { const s = this.score; return s[t] - s[1 - t]; }
+  reserve(t) { return this.at(SUB + t * 4); }
   i(k) { return this.base + k; } at(k) { return this.A.a[this.base + k]; } pick(L) { return L[Math.floor(this.rand() * L.length)]; }
 
   // ---------- Começo e fim ----------
   start(stadium, state) {
+    this.ev = null; this.goalAt = this.lastSide = null; this.side = 0; this.leading = this.played = this.tripped = false;
+    this.warmMoves = WARM.filter((n) => Object.hasOwn(STANCES, n));
     const { m, A } = this; this.on = true; this.t = 0; this.acc = 0; this.shotOf = null; this.sw = m.swapped || null; this.foe = m.foeSubs || 0; this.rush = 0; this.calls.length = 0; this.water = 0; this.shown = 0; this.lastCam = -99; this.veil.fill(0); this.live.fill(0); this.spots = stadium?.spots || null; this.over = null; this.scene = null;
     const lv = this.level, b = REAL ? Math.min(1.7, (RECUO[lv]?.side ?? 6) - 4.7) : 0; // onde se senta: concha, ou tábua nos portes 0 e 1
     this.seat = REAL ? { x: BEIRA.banco.x, z: lv < 2 ? -(BZ + 4.95) : -(BZ + 4.6) - b * 0.62, h: 0.4, step: lv < 2 ? 0 : 0.7 } : { x: lv < 2 ? 14.9 : 5.2, z: lv < 2 ? -(BZ + 1.25) : -(BZ + 1.06), h: 0.44, step: lv < 2 ? 0 : 0.5 };
@@ -57,7 +61,7 @@ export class Sideline {
     this.want(FOURTH, !low); this.want(BOY, !low); this.want(BOY + 1, !low); if (!hard) return; this.put(FOURTH, 0, -Z.four, 0, 'play'); this.put(BOY, X.boy * 0.5, -Z.boy, 0, 'play'); this.put(BOY + 1, -X.boy * 0.3, Z.boy, PI, 'play');
   }
   want(k, on) { this.live[k] = on ? 1 : 0; this.A.setActive(this.i(k), !!on && !this.veil[k]); }
-  put(k, x, z, f, st, o) { const i = this.i(k), u = this.u[k]; this.A.setProp(i, 'none'); this.A.setStance(i, st, { ...o, fade: 0.01 }); this.A.place(i, x, z, f); this.A.settle?.(i); u.st = ''; u.next = this.t + 0.5 + this.rand() * 3; u.x = x; u.z = z; }
+  put(k, x, z, f, st, o) { const i = this.i(k), u = this.u[k]; this.A.setProp(i, 'none'); this.A.setStance(i, st, { ...o, fade: 0.01 }); this.A.place(i, x, z, f); this.A.settle?.(i); u.st = ''; u.away = u.until = 0; u.next = this.t + 0.5 + this.rand() * 3; u.x = x; u.z = z; }
   sit(k, t, n) { const s = t ? 1 : -1, S = this.seat; this.put(k, s * S.x + (n - 1.5) * X.gap, S.z, 0, 'sh-bench', { v: (n + t) % 4, height: S.h }); const u = this.u[k]; u.st = 'sit'; u.n = n; u.team = t; }
   stop() { this.on = false; this.mk.stop(); for (let k = 0; k < CREW; k++) { this.live[k] = 0; this.A.setProp(this.i(k), 'none'); this.A.setActive(this.i(k), false); } }
   dispose() { this.stop(); this.undo?.(); this.m.D.returnBall = this.back; }
@@ -99,9 +103,25 @@ export class Sideline {
       if (u.st === 'call') { if (Math.abs(a.x - u.tx) < 0.8 || T > u.until) { u.st = 'gone'; u.until = T + 25; A.setActive(i, false); } continue; }
       if (u.st === 'gone') { if (T > u.until) { this.sit(j, t, k); if (!this.veil[j]) A.setActive(i, true); } continue; }
       if (T < u.next) continue; const turn = warmOn && k < 2;
-      if (u.st === 'sit') { if (turn && (T > u.next + k * 0.8)) { u.st = 'out'; A.setStance(i, 'play', { fade: 0.5 }); u.tx = s * (X.warm + (k ? -1.1 : 1.1)); u.tz = -Z.warm; A.goTo(i, u.tx, u.tz - 0.0, { speed: 2.6, stopAt: 0.2 }); u.until = T + 20; u.next = T + 0.3; } else u.next = T + 1; continue; }
+      if (u.st === 'sit') {
+        if (!turn) { u.next = T + 1; continue; }
+        // A dupla sai em sequência. Renovar next antes de passar o atraso deixava o segundo no banco para sempre.
+        if (T < u.next + k * 0.8) continue;
+        u.st = 'out'; A.setStance(i, 'play', { fade: 0.5 }); u.tx = s * (X.warm + (k ? -1.1 : 1.1)); u.tz = -Z.warm;
+        A.goTo(i, u.tx, u.tz, { speed: 2.6, stopAt: 0.2 }); u.until = T + 20; u.next = T + 0.3; continue;
+      }
       if (u.st === 'out') { if (Math.hypot(a.x - u.tx, a.z - u.tz) < 0.5 || T > u.until) { u.st = 'warm'; u.k = k; u.next = T; } continue; }
-      if (u.st === 'warm') { const n = u.k++, cx = s * X.warm; if (!calm && n % 3 === 2) { const far = (n / 3 | 0) % 2 ? 1 : -1; A.setStance(i, 'play'); u.x = cx + far * X.run + (k ? 0.9 : -0.9); A.goTo(i, u.x, -Z.warm - k * 0.55, { speed: 3.4, stopAt: 0.25 }); u.next = T + X.run * 0.62 + 1; } else { const L = WARM.filter(has), z = a.z + 6; A.goTo(i, a.x, a.z, { speed: 0.2, face: { x: a.x, z }, stopAt: 0.5 }); A.setStance(i, L[(n + k) % L.length] || 'play', {}); u.next = T + 3.6 + k * 0.7; } }
+      if (u.st === 'warm') {
+        const n = u.k++;
+        if (!calm && n % 3 === 2) {
+          const far = (n / 3 | 0) % 2 ? 1 : -1; A.setStance(i, 'play');
+          u.x = s * (X.warm + far * X.run + (k ? -1.1 : 1.1));
+          A.goTo(i, u.x, -Z.warm + sel(0.46, 0.17) * (k ? 1 : -1), { speed: 3.4, stopAt: 0.25 }); u.next = T + X.run * 0.62 + 1;
+        } else {
+          A.goTo(i, a.x, a.z, { speed: 0.2, face: { x: a.x, z: a.z + 6 }, stopAt: 0.5 });
+          A.setStance(i, this.warmMoves[(n + t) % this.warmMoves.length] || 'play'); u.next = T + 3.6 + k * 0.7;
+        }
+      }
     }
     for (let t = 0; t < 2; t++) { const j = AID + t, u = this.u[j]; if (!this.live[j]) continue; if (u.st === 'joy') { const i = this.i(j); if (u.step === 0 && T >= u.go) { u.step = 1; A.goTo(i, u.tx, u.tz, { speed: 4.6, stopAt: 0.2 }); } else if (u.step === 1 && T > u.go + 1.6) { u.step = 2; A.act(i, 'coach-leap'); } else if (T > u.until) { u.st = ''; A.goTo(i, (t ? 1 : -1) * X.aid, -Z.aid, { speed: 1.6, stopAt: 0.2 }); u.next = T + 6; } } else if (T >= u.next) this.co.aide(j, t, u); }
   }
@@ -127,7 +147,13 @@ export class Sideline {
   boys() {
     const { A, m } = this, D = m.D, B = D.ball, out = B.isOut || (D.restart && !B.owner && Math.abs(B.z) > BZ); for (let n = 0; n < 2; n++) {
       const j = BOY + n, i = this.i(j), a = A.a[i], u = this.u[j]; if (!this.live[j] || this.t < u.until) continue; const s = n ? 1 : -1, mine = out && Math.sign(B.z) === s && Math.abs(B.z) > BZ - 0.5, w = this.lead(0), late = this.minute >= 72;
-      if (mine) { const v = w > 0 && late ? 1.4 : w < 0 && this.minute > 55 ? 6.4 : 4.2; if (Math.hypot(a.x - B.x, a.z - B.z) > 0.8) A.goTo(i, B.x + 0.3, clamp(B.z + s * 0.35, -EDGE_Z, EDGE_Z), { speed: v, stopAt: 0.3 }); u.next = this.t + 1; continue; }
+      if (mine) {
+        const v = w > 0 && late ? 1.4 : w < 0 && this.minute > 55 ? 6.4 : 4.2;
+        const x = clamp(B.x + 0.3, -EDGE_X + 0.6, EDGE_X - 0.6), z = s * clamp(Math.abs(B.z) + 0.35, BZ + 0.65, EDGE_Z - 0.4);
+        A.setStance(i, 'play'); A.lookAt(i, B.x, B.z);
+        if (Math.hypot(a.x - x, a.z - z) > 0.5) A.goTo(i, x, z, { speed: v, stopAt: 0.3 }); else A.halt(i);
+        u.next = this.t + 0.4; continue;
+      }
       if (this.t < u.next) continue; const x = clamp(B.x * 0.72 + (n ? -4 : 4) * sel(1, 0.4), -X.boy, X.boy), d = Math.abs(a.x - x); if (d > sel(9, 3)) { A.setStance(i, 'play'); A.goTo(i, x, s * Z.boy, { speed: d > sel(22, 8) ? 4.4 : 2.6, stopAt: 0.3 }); u.next = this.t + 1.2; } else { if (Math.abs(a.z - s * Z.boy) > 0.6) A.goTo(i, a.x, s * Z.boy, { speed: 1.8, stopAt: 0.2 }); else { A.halt(i); A.lookAt(i, B.x, B.z); A.setStance(i, this.pick(['play', 'cs-hips', 'play'])); } u.next = this.t + 3 + this.rand() * 4; }
     }
   }
@@ -151,17 +177,31 @@ export class Sideline {
   ray(o, x, z, tx, tz, w) { const l = hyp(tx - x, tz - z) || 1; o.x = x; o.z = z; o.ux = (tx - x) / l; o.uz = (tz - z) / l; o.l = l; o.w = w; return o; }
   /** Um plano novo: quem taparia o assunto some até o próximo corte; quem faria dupla com a gente da cena também. O mascote pode ganhar uma ponta. */
   onCut(name, sh, X0) {
+    // A pose cruzada prende os punhos mesmo durante o salto. Libera as mãos para o gesto da cena.
+    if (name === 'touchline' && X0?.mood !== 'calm') {
+      this.m.D.stance(this.m.D.P[COACH + (X0?.t ?? this.m.my)], 'play', { fade: 0.08 });
+      if (X0?.mood === 'joy') { sh.t = 1.62; sh.y = 1.3; } // espaço para as duas mãos no alto do salto
+    }
     const D = this.m.D, E = this.eye(sh); if (!E) return; if (name === 'entrance') this.opening(sh); if (E.w > 8) { for (let k = 0; k < CREW; k++) if (this.live[k] || k === M0) this.hide(k, false); return; } const crowd = D.P.some((p) => p.i > EXTRA + 1 && !p.out); // cena com figurante próprio: reserva, massagista, gandula, quarto árbitro
     for (let k = 1; k < CREW; k++) { if (this.kids && k >= SUB + 4) continue; const a = this.at(k), dx = a.x - E.x, dz = a.z - E.z, f = dx * E.ux + dz * E.uz, e = Math.abs(dx * E.uz - dz * E.ux), front = f > -0.6 && f < E.l * 0.93 && e < E.w * Math.max(f, 0) / E.l + 0.8, near = Math.hypot(a.x - E.x - E.ux * E.l, a.z - E.z - E.uz * E.l) < 1.3; const no = front || near || (crowd && (k === FOURTH || k >= BOY) && f < E.l + 9 && e < E.w * 2.2); this.hide(k, no); if ((k === AID || k === AID + 1) && this.live[k]) this.A.setProp(this.i(k), !no && f > 0 && f < 20 && e < E.w * 1.6 ? 'clipboard' : 'none', { force: true }); }   // a prancheta só existe de perto: lá do alto ela não se vê e custaria duas chamadas
     if (!this.mk.m) return; if (name === 'mascot' || this.leading) return; if (this.cameo(name, sh, E, X0)) return; const a = this.at(M0), dx = a.x - E.x, dz = a.z - E.z, f = dx * E.ux + dz * E.uz, e = Math.abs(dx * E.uz - dz * E.ux); this.hide(M0, f > -1 && f < E.l * 1.05 && e < E.w * Math.max(f, 0) / E.l + 1);
   }
-  /** Pontas do mascote: atrás do assunto, de lado, inteiro no quadro e sem tapar ninguém. Pouco: uma ou duas por cena. */
+  /** Sem interferência na transmissão dos lances decisivos, mesmo quando a câmera não desceu. */
+  reserved(ev) {
+    const m = this.m;
+    return m.pace !== 1 || !m.scenes || this.shown >= 2 || this.minute - this.lastCam < 12 ||
+      ev?.incident || decisive(ev, { stakes: m.state?.match?.stakes }) || (this.minute >= 80 && Math.abs(this.lead(0)) <= 1);
+  }
+  /** Pontas do mascote: atrás do assunto, de lado, inteiro no quadro. Contam no mesmo limite dos planos próprios. */
   cameo(name, sh, E, X0) {
-    const { m, mk } = this, D = m.D, party = X0?.party || X0?.result === 'W' && !m.my || X0?.result === 'L' && !!m.my, rule = { entrance: 1, 'team-photo': 1, goal: X0?.h?.t === 0 ? 0.5 : 0.35, fulltime: party ? 0.85 : 0.3, touchline: 0.4, bath: 1, lap: 1 }[name]; if (!rule || sh.view || sh.kind === 'aerial' || sh.kind === 'fans' || E.w > 6 || this.played > 1 || this.rand() > rule) return false; const nx = -E.uz, nz = E.ux, P = D.P;
+    if (this.played || this.reserved(this.m.cur?.ev || this.m.doneEv)) return false;
+    if (name === 'touchline' && (X0?.mood === 'despair' || X0?.mood === 'mad')) return false;
+    const { m, mk } = this, D = m.D, party = X0?.party || X0?.result === 'W' && !m.my || X0?.result === 'L' && !!m.my, rule = { entrance: 1, 'team-photo': 1, goal: X0?.h?.t === 0 ? 0.5 : 0.35, fulltime: party ? 0.85 : 0.3, touchline: 0.4, bath: 1, lap: 1 }[name]; if (!rule || sh.view || sh.kind === 'aerial' || sh.kind === 'fans' || E.w > 6 || this.rand() > rule) return false; const nx = -E.uz, nz = E.ux, P = D.P;
     for (const b of name === 'touchline' ? [1.3, 1.9] : [1.5, 2.3, 3.2]) for (const q of this.rand() < 0.5 ? [0.62, -0.62, 0.36, -0.36] : [-0.62, 0.62, -0.36, 0.36]) {
       const d = E.l + b, w = E.w * d / E.l, x = E.x + E.ux * d + nx * q * w, z = E.z + E.uz * d + nz * q * w; if (Math.abs(x) > EDGE_X - 0.8 || z > EDGE_Z - 0.8 || z < -(BZ + sel(3.2, 1.2))) continue; let ok = true;
       for (const p of P) { if (p.out && !p.leaving) continue; const px = p.x - E.x, pz = p.z - E.z, f = px * E.ux + pz * E.uz, l = px * nx + pz * nz; if (Math.hypot(p.x - x, p.z - z) < 1.05 || (f > 0.5 && f < d && Math.abs(l * d / f - q * w) < 0.62)) { ok = false; break; } } if (!ok) continue;
-      this.played = (this.played || 0) + 1; mk.drop(); mk.put(x, z, Math.atan2(E.x - x, E.z - z)); this.hide(M0, false); mk.look(null); const sad = name === 'goal' && X0?.h?.t !== 0 || name === 'fulltime' && !party && this.lead(0) < 0; mk.play(sad ? 'tv-triste' : name === 'touchline' ? 'tv-imita' : name === 'fulltime' && party ? 'festa' : 'tv-festa', { cx: E.x, cz: E.z }); return true;
+      this.played = true; this.shown++; this.lastCam = this.minute;
+      mk.drop(); mk.put(x, z, Math.atan2(E.x - x, E.z - z)); this.hide(M0, false); mk.look(null); const sad = name === 'goal' && X0?.h?.t !== 0 || name === 'fulltime' && !party && this.lead(0) < 0; mk.play(sad ? 'tv-triste' : name === 'touchline' ? 'tv-imita' : name === 'fulltime' && party ? 'festa' : 'tv-festa', { cx: E.x, cz: E.z }); return true;
     }
     return false;
   }
@@ -184,14 +224,23 @@ export class Sideline {
   // ---------- Momentos com câmera ----------
   /** Depois de um gol, ou num respiro do jogo, a TV mostra o mascote (no máximo duas vezes por partida, só em 1×); no calorão, a parada para água dos dois tempos. */
   moments() {
-    const { m } = this, D = m.D, min = this.minute, st = m.state?.match; if (!st || m.cur || m.cs || D.play || !m.scenes || m.pace > 2 || m.frozen) return; const hot = st.weather?.kind === 'heat', half = m.half === 2 ? 2 : 1;
+    const { m } = this, D = m.D, min = this.minute, st = m.state?.match;
+    if (!st || m.cur || m.cs || D.play || m.frozen) return;
+    if (!m.scenes || m.pace > 2) { this.ev = m.doneEv; return; }
+    const hot = st.weather?.kind === 'heat', half = m.half === 2 ? 2 : 1;
     if (hot && !(this.water & half) && min >= (half === 2 ? 68 : 23) && min < (half === 2 ? 86 : 42) && m.cuts.want('hydration')) { this.water |= half; m.playCutscene('hydration', {}); return; }
-    if (m.pace > 1 || !this.mk.m || this.shown >= 2 || min - this.lastCam < 12 || !m.cuts.want('mascot')) return; const last = m.doneEv; let kind = null; if (last && last !== this.ev) { this.ev = last; if (last.type === 'goal') { this.lastSide = last.side === 'home' ? 0 : 1; if (this.rand() < (this.shown ? 0.4 : 0.85)) kind = this.lastSide ? 'down' : 'dance'; } else if (['foul', 'save', 'miss'].includes(last.type) && min > 15 && !this.shown && this.rand() < 0.3) kind = 'trip'; }
+    const last = m.doneEv;
+    if (!last || last === this.ev) return;
+    this.ev = last; // Não guardar o gol para mostrá-lo muitos minutos depois ou quando voltar a 1×.
+    if (!this.mk.m || this.reserved(last) || !m.cuts.want('mascot') || min - last.minute > 1 || min === m.auto?.vAt) return;
+    let kind = null;
+    if (last.type === 'goal') { this.lastSide = last.side === 'home' ? 0 : 1; if (this.rand() < (this.shown ? 0.4 : 0.85)) kind = this.lastSide ? 'down' : 'dance'; }
+    else if (['foul', 'save', 'miss'].includes(last.type) && min > 15 && !this.tripped && this.rand() < 0.3) { kind = 'trip'; this.tripped = true; }
     if (!kind) return; if (m.auto) m.auto.vAt = min; this.shown++; this.lastCam = min; m.playCutscene('mascot', { kind });
   }
 }
 const hexOf = (c) => { const v = solid(c); if (typeof v === 'string') return v; return '#' + v.map((q) => { const s = q <= 0.0031308 ? q * 12.92 : 1.055 * Math.pow(q, 1 / 2.4) - 0.055; return Math.round(clamp(s, 0, 1) * 255).toString(16).padStart(2, '0'); }).join(''); };
 const css = (m, t) => hexOf(m.kit?.[t ? 'a' : 'h']?.[0] || m.teams?.[t]?.colors?.primary || '#0b7a80');
 /** Cria a beira da partida; null se o elenco não tiver lugar para ela. */
-export const createSideline = (m) => (m.actors?.count >= COUNT + CREW && m.actors.a ? new Sideline(m) : null);
+export const createSideline = (m) => (m.actors?.count >= COUNT + CREW && m.actors.a && new URLSearchParams(globalThis.location?.search).get('beira') !== '0' ? new Sideline(m) : null);
 void AS1; void AS2; void SPARE; void GX;

@@ -1,7 +1,11 @@
 // Rua do estádio: quando cada coisa acontece (docs/RUA.md). Conta pura, lida só do estado: sem Three.js, sem DOM, sem sorteio. O mesmo jogo dá sempre o mesmo plano.
 const KEYS = ['street', 'bus', 'gates'], TIME = { street: 2.3, bus: 2.3, gates: 2.1, leave: 2.4 };
 const mine = (state) => state?.teams?.find((t) => t.isPlayer)?.id ?? null;
-const inHouse = (m) => !!m && m.isHome !== false && !m.atmosphere?.closedDoors;
+const inHouse = (state) => {
+  const m = state?.match;
+  if (!m || m.atmosphere?.closedDoors) return false;
+  return m.isHome ?? (m.homeId != null && m.homeId === mine(state));
+};
 /** Quantos jogos em casa vieram antes deste na temporada. */
 function homeCount(state) { const S = state?.season, me = mine(state); let n = 0; for (let r = 0; r < (S?.round | 0); r++) if (S.fixtures?.[r]?.some?.((g) => g.homeId === me)) n++; return S?.fixtures?.length ? n : (S?.round | 0) >> 1; }
 /** Jogo grande: clássico, decisão, estreia da temporada em casa ou última rodada. */
@@ -12,12 +16,21 @@ export function bigGame(state) { const m = state?.match, S = state?.season; retu
  * um plano só, que se reveza; nos outros jogos, nada. o: { full: ritmo 1×, calm: reduzir movimento }.
  */
 export function arrivalPlan(state, o = {}) {
-  const m = state?.match; if (o.full === false || !inHouse(m)) return null; const n = homeCount(state), big = bigGame(state), turn = ((state.season?.number | 0) + (n >> 1)) % 3;
-  const beats = o.calm ? (big || n % 4 !== 2 ? [KEYS[turn === 1 ? 0 : turn]] : []) : big || n % 4 === 3 ? KEYS : n % 2 ? [KEYS[turn]] : []; return beats.length ? { beats, T: beats.map((k) => TIME[k]), big } : null;
+  if (o.full === false || !inHouse(state)) return null;
+  const n = homeCount(state), big = bigGame(state), all = big || n % 4 === 3;
+  if (!all && n % 2 === 0) return null;
+  const turn = ((state.season?.number | 0) + (n >> 1)) % 3;
+  const beats = o.calm ? [turn === 1 ? 'street' : KEYS[turn]] : all ? KEYS.slice() : [KEYS[turn]];
+  return { beats, T: beats.map((k) => TIME[k]), big };
 }
+/** Segundos já gastos desde o apito, inclusive entrevistas e câmera lenta. Reserva um quadro lento e a volta ao painel. */
+export const exitFits = (spent) => spent + TIME.leave + 0.6 <= 20;
 /** Saída, depois do apito final em casa: { mood: 'win' | 'sad' | 'plain', T } ou null. Sempre em jogo grande, goleada e derrota feia; nos outros, a cada três. Título e acesso têm cerimônia própria. */
 export function exitPlan(state, o = {}) {
-  const m = state?.match; if (o.full === false || o.party || !inHouse(m)) return null; const s = m.score || [0, 0], d = s[0] - s[1]; if (!(bigGame(state) || Math.abs(d) >= 3 || o.fate === 'relegation' || homeCount(state) % 3 === 1)) return null;
+  const m = state?.match;
+  if (o.full === false || o.party || !inHouse(state) || !exitFits(o.spent ?? 0) || m.events?.at(-1)?.incident?.kind === 'fight:final') return null;
+  if (o.calm && arrivalPlan(state, o)) return null;
+  const s = m.score || [0, 0], d = s[0] - s[1]; if (!(bigGame(state) || Math.abs(d) >= 3 || o.fate === 'relegation' || homeCount(state) % 3 === 1)) return null;
   return { mood: o.fate === 'relegation' || d < 0 ? 'sad' : d > 0 ? 'win' : 'plain', ugly: d <= -3 || o.fate === 'relegation', T: TIME.leave };
 }
 

@@ -40,10 +40,16 @@ export async function createScene(canvas, opts = {}) {
 
   // Cidade em volta do clube (js/scene/city.js): cresce com o estádio. Carregada se existir.
   let city = null;
-  import('./city.js').then((m) => { if (disposed) return; city = m.createCity({ world, mats, rig, reduced, renderer, getState: () => state, getMode: () => mode, getVenueLevel: () => venue(), wake: () => wake() }); if (state) { city.sync(state, mode); renderer.shadowMap.needsUpdate = true; wake(); } }).catch((e) => { if (!/Failed to fetch|Importing a module script failed|error loading dynamically imported module/i.test(String(e?.message))) console.error(e); });
+  import('./city.js').then((m) => { if (disposed) return; city = m.createCity({ world, mats, rig, emit, reduced, renderer, getState: () => state, getMode: () => mode, getVenueLevel: () => venue(), wake: () => wake() }); if (state) { city.sync(state, mode); renderer.shadowMap.needsUpdate = true; wake(); } }).catch((e) => { if (!/Failed to fetch|Importing a module script failed|error loading dynamically imported module/i.test(String(e?.message))) console.error(e); });
   // Cotidiano do clube (js/scene/life.js): treino, academia, fisioterapia, base, loja. Carregado se existir; sem ele, fica o pessoal antigo.
   let life = null, asked = null;   // asked: obra aberta na interface; se o módulo chegar depois do toque, o foco vale assim que ele chegar
-  import('./life.js').then((m) => { if (disposed) return; life = m.createLife({ world, mats, rig, emit, reduced, renderer, getState: () => state, getMode: () => mode, getHeight: (id) => height[id], getBuilding: (id) => groups[id] || null, getStadium: () => stadium, wake: () => wake() }); folk.mesh.visible = folkBlob.mesh.visible = false; if (state) { life.sync(state, mode); if (asked && mode === 'club' && inited) { rig.setOffset(); life.focus(asked); } wake(); } }).catch((e) => { folk.mesh.visible = folkBlob.mesh.visible = true; if (!/Failed to fetch|Importing a module script failed|error loading dynamically imported module/i.test(String(e?.message))) console.error(e); });
+  let clubMascot = null;
+  const readyLife = import('./life.js').then((m) => { if (disposed) return; life = m.createLife({ world, mats, rig, emit, reduced, renderer, getState: () => state, getMode: () => mode, getHeight: (id) => height[id], getBuilding: (id) => groups[id] || null, getStadium: () => stadium, wake: () => wake() }); folk.mesh.visible = folkBlob.mesh.visible = false; if (state) { life.sync(state, mode); if (asked && mode === 'club' && inited) { rig.setOffset(); life.focus(asked); } wake(); } }).catch((e) => { folk.mesh.visible = folkBlob.mesh.visible = true; if (!/Failed to fetch|Importing a module script failed|error loading dynamically imported module/i.test(String(e?.message))) console.error(e); });
+  readyLife.then(async () => {
+    if (!life || disposed) return;
+    const { createClubMascot } = await import('./mascot-club.js');
+    if (!disposed) { clubMascot = createClubMascot(life, reduced); clubMascot(state, mode); wake(); }
+  }).catch((e) => console.warn('CT sem mascote:', e?.message || e));
   // Hora e tempo (js/scene/sky.js): sol, céu, refletores, janelas, chuva. Carregado se existir; se falhar, em qualquer ponto, sai de cena e fica o dia de sol de sempre.
   function sunny() { sun.color.set('#ffdcae'); sun.intensity = 3.1; sun.position.set(-68, 84, 74); hemi.color.set('#dcebff'); hemi.groundColor.set('#a58a5e'); hemi.intensity = 1.85; rim.color.set('#dcd0e6'); rim.intensity = 0.8; if (!world.background) world.background = bg; const d = world.getObjectByName('city-sky'); if (d) d.visible = true; renderer.shadowMap.needsUpdate = true; }
   function skyDo(fn) { if (!skies) return undefined; try { return fn(skies); } catch (e) { console.warn('Cena: hora e tempo desligados, fica o dia de sol.', e?.message || e); const q = skies; skies = null; try { q.dispose(); } catch { /* já saiu */ } try { sunny(); } catch { /* luzes como estão */ } return undefined; } }
@@ -77,6 +83,7 @@ export async function createScene(canvas, opts = {}) {
     for (const id of IDS) { if (id === 'stadium') continue; const key = `${Math.min(3, lvl(id))}|${weeks(id)}|${ck(club)}`; if (parts[id] === key) continue; if (groups[id]) disposeGroup(groups[id]); const g = groups[id] = makeBuilding(mats, id, lvl(id), weeks(id), club); world.add(g); parts[id] = key; height[id] = g.userData.height; ch = true; }
     if (ch) { findFine(); renderer.shadowMap.needsUpdate = true; framePoints(); rig.relayout(); if (!inited) { rig.snap(); inited = true; } }
     setFolk(); life?.sync(state, mode); city?.sync(state, mode); skyDo((q) => { if (ch) q.touch(); q.sync(state, mode); }); if (mode === 'match' && s.match) { fillCrowd(); match.sync(s); }
+    clubMascot?.(state, mode);
     wake();
   }
   function setFolk() {
@@ -108,6 +115,7 @@ export async function createScene(canvas, opts = {}) {
       crowd.setVisible(true); if (was !== 'match') crowdKey = ''; fillCrowd(); if (was !== 'match' || !match.active || match.key !== `${m.homeId}${m.awayId}${m.round}`) { rig.enabled = false; rig.mode = 'match'; match.start(state, h, a, stadium); match.showDog(venue()); match.key = `${m.homeId}${m.awayId}${m.round}`; } rig.enabled = false; rig.mode = 'match'; setFolk();
     } else if (mode === 'match') { match.stop(); mode = 'club'; for (const id of IDS) if (groups[id]) groups[id].visible = true; crowd.setVisible(false); buildStadium(); findFine(); stadium.near.visible = true; stadium.setScreen(); renderer.shadowMap.needsUpdate = true; rig.enabled = true; rig.shake = 0; framePoints(); rig.setOffset(); rig.frameAll(); setFolk(); }
     if (crisp.scene(mode)) acc = Math.max(acc, 0.03); life?.setMode(mode); city?.setMode(mode); skyDo((q) => { q.touch(); q.sync(state, mode); });
+    clubMascot?.(state, mode);
     wake();
   }
   // Toque nas obras.

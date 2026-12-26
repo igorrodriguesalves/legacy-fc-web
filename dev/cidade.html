@@ -30,5 +30,19 @@ window.allVentures = (l) => { for (const id of ['bar', 'downtown', 'museum', 'ma
 btn('faclubes', 'fã-clubes +8', () => { state.members.clubs = (state.members.clubs + 8) % 48; sync(); });
 window.setBrands = (on) => { const B = (short, primary) => ({ brand: { name: short, short, colors: { primary, secondary: '#ffffff' } } }); state.sponsors = on ? { slots: { master: B('SERRALAR', '#7a2f8a'), back: null, sleeve: B('BANCO UAI', '#e07a2a'), boards: [B('ZÉ PNEUS', '#1f3f6c'), B('PÃO DE LÓ', '#c0392b')] } } : null; sync(); }; btn('marcas', 'patrocinadores', () => setBrands(!state.sponsors));
 btn('clube', 'modo clube', () => endMatch()); btn('partida', 'modo partida', () => startMatch()); btn('fora', 'jogo fora (várzea)', () => startMatch(1, false)); for (const k in VIEWS) btn('vista-' + k, 'vista ' + k, VIEWS[k]);
+const semanas = { eve: 'Véspera', win: 'Vitória', derby: 'Clássico', title: 'Título', promotion: 'Acesso', gloom: 'Queda' };
+window.semana = kind => {
+  const fixture = { homeId: 't0', awayId: 't1' }, over = ['title', 'promotion', 'gloom'].includes(kind);
+  state.teams[0].rivalId = kind === 'derby' ? 't1' : null;
+  state.season = { number: 1 + Object.keys(semanas).indexOf(kind), round: 1, over,
+    fixtures: [[{ ...fixture, score: kind === 'eve' ? [0, 0] : kind === 'gloom' ? [0, 2] : [2, 1] }], kind === 'eve' ? [fixture] : []],
+    summary: { champion: kind === 'title', promoted: kind === 'promotion', relegated: kind === 'gloom' } };
+  endMatch();
+};
+for (const [kind, label] of Object.entries(semanas)) btn(kind, label, () => {
+  semana(kind); view({ x: 5, y: 1.7, z: 55.5, d: 20, yaw: 0.17, pitch: 0.54, fov: 42, near: 1 });
+});
+let night = false;
+btn('hora', 'Dia e noite', () => { night = !night; scene.setSky({ hour: night ? 21 : 15, kind: 'sun', wet: 0, wind: 0.2 }, true); });
 setLevel(0); window.ready = true;
 </script></body></html>

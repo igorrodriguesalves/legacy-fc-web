@@ -15,15 +15,15 @@ Levar o progresso de um para o outro: Ajustes, Exportar e Importar progresso (`d
 - **Simulação** (`js/sim/`): partida por lances com narração e arbitragem; escalação, tática, trocas e auxiliar que troca sozinho; contratos, humor, entrosamento, conversa com jogador e com o grupo, rodízio e comissão técnica; finanças com extrato semanal; 7 obras com níveis; mercado e propostas; patrocínios, sócios e negócios do clube; mundo vivo (dilemas, organizada, tribunal, rodada ao vivo); imprensa (veículos, coletiva, transmissão de TV).
 - **Cena 3D** (`js/scene/`): maquete do clube e da cidade, estádios por nível e estilo, torcida, jogadores articulados, diretor de jogo com câmera de transmissão, lances decisivos vistos de dentro do campo e cenas de corte (entrada, gol, substituição, cartão, atendimento, intervalo, apito final, festa).
 - **Interface** (`js/ui/`, `css/`): Liquid Glass; celular em pé, dobrável aberto e fechado, e computador com teclado e mouse; tutorial do auxiliar e manual; rostos dos jogadores. No ramo astra/computador a coluna fica estável nas cinco abas. Elenco e Mercado têm ficha lateral, e o placar reúne os mais cansados, a tabela ao vivo e os outros jogos da rodada.
-- **Som** (`js/audio/`, `assets/audio/`): torcida gravada, bola, vinhetas e narração de rádio.
+- **Som** (`js/audio/`, `assets/audio/`): torcida gravada, bola, vinhetas e narração de rádio. A proposta de som das cenas novas liga os ritos, a rua, os anúncios, as assinaturas e a confusão em campo. A bancada tem 26 sequências de verificação. A escuta em aparelho físico continua pendente.
 - **Save e site** (`js/save.js`, `js/pwa.js`, `sw.js`): cópias de segurança, exportar e importar, recuperação de save que não abre, aplicativo instalável com atualização avisada.
 
 ### Quarta volta, em andamento (só na `main`, não está no ar)
 
 Base de trabalho das tarefas de `docs/tarefas/`. Nada disto passou pela validação completa.
 
-- **Rua em dia de jogo** (`js/scene/street*.js`): chegada da torcida, ônibus, catraca e saída; cena da queda. Ligada na partida.
-- **Mascote e beira do campo viva** (`js/scene/mascot*.js`, `js/scene/sideline*.js`): 14 atores na beira, treinadores que reagem ao placar, parada para hidratação. Ligados na partida.
+- **Rua em dia de jogo** (`js/scene/street*.js`): chegada da torcida, ônibus, catraca e saída; cena da queda. Ligada na partida. A maquete acompanha a semana do clube. O pós-jogo reserva tempo para a saída e respeita o movimento reduzido. Veja docs/RUA.md.
+- **Mascote e beira do campo viva** (`js/scene/mascot*.js`, `js/scene/sideline*.js`): 14 atores na beira, treinadores que reagem ao placar, parada para hidratação. Ligados na partida. No CT, o mascote treina a dança e posa com a criançada. A ficha fica em Memória, na aba História. A TV reserva os lances decisivos e acompanha o tropeço. Consulte docs/BEIRA.md.
 - **Medidor de desempenho** (`js/ui/medidor.js`): `?medidor=1` no endereço ou toque longo na engrenagem; `tools/medir.py` mede daqui.
 - **Clima na proporção real, discos na câmera tática e replay de beira de campo** (`js/scene/sky*.js`, `director/tv*.js`): prontos.
 - **Leitura do jogo** no relatório da rodada (`gameReading`), adversário machucado que sai de verdade, `matchFate` (o que a última rodada decidiu) e uma passada nos textos.

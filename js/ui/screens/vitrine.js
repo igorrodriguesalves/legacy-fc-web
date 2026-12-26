@@ -185,7 +185,7 @@ export async function open(hub, kit, start) {
     const it = items[at];
     if (!it) return;
     if (it.kind === 'offer' && !offerOf(it.id)) {
-      if (dealOf(it.id)) { it.kind = 'signed'; draw(); try { scene.sign(ctx.state); audio.cue({ type: 'press', kind: 'flash', count: 4 }); } catch (err) { fail(err); } } else drop();
+      if (dealOf(it.id)) { it.kind = 'signed'; draw(); try { scene.sign(ctx.state); audio.cue({ type: 'press', kind: 'sponsor' }); } catch (err) { fail(err); } } else drop();
       return;
     }
     if (it.kind === 'deal' && !dealOf(it.id)) { drop(); return; }
