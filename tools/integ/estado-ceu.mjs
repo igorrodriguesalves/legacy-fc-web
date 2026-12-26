@@ -24,6 +24,8 @@ for (let k = 1; k <= 40; k++) {
     const q = sim.matchSky(s);
     if (q && q.isHome && q.night && q.raining) {
       answer(s); tune(s, OVER[s.season.division]);
+      const livre = s.squad.filter((x) => !s.lineup.starters.includes(x.id) && !x.temp && !x.loan && x.pos !== 'GK').sort((a, b) => b.value - a.value)[0];
+      if (livre) livre.freeAgent = true;      // um reserva com a marca de quem chegou sem clube, para a tela de "Dispensar"
       console.error(`semente ${k}, rodada ${s.season.round}: ${q.label}; noite ${q.night}; tempo ${JSON.stringify(q.weather)}; virada ${JSON.stringify(q.forecast)}; estádio ${s.buildings.stadium.level}`);
       process.stdout.write(JSON.stringify({ v: 1, savedAt: Date.now(), json: JSON.stringify(s) })); process.exit(0);
     }

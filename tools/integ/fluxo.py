@@ -32,6 +32,11 @@ ap.add_argument("--dispensa", action="store_true", help="abre o contrato de quem
 ap.add_argument("--solo", action="store_true", help="na partida, liga o 'só o jogo' aos 8 minutos e confere que intervalo e apito final trazem o painel de volta")
 ap.add_argument("--simular", action="store_true", help="depois da rodada jogada, mede quanto leva o botão Simular até o relatório")
 ap.add_argument("--forte", action="store_true", help="antes da partida, sobe a força do elenco (só para o teste ver uma vitória)")
+ap.add_argument("--nivel", type=int, default=-1, help="antes da partida, põe o estádio neste nível (só para o teste jogar em casa nele)")
+ap.add_argument("--sem-abas", dest="sem_abas", action="store_true", help="pula o passeio pelas abas e Ajustes")
+ap.add_argument("--ceu", default="", help="hora da maquete do clube: manha, tarde ou noite (a preferência de Ajustes → Tela); vazio = relógio do aparelho")
+ap.add_argument("--query", default="", help="parâmetros do endereço, ex.: cena=0 (só a interface, sem a cena 3D)")
+ap.add_argument("--mede-simular", dest="mede", action="store_true", help="antes de sair (em --ate abas), mede dentro da página o tempo do toque em Simular até o relatório")
 ap.add_argument("--nomods", action="store_true", help="página sem tools/ (dist): não instala o gancho de estado")
 a = ap.parse_args()
 
@@ -133,6 +138,8 @@ def main():
         ctx.add_init_script(PATIENT)
         if a.estado:
             ctx.add_init_script(SEED % (json.dumps(KEY), json.dumps(open(a.estado).read())))
+        if a.ceu:
+            ctx.add_init_script("try { localStorage.setItem('legacyfc.ceu.v1', JSON.stringify({ mode: %s })); } catch {}" % json.dumps(a.ceu))
         page = ctx.new_page()
         page.set_default_timeout(30000)
         ctx.route(re.compile(r"^https?://(?!127\.0\.0\.1|localhost)"), cdn)
@@ -249,7 +256,7 @@ def main():
             sys.exit(1 if errors else 0)
 
         # ---------- título ----------
-        page.goto(base + ("index.html" if not a.base else ""))
+        page.goto(base + ("index.html" if not a.base else "") + ("?" + a.query if a.query else ""))
         if not wait("() => document.querySelector('#btn-new')", 90, "a tela de título não apareceu"):
             fim()
         if not a.nomods:
@@ -276,7 +283,7 @@ def main():
         if not ok:
             fim()
         say("no clube; sem cena:", js("() => document.documentElement.classList.contains('no-scene')"))
-        if js("() => document.documentElement.classList.contains('no-scene')"):
+        if js("() => document.documentElement.classList.contains('no-scene')") and "cena=0" not in a.query:
             errors.append("a cena 3D não carregou (no-scene)")
         page.wait_for_timeout(7000)
         shot(page, "clube-chegada")
@@ -338,7 +345,7 @@ def main():
 
         em_jogo = js("() => !!document.querySelector('.board')")
         # ---------- abas ----------
-        for aba in ([] if em_jogo else ("squad", "match", "league", "market", "club")):
+        for aba in ([] if em_jogo or a.sem_abas else ("squad", "match", "league", "market", "club")):
             fechar_folhas()
             if tap("#tab-" + aba, "aba " + aba):
                 wait("(id) => document.querySelector('#tab-' + id)?.getAttribute('aria-current') === 'page' && document.querySelector('.panel__root > *')", 20, f"a aba {aba} não abriu", aba)
@@ -346,7 +353,7 @@ def main():
                 shot(page, "aba-" + aba)
         # Ajustes e uma obra
         fechar_folhas()
-        if not em_jogo and tap("#hud-settings", "Ajustes", must=False):
+        if not em_jogo and not a.sem_abas and tap("#hud-settings", "Ajustes", must=False):
             page.wait_for_timeout(1200); shot(page, "ajustes"); fechar_folhas()
         if a.dispensa and not em_jogo:
             fechar_folhas()
@@ -422,6 +429,56 @@ def main():
                     tap("#watch-back", "Voltar", must=False)
                     page.wait_for_timeout(2500)
                 fechar_folhas()
+        if a.mede and not em_jogo:
+            MEDE = r"""async () => {
+  const b = document.querySelector('[data-act="sim"]');
+  if (!b || b.disabled) return { erro: 'sem botão Simular livre' };
+  const E = window.__e2e, s = E.state(), st = E.sim.matchStakes ? E.sim.matchStakes(s) : null, sky = E.sim.clubSky ? E.sim.clubSky(s) : null;
+  const nap = (n) => new Promise((r) => setTimeout(r, n));
+  const fr = []; await new Promise((done) => { let n = 0, last = 0; const f = (t) => { if (last) fr.push(t - last); last = t; if (++n > 8) done(); else requestAnimationFrame(f); }; requestAnimationFrame(f); });
+  const longs = []; let po = null; try { po = new PerformanceObserver((l) => { for (const e of l.getEntries()) longs.push([e.startTime, e.duration]); }); po.observe({ entryTypes: ['longtask'] }); } catch {}
+  let frames = 0, on = true; const raf = () => { frames++; if (on) requestAnimationFrame(raf); }; requestAnimationFrame(raf);
+  const t0 = performance.now(); b.click();
+  while (!document.querySelector('[data-act="continue"]')) {
+    if (performance.now() - t0 > 90000) { on = false; return { erro: 'o relatório não abriu em 90 s', folhas: [...document.querySelectorAll('.sheet-layer:not(.is-closing) .sheet__title')].map((x) => x.textContent) }; }
+    await nap(5);
+  }
+  const t1 = performance.now(); on = false; await nap(80); if (po) po.disconnect();
+  const mine = longs.filter(([a]) => a >= t0 - 5 && a <= t1);
+  return { ms: Math.round(t1 - t0), quadros: frames, quadroAntesMs: Math.round(fr.reduce((a, c) => a + c, 0) / (fr.length || 1)), tarefasLongas: mine.length, somaLongasMs: Math.round(mine.reduce((a, [, d]) => a + d, 0)), maiorLongaMs: Math.round(Math.max(0, ...mine.map(([, d]) => d))),
+    classico: !!(st && (st.derby || st.decisive)), maquete: sky ? { tempo: sky.weather && sky.weather.kind, jogo: sky.kickoff && sky.kickoff.label } : null, horaDoAparelho: new Date().getHours(), ceu: localStorage.getItem('legacyfc.ceu.v1'), semCena: document.documentElement.classList.contains('no-scene') };
+}"""
+            LIVRE = "() => { const b = document.querySelector('[data-act=\"sim\"]'); return !!b && !b.disabled; }"
+            fechar_folhas()
+            tap("#tab-match", "aba Jogo"); page.wait_for_timeout(1500)
+            for _ in range(3):
+                if not dilema():
+                    break
+            if js("() => __e2e.sim.lineupIssues(__e2e.state()).length"):
+                js("() => { __e2e.sim.autoLineup(__e2e.state()); __e2e.ctx.commit(); }"); page.wait_for_timeout(800)
+            for k in range(2):      # duas rodadas seguidas: a primeira pode ser clássico (rufo inteiro)
+                if not wait(LIVRE, 60, "o botão Simular não ficou livre na aba Jogo"):      # com a cena por software a troca de aba demora
+                    break
+                page.wait_for_timeout(1500)      # a cena assenta antes da medida
+                try:
+                    r = js(MEDE)
+                except PWError as e:
+                    r = {"erro": str(e)[:200]}
+                say(f"SIMULAR (medido na página) rodada {k + 1}:", json.dumps(r, ensure_ascii=False))
+                if "erro" in r:
+                    errors.append("medida do Simular: " + r["erro"]); shot(page, "simular-falhou"); break
+                page.wait_for_timeout(500)
+                shot(page, f"simulada-{k + 1}")
+                tap('[data-act="continue"]', "Continuar"); page.wait_for_timeout(1800)
+                for _ in range(4):
+                    if not dilema():
+                        break
+                fechar_folhas()
+                if has('[data-act="page-later"]'):
+                    tap('[data-act="page-later"]', "Depois", must=False)
+                tap("#tab-match", "aba Jogo", must=False); page.wait_for_timeout(1200)
+                if js("() => __e2e.sim.lineupIssues(__e2e.state()).length"):
+                    js("() => { __e2e.sim.autoLineup(__e2e.state()); __e2e.ctx.commit(); }"); page.wait_for_timeout(800)
         if a.ate == "abas":
             fim()
 
@@ -433,6 +490,12 @@ def main():
             if not a.nomods and js("() => __e2e.sim.lineupIssues(__e2e.state()).length"):
                 js("() => { __e2e.sim.autoLineup(__e2e.state()); __e2e.ctx.commit(); }")
                 page.wait_for_timeout(600)
+            if a.nivel >= 0:
+                js("(n) => { const s = __e2e.state(); s.buildings.stadium = { ...s.buildings.stadium, level: n, buildWeeksLeft: 0 }; const t = __e2e.sim.playerTeam(s); if ('stadiumLevel' in t) t.stadiumLevel = n; __e2e.ctx.commit(); }", a.nivel)
+                page.wait_for_timeout(6000)
+                tap("#tab-club", "aba Clube", must=False); page.wait_for_timeout(5000)
+                shot(page, f"clube-nivel{a.nivel}")
+                tap("#tab-match", "aba Jogo"); page.wait_for_timeout(1200)
             if a.forte:
                 js("() => { const s = __e2e.state(); for (const p of s.squad) { p.ovr = Math.max(p.ovr, 64); p.pot = Math.max(p.pot, p.ovr); p.energy = 95; } __e2e.sim.autoLineup(s); __e2e.ctx.commit(); }")
                 page.wait_for_timeout(700)
@@ -494,6 +557,16 @@ def main():
                     page.wait_for_timeout(1200)
                     if a.solo:
                         say("SOLO no intervalo:", json.dumps(js(SOLO)))
+                    if not a.nomods:      # no intervalo a bola fica na mão do árbitro: parada
+                        qs = []
+                        for _ in range(8):
+                            b = js(BOLA); qs.append(b); page.wait_for_timeout(300)
+                        seg = [b for b in qs if b and b["held"]]
+                        say("BOLA no intervalo:", len(seg), "de", len(qs), "leituras com a bola segura; giros diferentes:", len({tuple(b["q"]) for b in seg}))
+                        if len({tuple(b["q"]) for b in seg}) > 1:
+                            errors.append("a bola girou na mão durante o intervalo")
+                        if not seg:
+                            notes.append("no intervalo a bola não estava marcada como segura (held) em nenhuma leitura")
                     shot(page, "intervalo")
                     js("() => { const s = [...document.querySelectorAll('.sheet-layer:not(.is-closing) .sheet__body')].pop(); if (s) s.scrollTop = s.scrollHeight; }")
                     page.wait_for_timeout(400)
@@ -535,15 +608,21 @@ def main():
                 if a.solo and not solo["ligado"] and mnt >= 8:
                     solo["ligado"] = True
                     antes = js(SOLO)
-                    if tap('[data-act="solo"]', "Só o jogo"):
+                    if tap('[data-act="solo"]', "Só o jogo", limite=25):
                         page.wait_for_timeout(2500)
                         depois = js(SOLO)
                         say("SOLO ligado:", json.dumps(antes), "→", json.dumps(depois))
                         shot(page, "solo-ligado")
                         if depois["solo"] != "on" or not depois["barra"]:
-                            errors.append(f"só o jogo não ligou: {depois}")
-                        tap('[data-act="solo-pause"]', "pausa da barra mínima", must=False); page.wait_for_timeout(900); shot(page, "solo-pausado")
-                        tap('[data-act="solo-pause"]', "continuar da barra mínima", must=False); page.wait_for_timeout(600)
+                            # a sugestão do auxiliar, o intervalo e o tutorial trazem o painel de volta na hora: não é defeito
+                            (notes if js("() => !!document.querySelector('.sheet-layer:not(.is-closing), .advice, [data-act=\"advice-swap\"]')") else errors).append(f"só o jogo não ficou ligado: {depois}")
+                        elif tap('[data-act="solo-pause"]', "pausa da barra mínima", limite=8, must=False):
+                            page.wait_for_timeout(900); shot(page, "solo-pausado")
+                            say("SOLO pausado pela barra:", json.dumps(js("() => document.querySelector('[data-act=\"solo-pause\"]')?.getAttribute('aria-label')")))
+                            tap('[data-act="solo-pause"]', "continuar da barra mínima", limite=8, must=False); page.wait_for_timeout(600)
+                        js("""() => { const b = document.querySelector('.livebar [data-act="pause"]'); if (b && b.getAttribute('aria-label') === 'Continuar') b.click(); }""")      # nunca deixa o jogo pausado pelo teste
+                    sinal, desde = None, time.time()
+                    continue      # as leituras de antes do bloco já estão velhas
                 elif a.solo and solo["ligado"] and not solo["t2"] and mnt >= 55:
                     solo["t2"] = True
                     say("SOLO no 2º tempo:", json.dumps(js(SOLO)))
@@ -566,7 +645,7 @@ def main():
         say("BOLA na mão:", json.dumps(bola["segura"]), "leituras; girou em", bola["girou"])
         if bola["girou"]:
             errors.append(f"a bola girou na mão em {bola['girou']} de {bola['segura']} leituras")
-        if a.solo:
+        if a.solo and v["fim"]:
             fimsolo = js(SOLO); fimsolo["fechar"] = has('[data-act="close"]')
             say("SOLO no apito final:", json.dumps(fimsolo))
             if not fimsolo["fechar"]:
