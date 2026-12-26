@@ -91,7 +91,33 @@ const PRESSROOM = [[0.5, press('murmur')], ...[0.8, 1.6, 2.1, 3.4, 6.2, 6.6, 9.8
 
 // nome: { m: público, on: [[t, cue]], solo?: barramento, at: segundo em que a gravação começa }
 const only = (type, extra) => ({ solo: 'fx', on: [[0.1, { type, x: 0, ...extra }]], s: 2 });
+// Sequências curtas, na ordem dos avisos de matchday-scenes. O último aviso interrompe o som de cena.
+const day = (what, attrs) => ({ type: 'day', what, ...attrs });
+const rite = (what, attrs, t = 2.4) => ({ m: ARENA, skip: 2, s: t + 1, on: [[0.2, day(what, attrs)], [t, day(what, { on: false })]] });
+const ceremony = (kind, steps) => ({ m: ARENA, skip: 2, s: steps.length * 1.6 + 1, on: [
+  ...steps.map((step, i) => [0.2 + i * 1.6, day('ceremony', { kind, step, on: true })]),
+  [steps.length * 1.6, day('ceremony', { kind, on: false })],
+] });
+const arrivals = (kind) => ({ club: true, skip: 2, s: 3.5, on: [[0.1, go(({ front }) => front.play('sign'))], [0.4, press(kind)]] });
+const clash = (kind) => ({ m: ARENA, skip: 2, s: 9, on: ['start', 'end'].map((phase, i) => [0.2 + i * 7.5, { type: 'incident', kind, side: 'home', phase }]) });
+const RITUALS = {
+  tunnel: ['No túnel', rite('tunnel', { on: true }, 3.6)],
+  title: ['Taça', ceremony('title', ['stage', 'medals', 'cup', 'photo'])],
+  up: ['Acesso', ceremony('promotion', ['fence', 'crossbar'])],
+  down: ['Queda', ceremony('relegation', ['silence', 'leaving', 'consolation'])],
+  win: ['Vitória', rite('verdict', { result: 'W', mood: 'party', side: 'home', big: true })],
+  draw: ['Empate', rite('verdict', { result: 'D', mood: 'applause', side: 'home' })],
+  loss: ['Derrota', rite('verdict', { result: 'L', mood: 'boo', side: 'home' })],
+  ...Object.fromEntries(Object.entries({ boo: 'Vaia', thanks: 'Agradecimento', shirts: 'Troca de camisa', handshake: 'Cumprimento',
+    huddle: 'Roda', coin: 'Moeda', photo: 'Foto', blessing: 'Bênção', bath: 'Banho', defeat: 'Despedida' })
+    .map(([k, label]) => [k, [label, rite(k, { side: 'home' }, k === 'boo' ? 4 : 2.4)]])),
+  street: ['Ambulante', rite('street', { near: 1 })], bus: ['Ônibus', rite('horns', { near: 0.8, home: true })],
+  horns: ['Festa na saída', rite('horns', { near: 0.9 })], gates: ['Catraca', rite('gates', { near: 1 })], leave: ['Dispersão', rite('street', { near: 0.3 })],
+  clash: ['Empurra-empurra', clash('fight:foul')], melee: ['Confusão no apito', clash('fight:final')],
+  sponsor: ['Patrocínio', arrivals('sponsor')], signing: ['Contratação', arrivals('signing')],
+};
 const SCENES = {
+  ...Object.fromEntries(Object.entries(RITUALS).map(([id, [, sc]]) => ['novo-' + id, sc])),
   'batucada-varzea': { m: VARZEA, solo: 'drums', skip: 1, s: 8, heat: 0.6 },
   'batucada-media': { m: MEDIO, solo: 'drums', skip: 1, s: 8, heat: 0.7 },
   'batucada-arena': { m: ARENA, solo: 'drums', skip: 1, s: 8, heat: 0.9 },
@@ -214,6 +240,7 @@ async function stage(name, seconds, opt = {}) {
   const probe = u ? Math.max(...u.s.map((n) => { return (opt.files !== false && tapes.get(n) || bank.buffer(n, new OfflineAudioContext(2, 10, sr), true)).duration; })) : 0;
   const ctx = new OfflineAudioContext(2, Math.ceil((total + probe) * sr), sr), e = new Engine(ctx, { bank });
   e.deterministic = true;
+  if (opt.light) e.setLight(true);
   if (opt.mix) e.setMix(opt.mix, 0);
   e.setOutput(opt.output || 'speaker', 0);
   if (opt.files !== false) { await tapes.load('jogo'); await tapes.load('clube'); await tapes.load('toque'); e.tapes = tapes; }
@@ -236,7 +263,7 @@ async function stage(name, seconds, opt = {}) {
       if (c.type === 'other-goal') front.play(!c.important ? 'plim' : c.good === false ? 'plim-down' : 'plim-up');
       if (c.type === 'sky' || c.type === 'weather' || c.type === 'day' || c.type === 'radio') { box.world.crowd ??= box.m ? box.m.people : 0; box.world.lights = !!box.m; box.world.cue(c); continue; }
       if (c.type === 'press') { box.press.cue(c); continue; }
-      if (c.type === 'cutscene' && c.on === false) box.press.quiet();
+      if (c.type === 'cutscene' && c.on === false) { box.press.quiet(); box.world.cue(c); }
       (box.m || box.club)?.cue(c);
     }
     if (!ran && ctx.currentTime >= skip) { ran = true; if (sc.run) sc.run(box.m); if (u) front.play(sc.front, { dt: 0.05 }); }
@@ -319,7 +346,7 @@ function spectrum(b) {
   }
   const t = new OffscreenCanvas(W, H); t.getContext('2d').putImageData(img, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(t, 0, 0, cv.width, cv.height);
 }
-function listenTo(b, lufs = 0) { const { ctx } = inside(); if (!ctx) return; const s = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = lufs ? 10 ** ((-20 - lufs) / 20) : 1; s.buffer = b; s.connect(g); g.connect(ctx.destination); s.start(); s.stop(ctx.currentTime + 12); }
+function listenTo(b, lufs = 0, volume = 1) { const { ctx } = inside(); if (!ctx) return; const s = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = volume * (lufs ? 10 ** ((-20 - lufs) / 20) : 1); s.buffer = b; s.connect(g); g.connect(ctx.destination); s.start(); s.stop(ctx.currentTime + 12); }
 /** Quanto custa gerar cada som, em ms, um atrás do outro na linha principal. */
 window.cost = () => {
   const b = new Bank(), ctx = new OfflineAudioContext(2, 100, 44100), e = new Engine(ctx, { bank: b }), out = {};
@@ -386,6 +413,17 @@ const group = (title, items) => {
 };
 const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '');
 group('Lugar', [['Entrar no estádio', 'enter', () => { inMatch = true; enter(); }], ['Sair do estádio', 'leave', () => { inMatch = false; audio.leaveMatch(); }], ['Clube', 'club', () => { inMatch = false; audio.enterClub(); }], ['Mudo', 'mute', () => audio.setMuted(!audio.muted)]]);
+let preview = 0;
+group('Dia de jogo e assinaturas', Object.entries(RITUALS).map(([k, [label]]) => [label, 'novo-' + k, async () => {
+  const seq = ++preview, id = 'novo-' + k;
+  try {
+    const result = await measure(id, undefined, { output: audio.output, mix: audio.mix });
+    if (preview !== seq) return;
+    $('status').textContent = label + ' · ' + result.I + ' LUFS · ' + result.TP + ' dBTP';
+    spectrum(window.lastBuffer);
+    if (!audio.muted && audio.volume) listenTo(window.lastBuffer, 0, audio.volume ** 1.6);
+  } catch (err) { if (preview === seq) $('status').textContent = 'Sem prévia de ' + label + '. ' + err.message; }
+}]));
 group('Cues da cena', Object.entries(CUES).map(([l, c]) => [l, 'cue-' + slug(l), () => audio.cue(c)]));
 const now = ([label, id, c]) => [label, id, () => { if (inMatch) { inMatch = false; audio.leaveMatch(); } audio.enterClub(); audio.cue(c); }];
 const SOUND = { kick: 'Bola', whistle: 'Apito', coach: 'Comando', weights: 'Ferro', treadmill: 'Esteira', water: 'Água', kids: 'Criançada', till: 'Loja', mower: 'Cortador', laugh: 'Risada', huddle: 'Roda', music: 'Caixinha', groan: 'Gemido', flash: 'Foto', bus: 'Ônibus', hammer: 'Martelo', bark: 'Latido' };

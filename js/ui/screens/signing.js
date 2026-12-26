@@ -21,7 +21,7 @@ export function signingScene(ctx, r) {
       h('span', { class: 'tk-fig__h' }, face(p, { size: 58, mood: 'elated', crop: 'head', live: true, class: 'rf--pop' }) || bigHead(p, { size: 58, morale: 90, colors: c })))),
     h('div', { class: 'sg-t' }, h('span', { class: 'sg-k' }, 'Reforço'), h('strong', null, nickOf(p)), h('span', { class: 'sg-w' }, `${POS_NAME[p.pos]}, ${years(p.age)}`, ovrBadge(p.ovr))),
     shake(c), h('i', { class: 'sg-flash', 'aria-hidden': 'true' }), h('i', { class: 'sg-flash sg-flash--2', 'aria-hidden': 'true' }), h('i', { class: 'sg-flash sg-flash--3', 'aria-hidden': 'true' }));
-  audio.ui?.('confirm');
+  audio.cue({ type: 'press', kind: 'signing' });
   return openSheet({
     title: 'Contrato assinado', variant: 'talk',
     content: h('div', { class: 'tk sg' }, stage, head && h('div', { class: 'mw-clip sg-clip' }, h('div', { class: 'mw-clip__top' }, h('strong', null, 'Jornal da cidade'), clubBadge({ ...club, isPlayer: true }, 20)), h('strong', { class: 'mw-clip__h' }, head))),
