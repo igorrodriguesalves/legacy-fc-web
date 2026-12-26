@@ -8,6 +8,7 @@
 //
 // Setor (coordenadas locais do estádio, como stadium.spots.sectors): { x, y, z (meio da primeira fileira, no piso), ry, w, rows, step, rise, seat, away, org, roof, stand }.
 import * as THREE from './three.js';
+import { CHORUS } from './crowd-chorus.js';
 import { solid } from './props.js';
 import { Atlas, CELL, POSE, VIEWS, COLS, ROWS, EL } from './crowd-atlas.js';
 
@@ -40,16 +41,20 @@ const MOODS = {
 const spread = (L, out, at) => { const s = L.reduce((a, q) => a + q.w, 0); let acc = 0, i = 0; for (const q of L) { acc += q.w; const e = Math.round(acc / s * HALF); for (; i < e; i++) { const k = (at + i) * 4; out[k] = q.a; out[k + 1] = q.b; out[k + 2] = q.m; out[k + 3] = Math.round(q.k * 255); } } };
 
 const PARS_V = `
+${CHORUS}
+uniform float uT; uniform float uBeat; flat varying float vChorus;
 attribute vec4 aSec; attribute vec4 aDim; attribute vec4 aFrm; attribute vec4 aMet; attribute vec4 aMos; attribute vec4 aCut; uniform vec2 uFront;
 varying vec3 vL; flat varying vec3 vCam; flat varying vec4 vSec; flat varying vec4 vDim; flat varying vec4 vFrm; flat varying vec4 vMet; flat varying vec4 vMos;
 `;
 // Casco em coordenadas de mundo: a malha não tem transformação. Espaço do setor: x ao longo da fileira (para a direita de quem olha do campo), y para cima, z para trás; metros.
 const MAIN_V = `
 vec3 objectNormal; {
+  vChorus=terrace(int(aSec.x+.5),aFrm.xyz,uT,uBeat);
   float c=cos(aFrm.w), s=sin(aFrm.w); vec3 pos=position+aCut.xyz*uFront.y, a=pos-aFrm.xyz, b=cameraPosition-aFrm.xyz, o=vec3(aDim.x*aMet.x*.5,0.,aMet.y*.5);
   vL=vec3(a.x*c-a.z*s,a.y,-a.x*s-a.z*c)+o; vCam=vec3(b.x*c-b.z*s,b.y,-b.x*s-b.z*c)+o; vSec=aSec; vDim=aDim; vFrm=aFrm; vMet=aMet; vMos=aMos; objectNormal=normalize(vec3(s*.55,.8,c*.55));
 }`;
 const PARS_F = `
+flat varying float vChorus;
 uniform sampler2D uAt; uniform sampler2D uPal; uniform sampler2D uMos; uniform float uT; uniform float uBeat; uniform float uPix; uniform vec3 uTex;
 uniform vec4 uNow[3]; uniform vec4 uOld[3]; uniform vec4 uSw[3]; uniform vec4 uLay[3]; uniform vec3 uCA[3]; uniform vec3 uCB[3]; uniform vec4 uOla; uniform vec4 uOla2; uniform vec4 uHole; uniform vec4 uOrg; uniform vec4 uMosK; uniform vec4 uOpt; uniform vec4 uSky; uniform vec2 uFront; uniform vec4 uCovA; uniform vec4 uCovB;
 varying vec3 vL; flat varying vec3 vCam; flat varying vec4 vSec; flat varying vec4 vDim; flat varying vec4 vFrm; flat varying vec4 vMet; flat varying vec4 vMos;
@@ -100,6 +105,16 @@ const MAIN_F = `
         pose=f>.14&&f<.8?S.x:S.y; dy=stand*.052*abs(sin(6.2832*beat));
       }
       if(mv==5||m==2&&N.z>.5) dx=(mv==5?.16:.075)*sin(beat*1.5708+.04*cx);
+      // Só quem já recebeu a notícia e está em pé responde. A ola e os cartões continuam na frente.
+      if(vChorus!=0.&&age>=0.&&stand>.5&&ola<.04&&!mos&&h.z<.78*abs(vChorus)){
+        if(vChorus>0.){
+          pose=h.w<.4?${f1(POSE.scarf)}:h.y>.53?${f1(POSE.upA)}:${f1(POSE.roar)};
+          dx+=.09*vChorus*(h.y-.5);
+        } else {
+          pose=h.z<.43?${f1(POSE.down)}:${f1(POSE.hold)};
+          dy=0.; dx=0.;
+        }
+      }
       dy*=calm; if(ola>.35){ pose=${f1(POSE.upA)}; dy=.12*ola*calm; } if(uOpt.z>0.&&h.w<uOpt.z*.9&&pose<${f1(POSE.idle)}) pose=${f1(POSE.film)};
       float card=0.; vec2 cu=vec2(0.); if(mos){ cu=vMos.xy+vec2((cx+.5)/seats,(k+.5)/rows)*vMos.zw; float w0=uMosK.z<.5?cu.x:1.-cu.x; card=clamp(uMosK.x*1.8-w0*.7-h.w*.1,0.,1.); if(card>.4) { pose=${f1(POSE.upA)}; dy=0.; } }
       float size=mix(.93+.13*h.w,.64,kid); vec3 P=vec3((cx+.5)*seat+(h.z-.5)*.1,fy+dy,zc), q=vCam-P; float X=-(q.x*dh.y-q.z*dh.x), s=(q.y-rd.y*dot(q,rd))/hh, tn=-dot(q.xz,dh)/hh;
@@ -127,7 +142,10 @@ const MAIN_F = `
   }
   // Sombra que a gente faz no degrau, e, bem de longe, a cor média com a lotação como cobertura.
   vec2 lc=vec2(vL.x-seats*seat*.5,vL.z), wq=vFrm.xz+vec2(lc.x*cs-lc.y*sn,-lc.x*sn-lc.y*cs); float want=ffill(wq,fill,heat,vSec.x>1.5?1.:0.); A=max(A,0.); { float d=dark*.55*want*want*(1.-A); A+=d; }
-  if(thin>.01){ vec4 h=fh(floor(vL.xz/vec2(seat,stp))+vSec.z); float gm=smoothstep(.5,1.4,px); vec3 me=mix(vec3(.27,.24,.22),uCA[g]*.8+uCB[g]*.2,club), one=mix(fplain(h.z),h.y<.8?uCA[g]:uCB[g],step(h.w,club)); vec3 fc=mix(one,me,gm)*(.62+.05*sin(uBeat*6.2832)*uNow[g].z); float fa=want*.94; if(mos){ vec2 cu=vMos.xy+vec2(vL.x/seat/seats,vL.z/stp/rows)*vMos.zw; float w0=uMosK.z<.5?cu.x:1.-cu.x, ca=clamp(uMosK.x*1.8-w0*.7-.05,0.,1.); fc=mix(fc,texture2D(uMos,vec2(cu.x,cu.y*.5+(clamp(uMosK.y*1.7-cu.y*.6,0.,1.)<.5?0.:.5))).rgb*.95,step(.5,ca)); } C=mix(C,fc*fa,thin); A=mix(A,fa,thin); if(uOpt.z>0.&&h.w<uOpt.z*.4) E+=thin*vec3(.82,.91,1.)*.8; }
+  if(thin>.01){ vec4 h=fh(floor(vL.xz/vec2(seat,stp))+vSec.z); float gm=smoothstep(.5,1.4,px); vec3 me=mix(vec3(.27,.24,.22),uCA[g]*.8+uCB[g]*.2,club), one=mix(fplain(h.z),h.y<.8?uCA[g]:uCB[g],step(h.w,club)); vec3 fc=mix(one,me,gm)*(.62+.035*vChorus);
+    // Só cabe a cor média no último anel. A cor de fora do cachecol sobe com o setor.
+    if(vChorus>0.&&club>0.) fc=mix(fc,uCB[g]*.65,.13*club*vChorus);
+    float fa=want*.94; if(mos){ vec2 cu=vMos.xy+vec2(vL.x/seat/seats,vL.z/stp/rows)*vMos.zw; float w0=uMosK.z<.5?cu.x:1.-cu.x, ca=clamp(uMosK.x*1.8-w0*.7-.05,0.,1.); fc=mix(fc,texture2D(uMos,vec2(cu.x,cu.y*.5+(clamp(uMosK.y*1.7-cu.y*.6,0.,1.)<.5?0.:.5))).rgb*.95,step(.5,ca)); } C=mix(C,fc*fa,thin); A=mix(A,fa,thin); if(uOpt.z>0.&&h.w<uOpt.z*.4) E+=thin*vec3(.82,.91,1.)*.8; }
   if(A<.004) discard; float lit=vMet.z>.5?uSky.y:1.; diffuseColor=vec4(C/A*lit,A); totE=E+C/A*uSky.z*lit;
 }`;
 
@@ -140,6 +158,7 @@ export class Far {
     const v4 = (a = 0, b = 0, c = 0, d = 0) => new THREE.Vector4(a, b, c, d), c3 = () => new THREE.Color(); this.atlas = new Atlas(o.atlas || 2048); this.pal = new THREE.DataTexture(new Uint8Array(SLOTS * 6 * 4), SLOTS, 6, THREE.RGBAFormat); this.pal.magFilter = this.pal.minFilter = THREE.NearestFilter; this.pal.needsUpdate = true;
     const blank = this.blank = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat); blank.needsUpdate = true;
     this.U = {
+      uChorus: { value: [v4(), v4(), v4()] },
       uAt: { value: null }, uPal: { value: this.pal }, uMos: { value: blank }, uT: { value: 0 }, uBeat: { value: 0 }, uPix: { value: 0.001 }, uTex: { value: new THREE.Vector3(47, 64, 0) },
       uNow: { value: [v4(0.5, 5, 0, 0), v4(0.5, 5, 0, 0), v4(0, 5, 0, 0)] },   // fração sentada, troca de pose (s), animação (0 a 1), atraso para perceber (s)
       uOld: { value: [v4(0.5, 5, 0, 0), v4(0.5, 5, 0, 0), v4(0, 5, 0, 0)] }, uSw: { value: [v4(-99, 0, 0, 0), v4(-99, 0, 0, 0), v4(-99, 0, 0, 0)] },   // hora da mudança, de onde a notícia parte (x, z), segundos por metro

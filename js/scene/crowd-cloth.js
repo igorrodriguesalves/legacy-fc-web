@@ -1,5 +1,6 @@
 // Panos da arquibancada: bandeiras em mastro de bambu, o bandeirão que desenrola sobre o setor e as faixas penduradas.
 import * as THREE from './three.js';
+import { CHORUS } from './crowd-chorus.js';
 import { lum } from './geo.js';
 import { solid } from './props.js';
 
@@ -15,11 +16,17 @@ export class Flags {
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const a = b + j * (W + 1) + i, c = a + W + 1; I.push(a, a + 1, c + 1, a, c + 1, c); }
     const g = this.geo = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('aCloth', new THREE.Float32BufferAttribute(A, 3)); g.setIndex(I);
     this.A = {}; for (const [k, n] of [['aC1', 3], ['aC2', 3], ['aF', 4]]) { this.A[k] = new THREE.InstancedBufferAttribute(new Float32Array(max * n), n); g.setAttribute(k, this.A[k]); }
-    this.U = { uT: { value: 0 }, uBeat: { value: 0 }, uWave: { value: new THREE.Vector3(0.3, 0.3, 0.3) }, uUp: { value: new THREE.Vector3(1, 1, 1) }, uFurl: { value: 0 }, uHole: { value: new THREE.Vector4() } }; this.mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+    this.U = { uChorus: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, 0, 0)) }, uT: { value: 0 }, uBeat: { value: 0 }, uWave: { value: new THREE.Vector3(0.3, 0.3, 0.3) }, uUp: { value: new THREE.Vector3(1, 1, 1) }, uFurl: { value: 0 }, uHole: { value: new THREE.Vector4() } }; this.mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
     this.mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.U);
-      s.vertexShader = `attribute vec3 aCloth; attribute vec3 aC1; attribute vec3 aC2; attribute vec4 aF; uniform float uT; uniform float uBeat; uniform vec3 uWave; uniform vec3 uUp; uniform float uFurl; uniform vec4 uHole; varying vec3 vF; varying vec3 vC1; varying vec3 vC2; varying float vPat; vec3 fPos;\n` + s.vertexShader.replace('#include <beginnormal_vertex>', `
+      s.vertexShader = CHORUS + `attribute vec3 aCloth; attribute vec3 aC1; attribute vec3 aC2; attribute vec4 aF; uniform float uT; uniform float uBeat; uniform vec3 uWave; uniform vec3 uUp; uniform float uFurl; uniform vec4 uHole; varying vec3 vF; varying vec3 vC1; varying vec3 vC2; varying float vPat; vec3 fPos;\n` + s.vertexShader.replace('#include <beginnormal_vertex>', `
         vec3 objectNormal=normal; { float side=aF.y, w=side<.5?uWave.x:side<1.5?uWave.y:uWave.z, up=side<.5?uUp.x:side<1.5?uUp.y:uUp.z, ph=aF.x, sp=1.5, a=side>1.5?uBeat*.7854*(1.+step(.5,fract(ph)))+ph*.12:uT*sp*aF.w+ph, len=aF.z*1.55, fw=aF.z, fh=aF.z*.68, u=aCloth.y, v=aCloth.z;
+          // O mastro acompanha o setor com um pequeno atraso e o pano vem por último.
+          vec3 site=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
+          float call=terrace(int(side+.5),site,uT-.085,uBeat-.17);
+          float raise=max(call,0.);
+          up=clamp(up+min(0.,call)*(.2+.12*aF.w),0.,1.);
+          a+=call*.34*aF.w;
           float sw=sin(a), cw=cos(a), dir=cw/sqrt(cw*cw+.09); vec3 q=position;
           if(aCloth.x<.5) q.y*=len; else {
             // A ponta atrasa na troca de direção do mastro. A dobra percorre o pano até alcançar a bainha.
@@ -29,8 +36,8 @@ export class Flags {
             q=vec3(-mix(dir,pull,u)*u*fw*(.93-.06*w),len-.06-(1.-v)*fh+edge*fh*(.085*sin(kk)-.29+.19*w),fw*(r+(1.-abs(pull))*u*.72));
             objectNormal=normalize(vec3(dr*pull,.12+.28*cos(fold),1.));
           }
-          float az=sw*(.16+.62*w), ax=(1.-up)*1.35+.12*sin(a*2.); float c=cos(az), s=sin(az); q.xy=vec2(c*q.x+s*q.y,-s*q.x+c*q.y); objectNormal.xy=vec2(c*objectNormal.x+s*objectNormal.y,-s*objectNormal.x+c*objectNormal.y); c=cos(ax); s=sin(ax); q.yz=vec2(c*q.y-s*q.z,s*q.y+c*q.z); vec2 hd=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xz-uHole.xy; q.y+=1.15*up-(len+1.2)*max(side<.5?uFurl:0.,uHole.w*(1.-smoothstep(uHole.z+1.2,uHole.z+2.6,length(hd)))); fPos=q; // desce no mosaico e em volta do clarão
- vF=aCloth; vC1=aC1; vC2=aC2; vPat=float(gl_InstanceID%8); }`).replace('#include <begin_vertex>', 'vec3 transformed=fPos;');
+          float az=sw*(.16+.62*w)*(1.-.42*raise), ax=(1.-up)*1.35+.12*sin(a*2.); float c=cos(az), s=sin(az); q.xy=vec2(c*q.x+s*q.y,-s*q.x+c*q.y); objectNormal.xy=vec2(c*objectNormal.x+s*objectNormal.y,-s*objectNormal.x+c*objectNormal.y); c=cos(ax); s=sin(ax); q.yz=vec2(c*q.y-s*q.z,s*q.y+c*q.z); vec2 hd=site.xz-uHole.xy; q.y+=(1.15+.24*raise)*up-(len+1.2)*max(side<.5?uFurl:0.,uHole.w*(1.-smoothstep(uHole.z+1.2,uHole.z+2.6,length(hd)))); fPos=q; // desce no mosaico e em volta do clarão
+ vF=aCloth; vC1=aC1; vC2=aC2; vPat=float(gl_InstanceID%12); }`).replace('#include <begin_vertex>', 'vec3 transformed=fPos;');
       s.fragmentShader = `varying vec3 vF; varying vec3 vC1; varying vec3 vC2; varying float vPat;\n` + s.fragmentShader.replace('#include <color_fragment>', `
         { float u=vF.y, v=vF.z, k; if(vF.x<.5) diffuseColor.rgb=vec3(.62,.42,.16); else {
           vec2 p=abs(vF.yz-.5); float hem=max(p.x,p.y), edge=clamp(fwidth(u)+fwidth(v),.002,.1);
@@ -41,7 +48,11 @@ export class Flags {
           else if(vPat<4.5) k=step(.5,fract(u*2.5));
           else if(vPat<5.5) k=mod(floor(u*6.)+floor(v*4.),2.);
           else if(vPat<6.5) k=step(.35,p.y)+step(abs(p.x+.64*p.y-.22),.085);
-          else k=step(abs(u-.95*p.y-.36),.115);
+          else if(vPat<7.5) k=step(abs(u-.95*p.y-.36),.115);
+          else if(vPat<8.5) k=step(abs(p.x+1.4*p.y-.33),.095);
+          else if(vPat<9.5) k=step(p.y,.21)*step(.13,p.y)+step(p.x,.145)*step(p.y,.13);
+          else if(vPat<10.5) k=step(abs(p.y-.36*p.x-.12),.085);
+          else k=step(.07,abs(length(vec2(p.x,p.y*.68))-.2))*step(p.x,.38);
           vec3 ink=mix(vC1,vC2,min(1.,k));
           float stitch=(1.-smoothstep(.006,.006+edge,abs(hem-.458)))*(1.-smoothstep(.015,.06,edge));
           diffuseColor.rgb=mix(ink,vec3(.93,.88,.74),.58*stitch)*mix(1.,.69,step(.475,hem));

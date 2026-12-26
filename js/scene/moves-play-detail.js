@@ -54,6 +54,47 @@ group('pass-long pass-switch pass-through cross-run cross-low cross-outside shot
   p[C.hp] += 7 * reach - 15 * chase; p[C.hy] -= m * 13 * chase;
 });
 
+// No último passo, o braço de apoio aponta à frente. Quando o pé cruza a
+// bola, o ombro desse lado recua e a outra mão passa à frente, com atraso.
+// O tempo é o da ficha, mesmo com a aproximação encurtada ou em câmera lenta.
+group('shot-instep shot-long shot-placed shot-half-volley shot-no-bounce', finish);
+group('fk-over fk-over-2 fk-over-5 fk-power fk-power-3 fk-low fk-dry fk-dry-5', finish);
+group('pen-power pen-power-3 pen-placed pen-placed-2 pen-stutter pen-low', finish);
+function finish(p, w, A, l, r) {
+  const m = A.m, t = (A.t - A.contact) / A.vt, S = A.spec;
+  const hard = !!S.jump, dry = S.hit === 'instep' && !hard, pause = A.name === 'pen-stutter';
+  if (pause) {
+    // Paradinha. Espia o goleiro por cima do ombro antes de soltar a chapa.
+    const wait = hit(w, t, -.5, .24, .23);
+    p[C.hy] += 26 * m * wait; p[C.hp] -= 9 * wait;
+    arm(p, r, wait, -18, 18, -12, 12, 21);
+  }
+  if (t < -.38) return;
+  const load = hit(w, t, -.115, .26, .17), snap = hit(w, t, .105, .155, .19);
+  arm(p, l, load, 13, -23, 18, 11, -18);
+  arm(p, r, load, -4, 13, 11, -13, 16);
+  p[C.sy] += m * (4 * snap - 11 * load); p[C.sr] -= m * (5 * load - 4 * snap);
+  // Na pancada o impulso dura até o pouso. A folha seca trava antes e a
+  // chapa termina com os braços mais abertos para se equilibrar num pé só.
+  const land = hard ? S.jump[1] - S.c : dry ? .21 : .31;
+  const arc = hit(w, t, .165, .215, land + .035);
+  const trail = hit(w, t, .235, .255, land + .045);
+  const reach = hard ? 1 : dry ? .56 : pause ? .48 : .78;
+  arm(p, l, arc, -45 * reach - p[l], 50 - 10 * reach - p[l + 1], 48 - p[l + 3], -16, 18);
+  arm(p, r, trail, 34 * reach - p[r], 70 - 25 * reach - p[r + 1], 43 - p[r + 3], 13, -22);
+  const brace = hit(w, t, land + .09, .17, .21);
+  arm(p, l, brace, 4, 23, -18, 9, -14);
+  arm(p, r, brace, 9, -8, 23, -11, 15);
+  p[C.sp] += (hard ? 7 : 4) * brace - 4 * load;
+  // O queixo sobe antes de o peito se endireitar. Compensa também a curva
+  // da corrida de cobrança para manter o rosto virado para a linha do chute.
+  const see = smooth(t / .285), watch = w * smooth((t + .38) / .27);
+  const turn = (A.K?.w || 0) * 180 / Math.PI + p[C.ry] + p[C.sy];
+  p[C.hy] += watch * (m * (see - 1) * 7 - turn - p[C.hy]);
+  const pitch = (1 - see) * (hard ? 39 : 31) + see * (A.name === 'shot-long' ? -2 : S.turn ? 5 : 2);
+  p[C.hp] += watch * smooth((t + .1) / .14) * (pitch - p[C.rp] - p[C.sp] - p[C.hp]);
+}
+
 // O domínio amortece a chegada. Depois do toque o olhar procura o próximo passe.
 group('trap-inside trap-sole trap-instep trap-outside trap-run trap-thigh flick-up sole-roll shield-hold', (p, w, t, c, l, r, m) => {
   const brace = hit(w, t, c, Math.max(.14, c), .23), scan = hit(w, t, c + .27, .2, .32);
@@ -126,5 +167,10 @@ export function gestureDetail(a, A, w) {
   const fn = gestures[A.name];
   if (!fn || a.holding || a.holdW > .01 || a.P[C.gnd] > 0) return;
   const m = A.m, k = w * a.soft * (A.o.plain ? 1 : .82 + .28 * a.rnd);
-  fn(a.P, k, A.t, A.contact, m > 0 ? C.Ls : C.Rs, m > 0 ? C.Rs : C.Ls, m, A.name, A.spec?.side || 1, A.o.style);
+  const l = m > 0 ? C.Ls : C.Rs, r = m > 0 ? C.Rs : C.Ls;
+  if (fn === finish) {
+    if (a.soft === 1) finish(a.P, Math.min(k, 1), A, l, r);
+    return;
+  }
+  fn(a.P, k, A.t, A.contact, l, r, m, A.name, A.spec?.side || 1, A.o.style);
 }

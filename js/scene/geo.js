@@ -321,6 +321,6 @@ export function makeMaterials() {
     net: new THREE.MeshBasicMaterial({ ...S, map: tex, transparent: true, opacity: 0.75, depthWrite: false }),
     flag,
   };
-  const sky = { night: { value: 0 }, glow: { value: 0 }, wet: { value: 0 } };   // hora e tempo (sky.js): noite de 0 a 1, janelas e postes acesos, chão molhado
+  const sky = { banks: { value: 0 }, cloud: { value: 0 }, drift: { value: 0 }, night: { value: 0 }, glow: { value: 0 }, wet: { value: 0 } };   // hora e tempo (sky.js): noite de 0 a 1, janelas e postes acesos, chão molhado
   return { ...M, time, near, sky, lawn, dispose() { tex.dispose(); Object.values(M).forEach((m) => m.dispose()); } };
 }

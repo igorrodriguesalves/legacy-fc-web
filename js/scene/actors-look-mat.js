@@ -247,7 +247,17 @@ export function lookMat(U, perto) {
     s.fragmentShader = PINTA + s.fragmentShader.replace('#include <color_fragment>', 'pinta(); diffuseColor.rgb=K;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=Rg;').replace('#include <normal_fragment_maps>', BUMP)
       .replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse*=mix(1.,vSun,.8); reflectedLight.directSpecular*=vSun; { float ao=clamp(vX.x,.2,1.)*mix(1.,.55+.45*vSun,.55); reflectedLight.indirectDiffuse*=ao; }')
       .replace('#include <opaque_fragment>', '{ float f=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.5); outgoingLight+=(K*.55+.03)*vec3(.62,.74,.86)*f*.75; outgoingLight+=Pele*K*vec3(.045,.014,.007); }\n#include <opaque_fragment>');
-  }; m.customProgramCacheKey = () => 'ator-pintado-' + (perto ? 1 : 0); return m;
+    // A segunda fileira de refletores recorta o ombro e ilumina o lado
+    // que fica de costas para a luz principal nas tomadas de transmissão.
+    if (U.uBanks) s.fragmentShader = 'uniform float uBanks;\n' + s.fragmentShader.replace(
+      '#include <opaque_fragment>', `if (uBanks > .001) {
+        vec3 n = inverseTransformDirection(normal,viewMatrix);
+        float side = abs(n.z)*.60+abs(n.x)*.38+max(0.,n.y)*.48;
+        float rim = 1.-saturate(dot(normal,normalize(vViewPosition)));
+        outgoingLight += uBanks*(K*.23+.009)*vec3(.84,.94,1.)*side*(.87+1.5*rim*rim);
+      }
+      #include <opaque_fragment>`);
+  }; m.customProgramCacheKey = () => 'ator-pintado-' + (perto ? 1 : 0) + (U.uBanks ? '-campo' : ''); return m;
 }
 /** Sombra do sol no gramado (mesmo truque de actors-body.js: achata a malha e escreve a profundidade do plano). */
 export function castMat(U) {

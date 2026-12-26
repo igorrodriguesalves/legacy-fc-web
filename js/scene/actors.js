@@ -28,6 +28,7 @@
 // (ligado sozinho por `catch`, desligado por `punt`, `roll-out` e `throw-in`); capture()/playback(a, b, t) gravam e reexibem poses para o replay; setSun(dx, dz); bpm.
 import * as THREE from './three.js';
 import { C as rgb, rng } from './geo.js';
+import { bankContact } from './stadium-banks.js';
 import { BONES, BW, LW, BIND, SLOT, HAIRS, PROPS, EXTRAS, propSet, V_CAP, V_BEARD, V_CREST, bodyGeo, shadowGeo, decalGeo, propGeo, makeMats, shadowPlane, digitsTexture, SponsorAtlas } from './actors-body.js';
 import { Look } from './actors-look.js';
 import { appearanceOf } from './appearance.js';
@@ -56,11 +57,12 @@ const ortho = (m) => { let x = m[0], y = m[3], z = m[6], l = 1 / (Math.hypot(x, 
 const T0 = m3(), T1 = m3(), T2 = m3(), V0 = [0, 0, 0], V1 = [0, 0, 0], V2 = [0, 0, 0];
 
 export class Actors {
-  constructor({ count = 26, height = 1.9, time = { value: 0 }, reducedMotion = false } = {}) {
+  constructor({ count = 26, height = 1.9, banks = null, time = { value: 0 }, reducedMotion = false } = {}) {
     this.count = count; this.scale = height / 1.8; this.time = time; this.soft = reducedMotion ? 0.4 : 1; this.bpm = 126; this.ballRadius = 0.2; this.clock = 0; this.dead = false;
     const g = this.group = new THREE.Group(), n = Math.max(1, count); g.name = 'atores';
     this.boneData = new Float32Array(n * BW * 4); this.lookData = new Float32Array(n * LW * 4); const tex = (d, w) => { const t = new THREE.DataTexture(d, w, n, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; };
     this.tBone = tex(this.boneData, BW); this.tLook = tex(this.lookData, LW); this.tDigits = digitsTexture(); this.brands = new SponsorAtlas();
+    this.banks = banks;
     this.U = { tBone: { value: this.tBone }, tLook: { value: this.tLook }, tDigits: { value: this.tDigits }, tSponsor: { value: this.brands.tex }, uTime: time, uSun: { value: new THREE.Vector2(0.81, -0.88) }, uAlpha: { value: 0.36 } };
     const M = this.mats = makeMats(this.U), G = this.geos = { decal: decalGeo(n) }; let old = null; Object.defineProperty(G, 'body', { enumerable: false, get: () => old || (old = bodyGeo(1)) }); // malha simples de conferência, montada só se tools/tiras.mjs pedir
     this.sets = [null, null, null, null]; const mesh = this.mesh = (geo, mat, order, name) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; m.name = name; g.add(m); return m; };
@@ -68,6 +70,7 @@ export class Actors {
     // Sombra de contato, macia, sob cada um.
     const cv = document.createElement('canvas'); cv.width = cv.height = 64; const q = cv.getContext('2d'), k = q.createRadialGradient(32, 32, 2, 32, 32, 32); k.addColorStop(0, 'rgba(10,24,18,.62)'); k.addColorStop(0.5, 'rgba(10,24,18,.3)'); k.addColorStop(1, 'rgba(10,24,18,0)'); q.fillStyle = k; q.fillRect(0, 0, 64, 64);
     this.tBlob = new THREE.CanvasTexture(cv); this.mBlob = new THREE.MeshBasicMaterial({ map: this.tBlob, transparent: true, depthWrite: false, toneMapped: false }); const pg = this.gBlob = new THREE.PlaneGeometry(1, 1); pg.rotateX(-Math.PI / 2); this.blob = new THREE.InstancedMesh(pg, this.mBlob, n); this.blob.frustumCulled = false; this.blob.renderOrder = 1; this.blob.count = 0; g.add(this.blob);
+    if (banks) bankContact(this.mBlob, banks);
     this.a = Array.from({ length: count }, (_, i) => this.make(i)); this.a.forEach((a, i) => { this.setLook(i, {}); a.active = false; });
   }
   make(i) {

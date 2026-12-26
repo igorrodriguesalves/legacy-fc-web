@@ -5,6 +5,7 @@
 //   gente    bateria, porta-bandeiras (actors.js), vendedores e pessoal de serviço, perto da câmera.
 // Ao descer a câmera, as fileiras da frente passam de uma camada para a outra pessoa por pessoa; em corte seco, na hora.
 // Sem stadium.spots.sectors (estádio antigo), tudo volta a ser crowd.js. O espetáculo (mosaico, bandeirão, papel, luzes) está em crowd-show.js.
+import { response } from './crowd-chorus.js';
 import * as THREE from './three.js';
 import { rng } from './geo.js';
 import { solid } from './props.js';
@@ -51,6 +52,7 @@ class RealLife extends Life {
 export class Atmosphere extends Base {
   constructor(o = {}) {
     super(o); this.real = false; this.porte = 0; this.sectors = []; this.low = []; this.far = new Far(); this.far.mesh.visible = false; this.group.add(this.far.mesh); this.flags.dispose(); this.flags = new Flags(170); this.flags.U.uHole = this.mass.U.uHole; this.group.add(this.flags.mesh);
+    this.flags.U.uChorus = this.far.U.uChorus; this.brain.chorus = this.far.U.uChorus.value;
     // A massa articulada é desenhada depois da de longe: quem está nela está sempre na frente.
     { const M = this.mass, W = this.walkMat = M.mat.clone(); W.onBeforeCompile = (s) => { M.mat.onBeforeCompile(s); s.uniforms.uIn = { value: 2 }; }; W.customProgramCacheKey = M.mat.customProgramCacheKey; M.walk.mesh.material = W; }
     this.mass.mat.transparent = true; for (const q of [this.mass.far, this.mass.near]) q.mesh.renderOrder = 2; this.show = new Show(this); this.group.add(this.show.group);
@@ -61,6 +63,7 @@ export class Atmosphere extends Base {
   _life(real) { const want = real ? RealLife : Life; if (this.life.constructor !== want) { this.life.dispose(); this.life = new want(this); } }
 
   fill(spots, origin, home, away, fraction = 0.5, opts = {}) {
+    for (const q of this.far.U.uChorus.value) q.w = 0;
     const S = spots?.sectors; if (!Array.isArray(S) || !S.length) { this.brain.newsSpeed = 26; this.real = false; this.far.mesh.visible = false; this.show.off(); this._life(false); for (const q of [this.mass.far, this.mass.near]) q.mesh.visible = true; return Array.isArray(spots) ? super.fill(spots, origin, home, away, fraction, opts) : 0; }
     if (this.dead || !home || !away) return 0; this.real = true; this.brain.newsSpeed = SOUND; this._life(true); this.args = [spots, origin, home, away, fraction, opts]; if ('atmosphere' in opts) this.setAtmosphere(opts.atmosphere, opts, true); this.sky = opts.sky || this.sky;
     const A = this.A, empty = !!A?.closedDoors, lone = empty || (!!A && !A.awayFans), hype = A?.hype || 0, hint = this.hint = spots.hint || {}, lv = this.porte = clamp(Math.round(opts.level ?? 3), 0, 6), { x: ox = 0, z: oz = 0, y: oy = 0 } = origin || {}, f = clamp(+fraction || 0, 0.03, 1), r = rng(1234 + lv * 17); this.level = Math.min(5, lv); this.f = f;
@@ -169,8 +172,13 @@ export class Atmosphere extends Base {
   /** Humor da massa de longe, só quando muda. */
   _moods(snap = false) {
     const A = this.A, I = A ? clamp(this.intensity + 0.16 * A.hype + 0.1 * A.tension) : this.intensity, B = this.brain, far = this.far; for (let g = 0; g < 3; g++) {
-      const s = this.side[g]; let n = s.name; if (g === 2 && (n === 'base' || n === 'support' || n === 'attack' || n === 'party')) n = Math.floor(this.beat / 64) % 3 === 2 && n !== 'party' ? 'sway' : 'sing'; else if (g === 0 && A?.protest && (n === 'base' || n === 'attack')) n = 'boo'; if (this.sitTo > 0.5) n = 'rest'; const key = `${n}|${Math.round(I * 5)}`; if (key === this.fk[g]) continue;
+      const s = this.side[g]; let n = s.name; if (g === 2 && (n === 'base' || n === 'support' || n === 'attack' || n === 'party')) n = Math.floor(this.beat / 64) % 3 === 2 && n !== 'party' ? 'sway' : 'sing'; else if (g === 0 && A?.protest && (n === 'base' || n === 'attack')) n = 'boo'; if (this.sitTo > 0.5) n = 'rest'; const key = `${n}|${Math.round(I * 5)}${A?.protest ? '|p' : ''}`; if (key === this.fk[g]) continue;
       const same = far.name[g] === n && !!this.fk[g], run = n === 'goal' || n === 'lost'; this.fk[g] = key; far.mood(g, n, { I, same, snap, x: s.ox || this.o.x, z: s.oz || this.o.z, speed: run && (s.ox || s.oz) ? SOUND : 0 });
+      // Uma ficha por grupo. A troca de intensidade não reinicia o relógio da onda.
+      const lead = g === 1 ? this.spot[1] : this.sec;
+      const x = run ? s.ox : this.o.x + (lead?.cx ?? lead?.x ?? 0);
+      const z = run ? s.oz : this.o.z + (lead?.cz ?? lead?.z ?? 0);
+      far.U.uChorus.value[g].set(far.U.uSw.value[g].x, x, z, response(n, g, A, I, this.reduced));
       far.turned(g, (s.prot || 0) * 0.55);
     } void B;
   }
@@ -193,8 +201,10 @@ export class Atmosphere extends Base {
       const s = this.side[i], was = s.wave; if (s.wave < 90) s.wave += dt; if (was < 0.35 && s.wave >= 0.35) change = true; if (s.left > 0) { s.left -= dt; if (s.left <= 0) { const n = NEXT[s.name]; s.name = n || 'base'; s.left = n ? HOLD[n] : 0; change = true; } } this._target(s);
       const c = s.cur, to = s.to, snap = s.wave < 0.1 ? 1 : e; for (let k = 0; k < 7; k++) c[k] += (to[k] - c[k]) * snap; s.sNow = (s.sNow || 0) + ((s.still || 0) - (s.sNow || 0)) * e; s.pNow = (s.pNow || 0) + ((s.prot || 0) - (s.pNow || 0)) * e * 0.6; U.uP.value[i].set(sway * c[0] * (i === 2 ? 0.073 : 0.025), 0, s.sNow, s.pNow); const w = c[6] * calm * (1 - 0.8 * s.pNow), up = clamp(0.25 + c[6] * 3) * (1 - 0.75 * s.pNow) * (i === 2 ? 1 - 0.95 * this.show.cards : 1); F.uWave.value.setComponent(i, w); F.uUp.value.setComponent(i, up);
     }
+    // A fileira da frente escolhe o gesto com o mesmo sinal da arquibancada de cima.
+    this._moods();
     F.uT.value = t * calm; F.uBeat.value = this.beat; const I = this.brain.I = this.A ? clamp(this.intensity + 0.16 * this.A.hype + 0.1 * this.A.tension) : this.intensity; this.brain.bps = this.bps; this.brain.update(dt, t, this.beat); this.walkers.update(dt, t); this.life.update(dt); this.banners.U.uT.value = t * calm; F.uFurl.value = this.show.furl; U.uMosaic.value = this.show.cards < 0.01 ? 0 : this.show.cards;
-    this._moods(); this._flow(dt); this._layers(dt); far.update(t, this.beat); far.U.uSky.value.x = this.reduced ? 0.45 : 1; far.U.uHole.value.copy(U.uHole.value); { const s = this.sec, O = far.U.uOrg.value; if (s) O.set(this.o.x + s.cx - s.n[0] * 6, this.o.z + s.cz - s.n[1] * 6, this.side[0].name === 'base' || this.side[0].name === 'attack' || this.side[0].name === 'support' ? (10 + 34 * I) * (0.5 + (this.A?.organized ?? 0.5)) : 0, 0); else O.z = 0; }
+    this._flow(dt); this._layers(dt); far.update(t, this.beat); far.U.uSky.value.x = this.reduced ? 0.45 : 1; far.U.uHole.value.copy(U.uHole.value); { const s = this.sec, O = far.U.uOrg.value; if (s) O.set(this.o.x + s.cx - s.n[0] * 6, this.o.z + s.cz - s.n[1] * 6, this.side[0].name === 'base' || this.side[0].name === 'attack' || this.side[0].name === 'support' ? (10 + 34 * I) * (0.5 + (this.A?.organized ?? 0.5)) : 0, 0); else O.z = 0; }
     { const q = far.U.uOla2.value, p = far.U.uOla.value; if (q.w > 0.5 && t > p.z + q.x * p.w + 3) q.w = 0; } this.show.update(dt, t, this.beat); this.flags.mesh.visible = this.show.cards < 0.96;
     const G = this.raiz.smokeAt; if (G.length && !this.A?.closedDoors) { this.smokeT -= dt; if (this.smokeT <= 0) { this.smokeT = 0.32; for (const q of G) this.fx.puff(this.o.x + q[0], q[1], this.o.z + q[2]); } } this.raiz.update(dt);
     if (change) this._stances(); if (this.actors && this.view.k > 0) { try { this.actors.bpm = this.bps * 60; if (!this.reduced) this.actors.clock = this.beat / this.bps - dt; this.actors.update(dt); } catch (err) { console.warn('Torcida: atores desligados,', err?.message || err); this._dropActors(); } }

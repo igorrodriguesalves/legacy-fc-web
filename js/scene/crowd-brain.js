@@ -1,6 +1,7 @@
 // O juízo da torcida: quem é cada pessoa e o que ela faz agora. Cada uma tem temperamento, atraso, lugar no degrau e vizinhos, e escolhe um gesto por vez
 // (crowd-clips.js) conforme o humor do lado dela, que vem de crowd.js. Quem está no meio de um gesto não gasta nada: só acorda na hora de decidir de novo.
 // Módulo sem desenho: escreve nas camadas de crowd-mass.js (Layer.clip, Layer.go) e nada mais.
+import { scarfTiming } from './crowd-chorus.js';
 import { C, rng } from './geo.js';
 import { SKINS } from './people.js';
 import { ID, CLIPS } from './crowd-clips.js';
@@ -189,6 +190,16 @@ export class Brain {
     if (ty === TYPE.radio && m !== 'goal' && m !== 'rest' && m !== 'hands' && r() < 0.8) { this._set(i, sit ? ID['sit-radio'] : ID.radio, t, dur * 1.4, fade); return; } if (ty === TYPE.cold && r() < 0.6 && !(m === 'hands' || m === 'rest')) { this._set(i, m === 'goal' || m === 'win' ? ID.applaud : sit ? ID['sit-cross'] : ID.cross, t, dur * 1.3, fade); return; }
     if (ty === TYPE.couple && (m === 'base' || m === 'support' || m === 'party') && !sit && r() < 0.6) { const j = this.mate[i], right = this.R[i] === j; this._set(i, right ? ID.couple : ID['couple-in'], t, dur, 0.6, { mir: !right }); return; }
     if (sit) { this._set(i, this._pick(SIT[W[0]], f, can), t, dur, fade); return; }
+    if (can & CAN.scarf && !this.reduced && this.chorus?.[g].w > 0 && (m === 'goal' || SING.has(m))) {
+      const signal = this.chorus[g];
+      if (fr(this.rn[i]*11.3 + Math.floor(this.beat/16)*.38) < Math.min(.67, .72*signal.w)) {
+        const timing = scarfTiming(this.P[i], signal, s.wave);
+        if (timing) {
+          this._set(i, m === 'goal' ? ID['scarf-echo'] : ID['scarf-call'], t, dur, fade, timing);
+          return;
+        }
+      }
+    }
     // Coreografia: a organizada segue o puxador; no resto, quem é mais animado entra no embalo.
     if (SING.has(m)) { const c = this.chant[g]; if (r() < (g === 2 ? 0.84 - (m === 'attack' || m === 'worry' ? 0.35 : 0) : f * f * (m === 'party' ? 0.9 : 0.55 + 0.4 * I)) && !((NEED[CLIPS[c.id].name] || 0) & ~can)) { this._set(i, c.id, t, Math.min(Math.max(1.2, c.end - t), 6 + 5 * r()), 0.4, { mir: CLIPS[c.id].beats === 4 ? false : undefined }); return; } }
     let id = this._pick(STAND[W[1]], m === 'goal' || m === 'jeer' ? clamp(f + 0.25, 0, 1) : f, can);

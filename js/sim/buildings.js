@@ -1,4 +1,4 @@
-import { BALANCE, BUILDING_IDS, NETS } from './constants.js';
+import { BALANCE, BUILDING_IDS, LIFE, NETS } from './constants.js';
 import { divisionText } from './league.js';
 import { worldRules } from './world-core.js';
 import { addNews, book, brl, fail, niceMoney, own, thousands } from './util.js';
@@ -47,7 +47,7 @@ export const BUILDINGS = {
     weeks: [0, 1, 3, 4],
     upkeep: [0, 40, 400, 4000],
     division: [0, 0, 1, 2],
-    effect: (level) => (level ? `Energia por semana: +${level * 2}; cansaço no jogo: -${level * 5}%` : 'Recuperação de energia: básica'),
+    effect: (level) => (level ? `Energia por semana: +${level * LIFE.gymRecovery}; cansaço no jogo: -${level * 5}%` : 'Recuperação de energia: básica'),
   },
   medical: {
     name: 'Departamento médico',

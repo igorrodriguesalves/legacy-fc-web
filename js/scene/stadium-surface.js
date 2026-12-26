@@ -5,7 +5,8 @@ import { quality, onQuality } from './quality.js';
 
 const GRAIN = `
 uniform sampler2D uFieldGrain;
-uniform float uFieldLevel, uFieldWet, uFieldNight;
+uniform float uFieldLevel, uFieldWet, uFieldNight, uBanks;
+uniform float uCloudCover, uDrift, uClock;
 vec3 finishField(vec3 c, vec2 p, out float sheen) {
   vec2 a = abs(p);
   vec4 grain = texture2D(uFieldGrain, mat2(.72,.48,-.48,.72)*p*.12);
@@ -38,7 +39,23 @@ vec3 finishField(vec3 c, vec2 p, out float sheen) {
   vec3 soil = mix(clay,leaf,green)*(1.-.13*club*rim+.105*club*uFieldNight*pool);
   soil *= 1.-uFieldWet*vec3(.20,.145,.10);
   sheen = (1.-lime)*uFieldWet*mix(.45,1.,smoothstep(.22,.83,zone.g+grain.g*.3));
-  return mix(soil,c*(1.+.17*(tips.r-.5)),lime);
+  // Sol entre nuvens. A sombra ocupa vários metros de cada vez, corre na
+  // direção do vento e alcança a cal e o gramado no mesmo instante.
+  vec3 color = mix(soil,c*(1.+.17*(tips.r-.5)),lime);
+  if (uFieldNight < .99 && uCloudCover < .96) {
+    vec2 wind = vec2(1., .45) * (uClock * uDrift);
+    float billow = texture2D(uFieldGrain,p*vec2(.006,.007)+wind+.35).g;
+    float over = smoothstep(.44,.65,billow*.88 + zone.g*.12);
+    float shade = (1.-uFieldNight)*(1.-smoothstep(.48,.96,uCloudCover));
+    color *= 1.+(vec3(.082,.069,.044)-vec3(.285,.228,.132)*over)*shade;
+  }
+  // As quatro zonas de luz se encontram no corredor central. A grama
+  // recém-cortada devolve mais luz na direção do rolo.
+  float stripe = sin((p.x+52.5)*.53856);
+  float nap = stripe * inversesqrt(.067 + stripe*stripe);
+  color *= 1. + green*club*(1.-lime)*.052*nap;
+  color *= 1. + uBanks*(.16+.09*pool-.11*rim);
+  return color;
 }
 `;
 
@@ -49,6 +66,7 @@ export function fieldShader(s, mats, level, texture, count = 0, R = REAL) {
   Object.assign(s.uniforms, {
     uFieldLevel: { value: level }, uFieldGrain: { value: texture() },
     uFieldNight: mats.sky.night, uFieldWet: mats.sky.wet,
+    uBanks: mats.sky.banks, uCloudCover: mats.sky.cloud, uDrift: mats.sky.drift, uClock: mats.time,
   });
   if (count) {
     s.uniforms.uFieldCount = { value: count };
@@ -68,6 +86,14 @@ export function fieldShader(s, mats, level, texture, count = 0, R = REAL) {
       vec3 eye = normalize(vViewPosition);
       float skim = 1. - min(1.,abs(dot(normal,eye)));
       outgoingLight += vec3(.042,.061,.082)*grassLight*skim*skim*(1.-.55*uFieldNight);
+      if (uBanks > .001) {
+        // Reflexos partidos nas folhas úmidas. A direção muda junto com a câmera.
+        vec3 viewDir = inverseTransformDirection(eye,viewMatrix);
+        vec2 fromLamp = abs(fieldPos - 54.*viewDir.xz);
+        vec2 d = (fromLamp-vec2(32.,43.))*vec2(.056,.038);
+        float glint = max(0.,1.-.38*dot(d,d));
+        outgoingLight += vec3(.106,.134,.155)*grassLight*uBanks*glint*glint*(.245+.385*skim);
+      }
     }
     #include <opaque_fragment>`);
 }
