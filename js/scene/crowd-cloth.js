@@ -19,11 +19,11 @@ export class Flags {
     this.mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.U);
       s.vertexShader = `attribute vec3 aCloth; attribute vec3 aC1; attribute vec3 aC2; attribute vec4 aF; uniform float uT; uniform float uBeat; uniform vec3 uWave; uniform vec3 uUp; uniform float uFurl; uniform vec4 uHole; varying vec3 vF; varying vec3 vC1; varying vec3 vC2; varying float vPat; vec3 fPos;\n` + s.vertexShader.replace('#include <beginnormal_vertex>', `
-        vec3 objectNormal=normal; { float side=aF.y, w=side<.5?uWave.x:side<1.5?uWave.y:uWave.z, up=side<.5?uUp.x:side<1.5?uUp.y:uUp.z, ph=aF.x, sp=1.5, a=side>1.5?uBeat*.7854*(1.+step(.5,fract(ph)))+ph*.12:uT*sp*aF.w+ph, len=aF.z*1.55, fw=aF.z, fh=aF.z*.68, u=aCloth.y, v=aCloth.z;
+        vec3 objectNormal=normal; { float side=mod(aF.y,3.), w=side<.5?uWave.x:side<1.5?uWave.y:uWave.z, up=side<.5?uUp.x:side<1.5?uUp.y:uUp.z, ph=aF.x, sp=1.5, a=side>1.5?uBeat*.7854*(1.+step(.5,fract(ph)))+ph*.12:uT*sp*aF.w+ph, len=aF.z*1.55, fw=aF.z, fh=aF.z*.68, u=aCloth.y, v=aCloth.z;
           float sw=sin(a), cw=cos(a), dir=cw/sqrt(cw*cw+.09); vec3 q=position;
           if(aCloth.x<.5) q.y*=len; else { float om=uT*5.+ph, kk=8.5*u-om+v*1.3, r=(sin(kk)*.2+sin(kk*.47+v*3.)*.12)*sqrt(u)*(.7+.5*w), dr=(cos(kk)*1.9+cos(kk*.47+v*3.)*.5)*sqrt(u)*(.7+.5*w); q=vec3(-dir*u*fw*(.9-.06*w), len-.06-(1.-v)*fh-u*u*fh*(.28-.2*w), r*fw+(1.-abs(dir))*u*fw*.55); objectNormal=normalize(vec3(dr*dir,.12,1.)); }
           float az=sw*(.16+.62*w), ax=(1.-up)*1.35+.12*sin(a*2.); float c=cos(az), s=sin(az); q.xy=vec2(c*q.x+s*q.y,-s*q.x+c*q.y); objectNormal.xy=vec2(c*objectNormal.x+s*objectNormal.y,-s*objectNormal.x+c*objectNormal.y); c=cos(ax); s=sin(ax); q.yz=vec2(c*q.y-s*q.z,s*q.y+c*q.z); vec2 hd=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xz-uHole.xy; q.y+=1.15*up-(len+1.2)*max(side<.5?uFurl:0.,uHole.w*(1.-smoothstep(uHole.z+1.2,uHole.z+2.6,length(hd)))); fPos=q; // desce no mosaico e em volta do clarão
- vF=aCloth; vC1=aC1; vC2=aC2; vPat=float(gl_InstanceID%5); }`).replace('#include <begin_vertex>', 'vec3 transformed=fPos;');
+ vF=aCloth; vC1=aC1; vC2=aC2; vPat=floor(aF.y/3.); }`).replace('#include <begin_vertex>', 'vec3 transformed=fPos;');
       s.fragmentShader = `varying vec3 vF; varying vec3 vC1; varying vec3 vC2; varying float vPat;\n` + s.fragmentShader.replace('#include <color_fragment>', `
         { float u=vF.y, v=vF.z, k; if(vF.x<.5) diffuseColor.rgb=vec3(.62,.42,.16); else { if(vPat<.5) k=step(.5,fract(v*2.5)); else if(vPat<1.5) k=step(abs(u-v),.17); else if(vPat<2.5) k=step(.5,abs(step(.5,u)-step(.5,v))); else if(vPat<3.5) k=step(abs(v-.5)*1.15,.52-u*.95); else k=step(.5,fract(u*2.5)); diffuseColor.rgb=mix(vC1,vC2,k); } }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*.16;');
     }; this.mat.customProgramCacheKey = () => 'atm-flag';
@@ -31,8 +31,9 @@ export class Flags {
   }
   /** list: [{ x, y, z, ry, away, size, org }] */
   fill(list, home, away, r) {
+    // O desenho acompanha o pano quando o recorte muda o índice da instância. aF.y = lado + 3 × desenho.
     const d = new THREE.Object3D(), n = this.full = Math.min(this.max, list.length); const H = [solid(home.primary), solid(home.secondary)], V = [solid(away.primary), solid(away.secondary)];
-    for (let i = 0; i < n; i++) { const s = list[i], T = s.away ? V : H, f = r() < 0.5; d.position.set(s.x, s.y, s.z); d.rotation.set(0, s.ry + (r() - 0.5) * 0.5, 0); d.updateMatrix(); this.mesh.setMatrixAt(i, d.matrix); this.A.aC1.setXYZ(i, ...T[f ? 0 : 1]); this.A.aC2.setXYZ(i, ...T[f ? 1 : 0]); this.A.aF.setXYZW(i, r() * 6.28, s.org ? 2 : s.away ? 1 : 0, s.size, 0.8 + r() * 0.45); }
+    for (let i = 0; i < n; i++) { const s = list[i], T = s.away ? V : H, f = r() < 0.5; d.position.set(s.x, s.y, s.z); d.rotation.set(0, s.ry + (r() - 0.5) * 0.5, 0); d.updateMatrix(); this.mesh.setMatrixAt(i, d.matrix); this.A.aC1.setXYZ(i, ...T[f ? 0 : 1]); this.A.aC2.setXYZ(i, ...T[f ? 1 : 0]); this.A.aF.setXYZW(i, r() * 6.28, (s.org ? 2 : s.away ? 1 : 0) + 3 * (i % 5), s.size, 0.8 + r() * 0.45); }
     for (const k in this.A) this.A[k].needsUpdate = true; this.mesh.instanceMatrix.needsUpdate = true; this.mesh.count = n;
   }
   dispose() { this.geo.dispose(); this.mat.dispose(); this.mesh.dispose(); this.mesh.removeFromParent(); }

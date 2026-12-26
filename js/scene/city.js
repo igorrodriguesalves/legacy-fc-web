@@ -1,3 +1,4 @@
+import { cityClip } from './city-clip.js';
 // Cidade em volta do clube: cresce com o estádio (porte 0 a 5) e, dentro do porte, com a torcida. Contrato, seção 9.13.
 // city-mesh.js: malha e material; city-kit.js: peças; city-plan.js: ruas, terrenos e marcos; city-names.js: o que está escrito nas placas; city-move.js: trânsito e gente.
 // De perto: city-near.js (troca por distância e sombra), city-near-kit.js e city-near-street.js (peças), city-near-cars.js (veículos), city-folk.js (gente e trânsito detalhados).
@@ -18,6 +19,7 @@ const homeNext = (s) => { const q = s.season, me = s.teams?.find((t) => t.isPlay
 const hex = (c) => `#${new THREE.Color(...solid(c)).getHexString()}`;
 
 export function createCity({ world, mats, rig, reduced, renderer, getState, getMode, getVenueLevel, wake }) {
+  let clip = null;
   const kit = new Kit(), U = { uTime: mats.time, uShade: { value: kit.sh.tex }, uSigns: { value: kit.signs.tex }, uSpan: { value: SPAN }, uGlow: mats.sky?.glow || { value: 0 } };
   const group = new THREE.Group(); group.name = 'city'; world.add(group); const near = new Near({ group, U, signs: kit.signs, time: mats.time, renderer, reduced }), still = cityMaterial(U, false), moving = cityMaterial(U, true), movers = new Movers(moving); const dome = makeDome(HAZE); group.add(dome); let mesh = null, key = '', still0 = '', plan = null, hot = null, dead = false, stats = { ms: 0, level: -1 };
   // A névoa acompanha o recorte da câmera do quadro: tudo some na cor do horizonte antes de chegar ao fim do mundo, em qualquer zoom.
@@ -37,7 +39,7 @@ export function createCity({ world, mats, rig, reduced, renderer, getState, getM
   function raise(p) {
     hot = [hex(p.c1), hex(p.c2)]; kit.signs.set();
     kit.begin({ F: p.F, c1: col(hot[0]), c2: col(hot[1]), short: p.short, trains: null }); plan = buildCity(kit, p);
-    kit.sh.tex.needsUpdate = true; if (mesh) { mesh.geometry.dispose(); mesh.removeFromParent(); } mesh = new THREE.Mesh(kit.m.geometry(), still); mesh.name = 'city-static'; mesh.receiveShadow = true; mesh.frustumCulled = false; group.add(mesh); near.reset(kit, p.level, mesh);
+    clip = null; kit.sh.tex.needsUpdate = true; if (mesh) { mesh.geometry.dispose(); mesh.removeFromParent(); } mesh = new THREE.Mesh(kit.m.geometry(), still); mesh.name = 'city-static'; mesh.receiveShadow = true; mesh.frustumCulled = false; group.add(mesh); near.reset(kit, p.level, mesh);
   }
   function build(p) {
     const t0 = performance.now(), k = JSON.stringify({ ...p, party: 0, eve: 0 }); if (k !== still0) { raise(p); still0 = k; } const { lanes, walks } = plan;
@@ -54,7 +56,8 @@ export function createCity({ world, mats, rig, reduced, renderer, getState, getM
   /** Só para a bancada: leva o detalhe de perto até o fim, sem esperar os quadros. */
   group.userData.near = near; group.userData.settle = () => { if (!mesh || !rig) return; const K = rig.cur; for (let i = 0; i < 60 && near.update(1, rig.camera, K.d, K.x, K.z, px(), getMode?.() !== 'match'); i++); stats.near = { cells: near.cells.size, ms: Math.round(near.ms) }; };
   return {
-    sync, setMode(mode) { sync(getState?.(), mode); }, 
+    sync, setMode(mode) { if (mode !== 'match') clip?.(null); sync(getState?.(), mode); },
+    clip(camera) { if (mesh) (clip ||= cityClip(mesh))(camera); },
     /** De longe tudo anda no shader, pelo relógio da cena (mats.time). De perto, monta e mostra o detalhe das células à vista. */
     update(dt = 0) { if (dead || !mesh || !rig) return; const K = rig.cur; near.update(dt, rig.camera, K.d, K.x, K.z, px(), getMode?.() !== 'match'); },
     info: () => stats, group,

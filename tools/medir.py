@@ -16,7 +16,7 @@ from playwright.sync_api import sync_playwright
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, AQUI)
-from fila import vaga  # noqa: E402
+from fila import chrome, vaga  # noqa: E402
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("oque", choices=["menus", "partida", "abertura", "vazamento", "medidor"])
@@ -139,7 +139,7 @@ def main():
 
     _v = vaga()
     with sync_playwright() as pw:
-        br = pw.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True, args=["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl",
+        br = pw.chromium.launch(executable_path=chrome(), headless=True, args=["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl",
                                 "--autoplay-policy=no-user-gesture-required", "--mute-audio", "--js-flags=--expose-gc", "--enable-precise-memory-info"])
         ctx = br.new_context(viewport={"width": a.w, "height": a.h}, device_scale_factor=a.escala, is_mobile=a.w < 1200, has_touch=a.w < 1200, locale="pt-BR")
         ctx.add_init_script(PATIENT)
@@ -242,7 +242,8 @@ DENTRO = {"update director.js": "diretor", "step director.js": "diretor", "updat
 def partida(page, cdp, rastro, url, res, erros):
     entrar(page, url); page.evaluate(HOOK); page.evaluate("() => document.querySelector('#tab-squad').click()"); page.wait_for_timeout(1500)
     if a.nivel >= 0: page.evaluate("(n) => { window.__m.ctx.state.buildings.stadium.level = n; }", a.nivel)
-    say("bola rolando:", jogar(page, 200)); page.evaluate("(f) => { const m = window.__m.ctx.scene.match; m.scenes = false; }", 0)
+    if not jogar(page, 200): raise RuntimeError("a partida não começou")
+    say("bola rolando"); page.evaluate("(f) => { const m = window.__m.ctx.scene.match; m.scenes = false; }", 0)
     page.evaluate(SONDA, {"n": a.quadros, "k": a.passos, "w": 64, "h": 82}); page.wait_for_timeout(6000)
     for ritmo in [int(x) for x in a.ritmos.split(",")]:
         page.evaluate("(n) => { const b = document.querySelector(`.live__controls [data-speed=\"${n}\"]`); b ? b.click() : window.__m.ctx.scene.setMatchPace(n); }", ritmo); page.wait_for_timeout(3000)
@@ -251,23 +252,97 @@ def partida(page, cdp, rastro, url, res, erros):
         t0 = next(t for t, n in marcas if n == "m:ini"); t1 = next(t for t, n in marcas if n == "m:fim" and t > t0)
         cpu = sum(e["prop"] for e in ev if t0 <= e["ts"] < t1) / 1000; quadros = sorted(e["cpu"] / 1000 / a.passos for e in ev if e["nome"] == "FireAnimationFrame" and t0 <= e["ts"] < t1 and e["cpu"] > 3000)
         lixo = soma(ev, t0, t1).get("lixo", 0); M = page.evaluate("() => { const M = window.__m, s = (L) => L.slice().sort((a, b) => a - b); return { n: M.n, c: s(M.calls), t: s(M.tris), sombra: M.sombra, kinds: M.kinds, i: M.ctx.scene.info(), geo: M.r.info.memory }; }")
-        # perfil e alocação, em voltas separadas para não pesar na medida
-        cdp.send("Profiler.enable"); cdp.send("Profiler.setSamplingInterval", {"interval": 250}); cdp.send("Profiler.start"); page.evaluate(ligar); page.wait_for_function(pronto, timeout=400000); prof = cdp.send("Profiler.stop")["profile"]
-        cdp.send("HeapProfiler.enable"); cdp.send("HeapProfiler.startSampling", {"samplingInterval": 4096, "includeObjectsCollectedByMajorGC": True, "includeObjectsCollectedByMinorGC": True}); page.evaluate(ligar); page.wait_for_function(pronto, timeout=400000); al = cdp.send("HeapProfiler.stopSampling")["profile"]
-        aloc = {}
-        def anda(no):
-            c = no["callFrame"]; k = f"{c['functionName'] or '(anônima)'} {c['url'].split('/')[-1]}:{c['lineNumber'] + 1}"; aloc[k] = aloc.get(k, 0) + no["selfSize"]
-            for f in no["children"]: anda(f)
-        anda(al["head"]); total = sum(aloc.values()) / a.quadros / 1024; p = lambda L, q: L[min(len(L) - 1, int(len(L) * q))] if L else 0
+        p = lambda L, q: L[min(len(L) - 1, int(len(L) * q))] if L else 0
+        total = None
+        if a.perfil:
+            # perfil e alocação, em voltas separadas para não pesar na medida
+            cdp.send("Profiler.enable"); cdp.send("Profiler.setSamplingInterval", {"interval": 250}); cdp.send("Profiler.start"); page.evaluate(ligar); page.wait_for_function(pronto, timeout=400000); prof = cdp.send("Profiler.stop")["profile"]
+            cdp.send("HeapProfiler.enable"); cdp.send("HeapProfiler.startSampling", {"samplingInterval": 4096, "includeObjectsCollectedByMajorGC": True, "includeObjectsCollectedByMinorGC": True}); page.evaluate(ligar); page.wait_for_function(pronto, timeout=400000); al = cdp.send("HeapProfiler.stopSampling")["profile"]
+            aloc = {}
+            def anda(no):
+                c = no["callFrame"]; k = f"{c['functionName'] or '(anônima)'} {c['url'].split('/')[-1]}:{c['lineNumber'] + 1}"; aloc[k] = aloc.get(k, 0) + no["selfSize"]
+                for f in no["children"]: anda(f)
+            anda(al["head"]); total = sum(aloc.values()) / a.quadros / 1024
         print(f"\n== estádio {M['i'] and page.evaluate('() => window.__m.ctx.scene.match.level')}, ritmo {ritmo}x, {M['n']} quadros de 1/60 s; câmera {M['kinds']}")
-        print(f"   processador por quadro: {cpu / M['n']:.2f} ms (mediana {p(quadros, .5):.2f}, 95% {p(quadros, .95):.2f}); lixo {lixo / M['n']:.3f} ms; aloca {total:.1f} KB por quadro")
+        print(f"   processador por quadro: {cpu / M['n']:.2f} ms (mediana {p(quadros, .5):.2f}, 95% {p(quadros, .95):.2f}); lixo {lixo / M['n']:.3f} ms")
         print(f"   chamadas {p(M['c'], .5)} (máx {M['c'][-1]}), triângulos {p(M['t'], .5)} (máx {M['t'][-1]}), sombra refeita em {M['sombra']} de {M['n']}; geometrias {M['geo']['geometries']}, texturas {M['geo']['textures']}")
-        for titulo, mapa in (("partes", PARTES), ("dentro", DENTRO)):
-            I = inclusivo(prof, mapa); s = sum(v for k, v in I.items()) or 1; ocio = 0
-            print(f"   {titulo}: " + ", ".join(f"{k} {v / M['n']:.2f}" for k, v in sorted(I.items(), key=lambda x: -x[1])))
-        print("   funções (ms por quadro):"); [print(f"     {ms / M['n']:7.3f}  {k}") for k, ms in perfil(prof, a.linhas)]
-        print("   alocação (bytes por quadro):"); [print(f"     {b / a.quadros:8.0f}  {k}") for k, b in sorted(aloc.items(), key=lambda x: -x[1])[:a.linhas]]
+        if a.perfil:
+            print(f"   aloca {total:.1f} KB por quadro")
+            for titulo, mapa in (("partes", PARTES), ("dentro", DENTRO)):
+                I = inclusivo(prof, mapa); s = sum(v for k, v in I.items()) or 1; ocio = 0
+                print(f"   {titulo}: " + ", ".join(f"{k} {v / M['n']:.2f}" for k, v in sorted(I.items(), key=lambda x: -x[1])))
+            print("   funções (ms por quadro):"); [print(f"     {ms / M['n']:7.3f}  {k}") for k, ms in perfil(prof, a.linhas)]
+            print("   alocação (bytes por quadro):"); [print(f"     {b / a.quadros:8.0f}  {k}") for k, b in sorted(aloc.items(), key=lambda x: -x[1])[:a.linhas]]
         res[f"{ritmo}x"] = {"cpu": cpu / M["n"], "p95": p(quadros, .95), "lixo": lixo / M["n"], "kb": total, "chamadas": p(M["c"], .5), "tris": p(M["t"], .5), "sombra": M["sombra"], "n": M["n"]}
+
+
+# ---------- abertura a frio ----------
+def abertura(page, cdp, rastro, url, res, erros):
+    # O CDP também conta Three e Lucide, cujos bytes o Resource Timing oculta por serem de outra origem.
+    arquivos = {}
+    cdp.send("Network.enable")
+    cdp.on("Network.loadingFinished", lambda p: arquivos.update({p["requestId"]: p["encodedDataLength"]}))
+
+    def cpu():
+        return next(x["value"] for x in cdp.send("Performance.getMetrics")["metrics"] if x["name"] == "ThreadTime")
+
+    def ponto(nome):
+        ms = round((cpu() - base) * 1000, 1)
+        res[nome] = {"arquivos": len(arquivos), "bytes": int(sum(arquivos.values())), "cpu": ms}
+        say(nome, res[nome], "(acumulado, CPU em ms)")
+
+    base = cpu()
+    page.goto(url, wait_until="commit")
+    page.wait_for_selector("#btn-new")
+    ponto("titulo")
+    page.wait_for_selector("#scene[data-engine][width][height], html.no-scene", state="attached")
+    if page.locator("html.no-scene").count(): raise RuntimeError("a maquete não abriu em WebGL")
+    page.wait_for_load_state("networkidle", timeout=120000)
+    page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))")
+    ponto("maquete")
+    if a.foto: page.screenshot(path=a.foto + "maquete.png")
+
+
+# ---------- vazamento na troca de cena ----------
+def vazamento(page, cdp, rastro, url, res, erros):
+    """Repete a mesma partida para não confundir crescimento do save ou mudança de estádio com vazamento."""
+    if not a.estado or a.partidas < 1: raise ValueError("informe --estado antes da partida e --partidas positivo")
+    entrar(page, url)
+    page.evaluate(HOOK)
+    page.locator("#tab-squad").click()
+    page.wait_for_function("() => !!window.__m.ctx")
+    page.evaluate("""n => {
+      const { scene, state } = window.__m.ctx;
+      if (!scene.step || state.match) throw Error('Use uma cena WebGL e um save antes da partida');
+      const base = window.__m.base = structuredClone(state);
+      if (n >= 0) base.buildings.stadium.level = n;
+      scene.sync(base); scene.step(0.1);
+    }""", a.nivel)
+    for i in range(a.partidas + 1):
+        if i:
+            # A simulação joga todos os lances. Desenha a entrada, o intervalo, o apito e a volta ao clube.
+            page.evaluate("""() => {
+              const { scene, sim } = window.__m.ctx, s = structuredClone(window.__m.base);
+              const check = r => { if (!r.ok) throw Error(r.reason); };
+              check(sim.startMatch(s)); scene.sync(s); scene.setMode('match'); scene.step(0.2);
+              if (scene.info().mode !== 'match') throw Error('A cena não entrou na partida');
+              while (!s.match.finished) {
+                const e = sim.stepMatch(s, true);
+                scene.sync(s);
+                if (e?.type === 'halftime' || s.match.finished) scene.step(0.2);
+              }
+              check(sim.finishMatch(s)); scene.setMode('club'); scene.sync(window.__m.base); scene.step(0.2);
+            }""")
+        page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))")
+        cdp.send("HeapProfiler.collectGarbage")
+        heap = cdp.send("Runtime.getHeapUsage")
+        dom = cdp.send("Memory.getDOMCounters")
+        cena = page.evaluate("() => window.__m.ctx.scene.info()")
+        if cena["mode"] != "club": raise RuntimeError("a cena não voltou ao clube")
+        res[i] = {"geometrias": cena["geos"], "texturas": cena["texs"], "programas": cena["progs"],
+                  "heap": heap["usedSize"], "buffers": heap.get("backingStorageSize"),
+                  "nos": dom["nodes"], "ouvintes": dom["jsEventListeners"]}
+        say(i, res[i])
 
 
 # ---------- o medidor do dono (?medidor=1) ----------
