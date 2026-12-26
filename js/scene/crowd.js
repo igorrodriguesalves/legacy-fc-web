@@ -219,7 +219,7 @@ export class Atmosphere {
 
   _reset() { this.fx.clear(); this.fx.t = 0; this.items.length = 0; this.shown.monitor = this.shown.screen = null; Object.assign(this.hole, { k: 0, to: 0, f: 0, fTo: 0 }); this.mass.U.uHole.value.w = this.mass.U.uHole2.value.y = 0; this.guards.drop('cordon'); this.waveT = 22; this.tell = !!this.A; for (const s of this.side) { s.name = 'base'; s.left = 0; s.wave = 99; } this.brain.reset(); this.sitTo = this.mosaic = this.mosaicT = this.roll = 0; this.bigFrom = this.bigTo = 0; this.t = 0; this.saluteAt = this.keyAt = -99; this.beat = this.drift = 0; this.side.forEach((s) => { this._target(s); s.cur.set(s.to); }); }
   _mood(i, name, d = 0, force = false) {
-    if (i === 0 && this.sec) this._mood(2, name === 'lost' && this.A.organized > 0.5 && !force ? 'support' : name, d, force); // a organizada não para de cantar quando o time leva
+    if (i === 0 && this.sec) this._mood(2, name === 'lost' && this.A.organized > 0.5 && !force ? 'support' : name, d, force || name === 'lost'); // a organizada não para de cantar quando o time leva
     const s = this.side[i]; if (!force && s.left > 0 && RANK[name] < RANK[s.name]) return; s.name = name; s.d = d; s.left = MOOD[name] ? MOOD[name][7] : 2.2; this._target(s); }
   /** Alvo de cada humor; os sem tabela dependem da intensidade do jogo ou do perigo do lance. */
   _target(s) {

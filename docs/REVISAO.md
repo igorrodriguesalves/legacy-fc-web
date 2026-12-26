@@ -103,6 +103,30 @@ Usei a bancada dev/estadio-escala.html em Chromium com WebGL por software e imag
 
 ![Rede durante o impacto, nos dois materiais](evidencias/6-rede.webp)
 
+### Movimento dos jogadores
+
+Em 101 gestos do repertório, a revisão trabalha o que acontece antes e depois do toque. Na pedalada o ombro finge a ida e o braço de fora amortece a saída. No passe de chapa a mão contrária serve de contrapeso. No lançamento sobe o queixo para seguir a bola. O peito abre para o domínio e os braços recolhem quando a bola desce. No cabeceio os cotovelos ajudam na impulsão e voltam na aterrissagem. O goleiro prepara os punhos, bate as luvas e aponta duas vezes para corrigir a barreira. Na chance perdida, o susto no rosto dá lugar à frustração. Depois do gol, os punhos puxam alternados em resposta à arquibancada.
+
+As mudanças usam os ossos e o relógio existentes. O lado do toque determina o lado do gesto. A intensidade dos movimentos adicionais de corrida e dos braços acompanha a opção de movimento reduzido. Foram ajustados gestos já ligados ao jogo, mantendo o mesmo repertório de comandos do diretor.
+
+Em `dev/anim-jogo.html?manual&escala=real` no Chromium com SwiftShader, 416 × 537, comparei quatro quadros de cada uma de 12 sequências. Nas 48 duplas de imagens, os pés e a bola coincidiram. A contagem WebGL ficou em 5 chamadas nas cenas sem bola e 8 com bola, antes e depois. O laboratório não mede a taxa de quadros do aparelho. A tira mostra pique, pedalada, cabeceio, barreira, chance perdida e comemoração.
+
+Em Node, os 101 gestos foram conferidos para os dois lados e com as duas opções de movimento. As 404 execuções somaram 36.728 poses a 60 Hz e 18.516 referências de bola disponíveis. A diferença ficou abaixo de 1e-10 nas posições do corpo no campo, rotação e posição dos tornozelos, referências do pé e da bola, duração e instantes de contato. Também coincidiram a testa no cabeceio, o peito nas matadas e as posições e orientações das luvas na defesa. Na primeira versão a preparação dos punhos deixava até 0,81 mm de diferença no encaixe. A preparação agora termina antes da defesa e não passa pelo atraso normal do movimento dos braços.
+
+Em outra prova, 10.104 poses comparadas com a versão anterior, incluindo cinco velocidades, cinco estilos de corrida e a freada, sem diferença nos tornozelos ou na fase da passada. No pique reto a 7,2 m/s, atleta de teste `p7`, o pulso esquerdo subiu de uma amplitude vertical de 30 cm para 42 cm ao longo de 240 quadros depois do primeiro segundo. A correlação entre o avanço alternado dos pulsos e o dos tornozelos opostos subiu de 0,63 para 0,92.
+
+`ESCALA=real node tools/prova-jogo.mjs --n=1 --solto=30` produziu o mesmo relatório da base, 427 gestos em 393 segundos simulados. Nenhum erro de desfecho ou quadro de pé escorregando. Permanecem os avisos anteriores de abertura das pernas, um passe por fora distante, dois gestos interrompidos e uma sobreposição no carrinho, além das repetições de gesto.
+
+![Movimento dos jogadores em seis sequências. Antes à esquerda e depois à direita](evidencias/6-jogadores.webp)
+
+### Arquibancada
+
+A torcida responde aos acontecimentos da partida com gestos e ritmos diferentes em cada setor. Há reações em dupla, pedidos de passe e de cartão, palmas e mudanças de atitude depois de uma chance perdida. O modelo de cada pessoa e o cálculo de público continuam os mesmos.
+
+![Reações atrás do gol](evidencias/6-gol.webp)
+
+![Público em três enquadramentos](evidencias/6-arquibancada.webp)
+
 ## Em andamento
 
 A campanha de três temporadas e a bateria de interface começaram em 416 × 537. Ainda faltam a conferência visual e as seis partidas com o conjunto das mudanças.

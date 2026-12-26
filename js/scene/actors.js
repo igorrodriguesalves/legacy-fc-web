@@ -33,6 +33,7 @@ import { Look } from './actors-look.js';
 import { appearanceOf } from './appearance.js';
 import { C, NC, ACTS, STANCES, compile, sample } from './actors-moves.js';
 import { juggleBall } from './actors-daily.js';
+import { gestureDetail, openGloves } from './moves-play-detail.js';
 import { startFor } from './moves-play.js'; // repertório da bola rolando: registra as ações na importação
 import { installShow } from './moves-show.js'; // comemorações, broncas e rituais: registra gestos e poses na importação
 
@@ -86,6 +87,7 @@ export class Actors {
   setLook(i, o = {}) {
     if (!this.ok(i)) return; const a = this.a[i], L = this.lookData, base = i * LW * 4, set = (s, c, k = 1, al) => { const v = rgb(c), p = base + s * 4; L[p] = v[0] * k; L[p + 1] = v[1] * k; L[p + 2] = v[2] * k; if (al !== undefined) L[p + 3] = al; };
     const out = o.outfit || (o.keeper ? 'keeper' : o.referee ? 'referee' : 'kit'), cas = out === 'casual' || out === 'staff', work = out === 'worker', med = out === 'medic', kid = out === 'kid', pants = work || med || cas && (o.pants ?? (out === 'casual' && a.rnd > 0.55)), skin = o.skin || (o.id == null ? SKIN[Math.floor(a.rnd * 6)] : appearanceOf(o.id).skin), who = this.art.identify(i, { ...o, skin, hair: o.hair }, out).t, hair = o.hairStyle || out !== 'kit' ? o.hair || who.brow : who.hair;
+    a.player = out === 'kit' || out === 'keeper'; a.keeper = out === 'keeper';
     const shirt = o.shirt || (out === 'referee' ? '#22272c' : work ? '#2f5d8c' : med ? '#f3f6f6' : '#0b7a80'), shorts = o.shorts || (out === 'referee' ? '#22272c' : work ? shirt : med ? '#3f7187' : out === 'staff' || out === 'training' ? '#27313b' : cas ? ['#3b4a5c', '#5b5347', '#2f3a44', '#7a6a4f'][Math.floor(a.hs * 4)] : '#f4f4ef'), socks = o.socks || shorts, trim = o.trim || (out === 'staff' ? '#f4f1e8' : work ? '#e9e2d0' : med ? '#4aa3b5' : cas ? shirt : out === 'referee' ? '#f2d13c' : o.socks || shorts), long = out === 'keeper' || med || o.longSleeve;
     set(SLOT.shirt, shirt); set(SLOT.trim, trim); set(SLOT.sleeve, out === 'bib' || work ? o.sleeve || (work ? '#e9e2d0' : '#e9e6dd') : shirt); set(SLOT.arm, long ? shirt : skin, long ? 0.94 : 1); set(SLOT.hand, out === 'keeper' ? o.gloves || '#f3f3ee' : skin); set(SLOT.shorts, shorts); set(SLOT.stripe, cas || work || med ? shorts : trim, cas ? 0.94 : 1);
     set(SLOT.thigh, cas || pants ? shorts : skin, cas && !pants ? 0.96 : 1); set(SLOT.shin, pants ? shorts : cas ? skin : socks); set(SLOT.cuff, pants ? shorts : cas ? skin : o.trim || (out === 'referee' ? '#f2d13c' : shirt)); set(SLOT.boot, o.boots || (['kit', 'keeper', 'training', 'bib', 'referee'].includes(out) ? (out === 'referee' ? '#16191c' : who.boots[0]) : work ? '#7a5230' : med ? '#f2f2ee' : cas ? ['#e8e4da', '#3a3f45', '#8a5a3a', '#c33c3c'][Math.floor(a.rnd * 97) % 4] : ['#16191c', '#16191c', '#f2f2ee', '#e2572b', '#1f1f22', '#f0d43a'][Math.floor(a.rnd * 53) % 6])); set(SLOT.sole, cas ? '#f0ede4' : '#d9dcd8');
@@ -263,13 +265,33 @@ export class Actors {
     const P = a.P, t = this.clock, s = a.scale, r = a.run, mv = a.mv, vm = a.gs / s, rs = cl((vm - 2) / 6), c1 = Math.cos(PI2 * a.phase) * mv * (a.gait ? 1 : 0.5), cf = Math.cos(a.f), sf = Math.sin(a.f), af = a.sa, al = a.sl, idle = 1 - mv, back = a.speed > 0.5 ? cl(-(a.vx * sf + a.vz * cf) / a.speed) : 0; P.fill(0);
     const du = tab(DU, vm), bob = Math.cos(2 * PI2 * (a.phase - du / 2)), sw = lerp(20, 50, rs) * a.kA * (1 - 0.45 * back), lf = cl(af * 2.3, -15, 17), ll = cl(al * 2.3, -20, 20);
     const shift = cl(1.7 * Math.sin(t * 0.42 + a.ph) + 0.5 * Math.sin(t * 0.97 + a.i), -1, 1); P[C.ikL] = P[C.ikR] = 1; P[C.py] = -0.012 - idle * 0.006 * Math.abs(shift) - 0.035 * r + mv * bob * lerp(0.013, -0.034, r) - idle * 0.004; P[C.pz] = cl(af * 0.011, -0.09, 0.1); P[C.px] = al * 0.007 + idle * 0.04 * shift + mv * (1 - r) * 0.02 * Math.sin(PI2 * (a.phase + 0.08));
-    P[C.rp] = rs * 6 + r * 2 + lf * 0.55 + back * 6; P[C.rr] = -ll * 0.75 - idle * 2.2 * shift; P[C.ry] = -(6 + 5 * r) * c1; P[C.sp] = 3 + a.kP * 0.5 + rs * 7 + r * 3 + lf * 0.5 + back * 8 + idle * 1.1 * Math.sin(t * 1.8 + a.ph); P[C.sr] = -ll * 0.2 + idle * 3.2 * shift; P[C.sy] = (13 + 12 * r) * c1; P[C.hp] = -(P[C.sp] + P[C.rp]) * 0.72 + 2; P[C.hy] = -(P[C.sy] + P[C.ry]); P[C.hr] = -(P[C.rr] + P[C.sr]) * 0.75;
-    P[C.Rs] = -4 - 6 * r + sw * c1; P[C.Ls] = -4 - 6 * r - sw * c1; const e0 = lerp(14, lerp(68, 94, cl(rs * 2.2)), r), n1 = Math.sin(t * 1.9 + a.ph) * Math.sin(t * 0.7 + a.i), c2 = Math.cos(PI2 * a.phase - 0.5) * mv; P[C.Re] = e0 + lerp(12, 22, r) * c2 + 6 * mv + 5 * n1 * r; P[C.Le] = e0 - lerp(12, 22, r) * c2 + 6 * mv - 4 * n1 * r; P[C.Lo] = 8 + a.kO + 5 * r + back * 12 + 5 * r * c1 + 2 * n1; P[C.Ro] = 7 + a.kO * 0.8 + 5 * r + back * 12 - 5 * r * c1 - 2 * n1; P[C.Lw] = -(14 - 10 * c1) * r - 6; P[C.Rw] = -(14 + 10 * c1) * r - 6; P[C.Lq] = 10 + 12 * Math.sin(PI2 * a.phase - 0.9) * mv; P[C.Rq] = 10 - 12 * Math.sin(PI2 * a.phase - 0.9) * mv; P[C.LP] = P[C.RP] = 0.2;
+    // No pique, o braço contrário sobe antes de o pé pousar. O cotovelo dobra logo depois
+    // do ombro e abre na volta. A cabeça compensa o giro, sem mexer no apoio do quadril.
+    const drive = a.player ? rs * r * (1 - back) * a.soft : 0, swing = drive ? Math.cos(PI2 * a.phase + 0.65 * drive) * mv * (a.gait ? 1 : 0.5) : c1, pump = cl(sw * swing, -54, 54);
+    P[C.rp] = rs * 6 + r * 2 + lf * 0.55 + back * 6; P[C.rr] = -ll * 0.75 - idle * 2.2 * shift; P[C.ry] = -(6 + 5 * r) * c1;
+    P[C.sp] = 3 + a.kP * 0.5 + rs * 7 + r * 3 + lf * 0.5 + back * 8 + idle * 1.1 * Math.sin(t * 1.8 + a.ph) + (4 + 2 * bob) * drive;
+    P[C.sr] = -ll * 0.2 + idle * 3.2 * shift - 4 * drive * swing; P[C.sy] = (13 + 12 * r) * c1;
+    P[C.hp] = -(P[C.sp] + P[C.rp]) * (0.72 + 0.16 * drive) + 2; P[C.hy] = -(P[C.sy] + P[C.ry]); P[C.hr] = -(P[C.rr] + P[C.sr]) * 0.75;
+    const e0 = lerp(14, lerp(68, 94, cl(rs * 2.2)), r), n1 = Math.sin(t * 1.9 + a.ph) * Math.sin(t * 0.7 + a.i), c2 = Math.cos(PI2 * a.phase - 0.5 + 0.74 * drive) * mv;
+    const shoulder = -4 - 6 * r + drive * (14 + 8 * swing * swing), wrist = 12 * Math.sin(PI2 * a.phase - 0.9 + 0.65 * drive) * mv;
+    P[C.Rs] = shoulder + pump; P[C.Ls] = shoulder - pump;
+    P[C.Re] = e0 + lerp(12, 22, r) * c2 + 6 * mv + 5 * n1 * r; P[C.Le] = e0 - lerp(12, 22, r) * c2 + 6 * mv - 4 * n1 * r;
+    P[C.Lo] = 8 + a.kO + 5 * r + back * 12 + 5 * r * swing + 2 * n1; P[C.Ro] = 7 + a.kO * 0.8 + 5 * r + back * 12 - 5 * r * swing - 2 * n1;
+    P[C.Lw] = -(14 - 10 * swing) * r - 6; P[C.Rw] = -(14 + 10 * swing) * r - 6; P[C.Lq] = 10 + wrist; P[C.Rq] = 10 - wrist; P[C.LP] = P[C.RP] = 0.2;
+    // Braço de fora equilibra a freada. O de dentro recolhe na troca de direção.
+    if (a.player && !a.act && a.holdW < .01 && mv > .1) {
+      const curve = ll * mv * a.soft, stop = Math.max(0, -lf) * mv * a.soft;
+      P[C.Lo] += Math.max(0, -curve) * 1.4 + stop; P[C.Ro] += Math.max(0, curve) * 1.4 + stop;
+      P[C.Le] += Math.max(0, curve) * .8; P[C.Re] += Math.max(0, -curve) * .8;
+      P[C.Lq] += curve - stop; P[C.Rq] -= curve + stop;
+    }
     // Olhar
     let lw = 0; if (a.look) { const d = wrap(Math.atan2(a.look.x - a.x, a.look.z - a.z) - a.f); lw = Math.abs(d) < 2.3 ? cl(d, -1.65, 1.65) / D : 0; } const kl = 1 - Math.exp(-(this.dtl || 0.02) * 9); a.lx += (lw - a.lx) * kl; P[C.sy] += a.lx * 0.26; P[C.hy] += a.lx * 0.66;
     if (idle > 0.05 && !a.look) { const q = t * 0.31 + a.ph * 3, i = Math.floor(q), h = (n) => { const v = Math.sin(n * 91.7 + a.i * 17.3) * 43758.5453; return v - Math.floor(v) - 0.5; }, u = sm((q - i) * 3.2); P[C.hy] += idle * 40 * lerp(h(i), h(i + 1), u); P[C.hp] += idle * 12 * lerp(h(i + 50), h(i + 51), u); } // olha em volta
     this.stances(a); if (a.holdW > 0.01) { const w = a.holdW, S = (k, v) => { P[C[k]] = lerp(P[C[k]], v, w); }; S('LX', 0.03); S('LY', -0.13); S('LZ', 0.41); S('LI', 1); S('LP', 0.3); S('RX', -0.06); S('RY', 0.16); S('RZ', 0.42); S('RI', 1); S('RP', 0.45); }
-    a.jumpY = 0; a.bw = 0; a.actW = 0; if (a.old) this.layer(a, a.old, sm(a.old.fade)); if (a.act) this.layer(a, a.act, 1); this.follow(a); this.solve(a);
+    a.jumpY = 0; a.bw = 0; a.actW = 0; if (a.old) this.layer(a, a.old, sm(a.old.fade)); if (a.act) this.layer(a, a.act, 1); this.follow(a);
+    if (a.keeper && a.act) openGloves(a, a.act);
+    this.solve(a);
   }
   /** Pose-base atual, em transição com a anterior: cada canal vai direto de uma à outra. */
   stances(a) {
@@ -278,6 +300,7 @@ export class Actors {
   }
   layer(a, A, w) {
     const P = a.P, t = A.t, e = w * (A.keep ? 1 : sm(t / A.in)) * sm((A.dur - t) / A.out); if (e <= 0) return; const late = A.late || 0; for (const q of A.tr) P[q.c] += (sample(q, late && q.c >= C.Rs ? Math.max(0, t - late * A.m) : t) - P[q.c]) * e; if (A.add) for (const [c, v, t0, t1] of A.add) P[C[c]] += v * Math.pow(Math.sin(cl((t - t0) / (t1 - t0)) * Math.PI), 1.3) * w; if (A.arms ??= !!A.proc || A.tr.some((q) => q.c >= C.Ls)) a.actW = Math.max(a.actW, e); if (A.proc) A.proc((k, v) => { const c = C[k]; P[c] += (v - P[c]) * e; }, t, 1);
+    if (a.player) gestureDetail(a, A, e);
     if (A.jump) { const [t0, t1, h] = A.jump, u = (t - t0) / (t1 - t0); if (u > 0 && u < 1) a.jumpY = Math.max(a.jumpY, 4 * h * u * (1 - u) * w); } if (A.board) a.bw = sm(t / 0.6) * sm((A.dur - t) / 0.5) * w;
   }
 
