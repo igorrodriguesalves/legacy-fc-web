@@ -5,6 +5,7 @@
 //   quality.ratio e quality.sharpen: ampliação de tela comum (densidade 1); a densidade da tela é da NITIDEZ, abaixo
 //
 // NITIDEZ: quantos pixels a cena desenha por px de CSS. sharp.pref: 'auto' | 'maxima' | 'equilibrada' | 'economica'. Tudo que decide é função pura (deviceClass, sharpPlan, tuneStep, Meter), provada em tests/definicao.test.mjs.
+const LEARNED = 'legacyfc.automatico.v1';
 const KEY = 'legacyfc.grafico.v1', SHARP_KEY = 'legacyfc.nitidez.v1';
 export const LEVELS = ['auto', 'alta', 'media', 'baixa'];
 export const SHARPNESS = ['auto', 'maxima', 'equilibrada', 'economica'];
@@ -169,13 +170,42 @@ export function createSharpness({ renderer, canvas, on = true, redraw }) {
   sharp.cls = deviceClass({ gpu: gpuName(gl), cores: nav.hardwareConcurrency || 4, memory: nav.deviceMemory || 0, touch }); try { sharp.samples = gl.getContextAttributes()?.antialias ? gl.getParameter(gl.SAMPLES) : 0; } catch { sharp.samples = 0; }
   const meter = new Meter(4), known = {}; let W = 0, H = 0, name = 'club', free = 1, plan = null, tune = null, exact = null, ro = null, busy = false, seen = '';
   const key = () => `${name}|${W * H > 4e5 ? 'aberta' : 'fechada'}|${W > H ? 'deitada' : 'em-pe'}`, dpr = () => (typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
+  // Só guarda degraus confirmados, sem identificar a placa ou tocar no save.
+  const slot = () => `${key()}|${sharp.cls}|${Math.round(dpr() * 10)}|${quality.pref}`;
+  const canLearn = () => on && !plan.fixed && !sharp.forced;
+  let stable = 0, lastSaved = '';
+  function recall() {
+    if (!canLearn()) return null;
+    try {
+      const item = JSON.parse(localStorage.getItem(LEARNED))?.[slot()];
+      if (item && Date.now() - item.at < 7 * 86400000 && Number.isInteger(item.step) && item.step >= 0 && item.step < plan.ratios.length) {
+        lastSaved = slot() + ':' + item.step;
+        return item.step;
+      }
+    } catch { /* sem armazenamento */ }
+    return null;
+  }
+  function remember() {
+    if (!canLearn() || tune.why || tune.fell || tune.bad) { stable = 0; return; }
+    if (++stable < 3 || (tune.since < TUNE.relapse && tune.step < tune.steps - 1)) return;
+    const id = slot(), tag = id + ':' + tune.step;
+    if (tag === lastSaved) return;
+    lastSaved = tag;
+    try {
+      const saved = JSON.parse(localStorage.getItem(LEARNED) || '{}');
+      const next = Object.fromEntries(Object.entries(saved || {}).filter(([k, v]) => k !== id && Date.now() - v?.at < 7 * 86400000).slice(-11));
+      next[id] = { step: tune.step, at: Date.now() };
+      localStorage.setItem(LEARNED, JSON.stringify(next));
+    } catch { /* o automático continua nesta sessão */ }
+  }
   function lay() {      // refaz os degraus para a tela e a escolha de agora
     plan = sharpPlan({ w: W, h: H, dpr: dpr(), pref: sharp.pref, cls: quality.pref === 'baixa' ? 'fraco' : sharp.cls, touch, sharpen: Math.min(quality.sharpen, strong() ? 2 : 1) });
     if (!on && !plan.fixed) plan = { ratios: [Math.min(2, plan.ratios[0])], start: 0, fixed: true };      // print automático: cheia, até 2, como sempre foi
   }
   function open() {      // conta nova para este lugar: parte do que já se aprendeu nele, ou de onde se estava
     const k = known[key()], high = strong() ? 'folga' : touch && sharp.cls === 'forte' ? 'medida' : '', o = { steps: plan.ratios.length, level: quality.level, pixels: on && !plan.fixed, detail: on && quality.pref === 'auto' };
-    tune = k ? retune(k, o) : newTune({ ...o, step: Math.max(plan.start, tune?.pixels ? tune.step : 0), high: tune ? tune.high : high });
+    stable = 0; lastSaved = '';
+    tune = k ? retune(k, o) : newTune({ ...o, step: recall() ?? plan.start, high: tune ? tune.high : high });
   }
   function apply() {      // põe a densidade em vigor; true se o canvas mudou de tamanho
     const r = plan.ratios[tune.step], [bw, bh] = drawSize({ w: W, h: H, ratio: r, dpr: dpr(), exact }), changed = canvas.width !== bw || canvas.height !== bh;
@@ -193,7 +223,7 @@ export function createSharpness({ renderer, canvas, on = true, redraw }) {
     area(f) { if (Math.abs(f - free) < 0.2) return; free = f; if (tune) { tune = retune(tune); meter.reset(1.2); } },
     frame(dt) {
       if (!on || !tune || !(tune.pixels || tune.detail)) return false; const ms = meter.add(dt); if (ms === null) return false;
-      const was = tune; tune = tuneStep(was, ms); if (tune.step === was.step && tune.level === was.level) return false;
+      const was = tune; tune = tuneStep(was, ms); remember(); if (tune.step === was.step && tune.level === was.level) return false;
       meter.reset(1.2); if (tune.level !== was.level) { busy = true; autoLevel(tune.level); busy = false; const n = plan.ratios.length; lay(); if (plan.ratios.length !== n) tune = { ...tune, steps: plan.ratios.length, step: Math.min(tune.step, plan.ratios.length - 1) }; }
       return apply();
     },

@@ -25,6 +25,76 @@ const LOW = 11, LOW_OUT = 14, REACH = 62;             // câmera abaixo de LOW e
 const FLAGS = [5, 12, 20, 32, 48, 66, 90], STAFF = [0, 2, 6, 10, 16, 22, 28], CLUB = [0.4, 0.48, 0.55, 0.6, 0.64, 0.68, 0.72];
 const SOUND = 130;                                    // m/s: a que velocidade a notícia do gol corre a arquibancada (a olho, não a do som)
 
+// A animação usa índices fixos. Só durante o desenho a GPU recebe uma lista compacta,
+// na ordem original (inclusive na passagem transparente para a primeira fileira).
+class InFrame {
+  constructor(layer, radius) {
+    this.mesh = layer.mesh;
+    this.radius = radius;
+    this.go = layer.A.aGo;
+    this.flag = layer.A.aF;
+    this.ids = new Uint16Array(this.mesh.instanceMatrix.count);
+    this.attrs = [this.mesh.instanceMatrix, this.mesh.instanceColor, ...Object.values(layer.A)]
+      .filter(Boolean).map((attr) => ({ attr, src: attr.array, dst: null, version: -1 }));
+    this.count = 0;
+    this.last = -1;
+    this.bounds = new THREE.Sphere();
+  }
+  select(view, gap) {
+    const m = this.mesh;
+    if (!m.visible || !m.count) return;
+    if (!m.boundingSphere) m.computeBoundingSphere(); // a ordenação do Three considera o lote inteiro
+    const pos = m.instanceMatrix.array, go = this.go?.array, flag = this.flag?.array, sphere = this.bounds;
+    let n = 0, changed = false;
+    for (let i = 0; i < m.count; i++) {
+      const j = i * 4;
+      sphere.center.fromArray(pos, i * 16 + 12);
+      // Folga para o gesto inteiro, o caminho no degrau e a abertura do cordão.
+      // No pano, giro do mastro mais o quanto desce quando o bandeirão abre.
+      sphere.radius = flag ? 3.7 * flag[j + 2] + 1.3 : this.radius;
+      if (go) {
+        if (go[j] > 40 && go[j + 1] > 40) continue;
+        sphere.radius += gap + Math.max(Math.abs(go[j]), Math.abs(go[j + 1]));
+      }
+      if (!view.intersectsSphere(sphere)) continue;
+      if (this.ids[n] !== i) changed = true;
+      this.ids[n++] = i;
+    }
+    this.count = m.count;
+    m.count = n;
+    const compact = n > 0 && n < this.count;
+    changed ||= this.last !== n || compact !== this.compact;
+    this.compact = compact;
+    this.last = n;
+    for (const buf of this.attrs) {
+      const { attr, src } = buf, w = attr.itemSize;
+      if (compact) {
+        const dst = buf.dst ||= new Float32Array(src.length);
+        if (changed || buf.version !== attr.version) {
+          for (let i = 0; i < n; i++) {
+            const from = this.ids[i] * w;
+            for (let k = 0; k < w; k++) dst[i * w + k] = src[from + k];
+          }
+          attr.clearUpdateRanges();
+          attr.addUpdateRange(0, n * w);
+          attr.needsUpdate = true;
+        }
+        attr.array = dst;
+      } else if (n && changed) {
+        attr.clearUpdateRanges();
+        attr.needsUpdate = true;
+      }
+      buf.version = attr.version;
+    }
+  }
+  restore() {
+    if (!this.count) return;
+    for (const buf of this.attrs) buf.attr.array = buf.src;
+    this.mesh.count = this.count;
+    this.count = 0;
+  }
+}
+
 /** O pessoal que anda e trabalha, com as posições tiradas dos setores e da régua. */
 class RealLife extends Life {
   taken() { return false; }
@@ -59,6 +129,23 @@ export class Atmosphere extends Base {
   }
   /** Troca o pessoal de serviço conforme o estádio (com ou sem setores). */
   _life(real) { const want = real ? RealLife : Life; if (this.life.constructor !== want) { this.life.dispose(); this.life = new want(this); } }
+
+  /** As instâncias já estão em coordenadas de mundo. Usa a lente deste quadro, inclusive no corte seco. */
+  cull(camera) {
+    if (!this.real || !this.ready || !this.group.visible) return;
+    if (!this.batches) {
+      this.frustum = new THREE.Frustum();
+      this.projection = new THREE.Matrix4();
+      const M = this.mass;
+      this.batches = [new InFrame(M.far, 4), new InFrame(M.near, 4), new InFrame(M.walk, 4),
+        new InFrame(this.gear, 4), new InFrame(this.guards, 3), new InFrame(this.flags, 0)];
+    }
+    this.frustum.setFromProjectionMatrix(this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const hole = this.mass.U.uHole.value;
+    this.mass.walk.flush(); // life.update pode trocar um gesto depois de walkers.update
+    for (const b of this.batches) b.select(this.frustum, hole.w > 0 ? hole.z : 0);
+  }
+  restore() { if (this.batches) for (const b of this.batches) b.restore(); }
 
   fill(spots, origin, home, away, fraction = 0.5, opts = {}) {
     const S = spots?.sectors; if (!Array.isArray(S) || !S.length) { this.real = false; this.far.mesh.visible = false; this.show.off(); this._life(false); for (const q of [this.mass.far, this.mass.near]) q.mesh.visible = true; return Array.isArray(spots) ? super.fill(spots, origin, home, away, fraction, opts) : 0; }

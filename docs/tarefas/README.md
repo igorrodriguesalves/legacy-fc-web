@@ -4,7 +4,7 @@ Seis partes, na ordem de prioridade. Cada uma tem um cartão nesta pasta, com o 
 
 | Ordem | Parte | Cartão | Ramo | Situação em 26/12/2026 |
 | --- | --- | --- | --- | --- |
-| 1 | Desempenho no celular | [desempenho.md](desempenho.md) | `astra/desempenho` | medidor pronto; falta medir e consertar |
+| 1 | Desempenho no celular | [desempenho.md](desempenho.md) | `astra/desempenho` | medido em software, falta confirmar CPU, memória e fluidez no Fold |
 | 2 | Som das cenas novas | [som-das-cenas-novas.md](som-das-cenas-novas.md) | `astra/som` | não começou |
 | 3 | Mascote e beira do campo | [mascote-e-beira.md](mascote-e-beira.md) | `astra/mascote` | ligado na partida; falta conferir, polir e levar ao clube |
 | 4 | Rua, catraca e cidade | [rua-e-catraca.md](rua-e-catraca.md) | `astra/rua` | ligada na partida; falta conferir, polir e levar à cidade |

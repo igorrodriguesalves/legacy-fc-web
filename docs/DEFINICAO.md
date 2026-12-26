@@ -28,7 +28,7 @@ Números em `TUNE` e `PIXELS`, em `quality.js`.
 - **Desce** com 2 janelas seguidas acima de 22 ms (menos de 45 quadros por segundo): um degrau; dois a partir de 30 ms; três a partir de 50 ms. Degraus: 100, 86, 74, 62, 50, 40 e 33% do lado; no celular, nunca menos de 1 pixel por px de CSS.
 - **Sobe** um degrau com 3 janelas até 18,2 ms (55 ou mais). Se em até 1 min não se sustentar, volta, e a tentativa seguinte exige 12 e depois 48 janelas; após três falhas, não tenta mais naquela cena.
 - **Gargalo que não é pixel**: se descer não render 10%, a nitidez volta. Só abaixo de 28 quadros por segundo sai detalhe (nível de qualidade).
-- **Recomeça a conta** ao entrar e sair da partida, abrir, fechar ou girar o aparelho, e quando a área livre muda (painel recolhido, "ver só o jogo"). Clube e partida lembram cada um do seu degrau.
+- **Recomeça a conta** ao entrar e sair da partida, abrir, fechar ou girar o aparelho, e quando a área livre muda (painel recolhido, "ver só o jogo"). O automático guarda o degrau de nitidez depois de três janelas estáveis. Depois de subir, aguarda o período de recaída antes de gravar. A chave local `legacyfc.automatico.v1` separa clube e partida, tamanho, orientação, classe gráfica, densidade e preferência de qualidade. As últimas 12 combinações valem por sete dias. Uma escolha manual ou forçada pelo endereço tem prioridade. Sem acesso ao armazenamento o ajuste continua na sessão. O save do clube não muda.
 
 Aparelho que recusa a suavização abre sem ela; anisotropia acima do que a placa aceita é reduzida pelo próprio Three.js.
 

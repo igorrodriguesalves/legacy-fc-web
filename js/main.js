@@ -26,7 +26,7 @@ async function loadScene() {
   let late = false;
   const real = (async () => {
     const { createScene } = await import('./scene/index.js');
-    const scene = await createScene(canvas, { reducedMotion });
+    const scene = await createScene(canvas, { reducedMotion, deferMatch: true });
     if (late) scene.dispose();
     return scene;
   })();
@@ -54,10 +54,23 @@ async function start({ state } = {}) {
 
   const sceneReady = loadScene();
   if (/[?&]medidor=1\b/.test(location.search)) import('./ui/medidor.js').then((m) => m.openMeter(sceneReady)).catch((err) => console.warn('Medidor:', err?.message || err));      // docs/DESEMPENHO.md
+  // O título já responde enquanto a transmissão é preparada. Quem toca logo em Continuar usa a mesma promessa.
+  sceneReady.then((scene) => {
+    if (scene.prepareMatch) requestAnimationFrame(() => requestAnimationFrame(() => scene.prepareMatch().catch(() => {})));
+  });
   let shell = null;
 
   async function play(st) {
-    const scene = await sceneReady;
+    let scene = await sceneReady;
+    if (!shell && scene.prepareMatch) {
+      let timer;
+      try {
+        await Promise.race([scene.prepareMatch(), new Promise((_, fail) => { timer = setTimeout(() => fail(new Error('a transmissão demorou demais')), SCENE_TIMEOUT); })]);
+      } catch (err) {
+        console.info('Sem cena 3D, segue só com a interface:', err?.message);
+        scene.dispose(); scene = nullScene(); document.documentElement.classList.add('no-scene');
+      } finally { clearTimeout(timer); }
+    }
     if (!shell) shell = createShell({ ui, sim, scene, save, onNewGame: () => { shell.stop(); onboarding.open('letter'); }, onImport: swap });
     onboarding.close();
     try { shell.start(st); } catch (err) {
