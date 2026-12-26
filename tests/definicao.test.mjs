@@ -118,3 +118,31 @@ test('ligação com o renderizador: começa cheia, desce e volta, guarda por cen
     C.fit(416, 960); assert.ok(Math.abs(canvas.width - 1093) <= 1); C.dispose(); const w = canvas.width; setSharpness('economica'); assert.equal(canvas.width, w, 'cena encerrada não escuta mais'); setSharpness('auto');
   } finally { G.window = old.window; G.matchMedia = old.matchMedia; if (!old.window) delete G.window; if (!old.matchMedia) delete G.matchMedia; }
 });
+
+test('automático guarda a nitidez estável entre sessões, sem misturar postura, clube e partida', (t) => {
+  const db = new Map();
+  for (const [k, value] of Object.entries({
+    window: { devicePixelRatio: 2.63 }, matchMedia: () => ({ matches: true }),
+    localStorage: { getItem: (k) => db.get(k) ?? null, setItem: (k, v) => db.set(k, v) },
+  })) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, k);
+    Object.defineProperty(globalThis, k, { configurable: true, value });
+    t.after(() => old ? Object.defineProperty(globalThis, k, old) : delete globalThis[k]);
+  }
+  const open = () => {
+    const canvas = {}, renderer = { getContext: () => ({ getExtension: () => null, getParameter: () => 'Adreno 840' }), setDrawingBufferSize() {} };
+    const c = createSharpness({ renderer, canvas }); c.fit(932, 640); return c;
+  };
+  const a = open(); a.scene('match');
+  for (let i = 0; i < 260; i++) a.frame(0.033);
+  const step = a.info().step;
+  assert.ok(step > 0);
+  for (let i = 0; i < 550; i++) a.frame(0.020);
+  a.dispose();
+  const b = open();
+  assert.equal(b.info().step, 0);
+  b.scene('match'); assert.equal(b.info().step, step);
+  b.fit(416, 537); assert.equal(b.info().step, 0);
+  b.dispose();
+  assert.deepEqual([...db.keys()], ['legacyfc.automatico.v1']);
+});
