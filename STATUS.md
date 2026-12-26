@@ -5,6 +5,7 @@ Atualizado em 26/12/2026. A versão instalada aparece em Ajustes, com a hora de 
 ## Melhorias para o beta
 
 - **Onda 9**. A maquete abre antes da transmissão. A câmera reaproveita o recorte da cidade e a nitidez automática pode recuperar o último ajuste estável. Consulte as [medições e limites](docs/DESEMPENHO.md).
+- **Onda 10**. O gramado em Ultra distingue as faixas de corte, folhas e marcas de uso. À noite, as posições dos refletores orientam os reflexos na chuva. [Comparação](docs/evidencias/10-estadio.webp).
 
 ## Onde jogar
 

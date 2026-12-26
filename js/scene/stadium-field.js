@@ -1,6 +1,7 @@
 // Gramado (ou terrão), marcação de cal e, no desenho com pista, o atletismo em volta.
 import { C, roundRect, circlePoly, rectPoly } from './geo.js';
 import { MAQUETE } from './scale.js';
+import { stripeCount } from './stadium-optics.js';
 import { line, arc } from './props.js';
 
 const G = [null, ['#8f9f4a', '#87984a'], ['#74a844', '#69a03f'], ['#68ab43', '#579b3a'], ['#5fae45', '#4c9a3b'], ['#5ab548', '#449c3d'], ['#57b64a', '#3f9b3e']], ROUND = [null, '#93a552', '#7da64c', '#b9b09c', '#4a8f3b', '#3f7f38', '#3f7f38'];
@@ -52,7 +53,7 @@ export function pitchField(b, lv, o = {}) {
   } else {
     const [aw, ad, ar, ac] = o.around || (real ? [FA + 6.5, FB + 5, 6, ROUND[lv]] : [18.3, 12.9, 4, ROUND[lv]]); o.after = () => { b.flat(roundRect(0, 0, aw * 2, ad * 2, ar, 6), 0.03, ac);
     if (o.track) { const [w, d, r, k] = o.track, q = (m) => roundRect(0, 0, (w - m) * 2, (d - m) * 2, r - m, 8); b.ring(q(0), q(k), 0.05, '#b5533c'); for (let i = 0; i <= 4; i++) { const m = i * k / 4; b.ring(q(Math.max(0, m - 0.04)), q(m + 0.04), 0.062, '#f0dccb'); } b.flat(q(k), 0.04, '#76a648'); } };
-    const n = real ? (lv === 1 ? 10 : 18) : lv === 1 ? 8 : 16, ax = R.apron.x, az = R.apron.z; b.flat(rectPoly(0, 0, FA * 2 + 2 * ax, FB * 2 + 2 * az), 0.045, G[lv][1]);
+    const n = stripeCount(lv, R), ax = R.apron.x, az = R.apron.z; b.flat(rectPoly(0, 0, FA * 2 + 2 * ax, FB * 2 + 2 * az), 0.045, G[lv][1]);
     for (let i = 0; i < n; i++) { const x0 = -FA + i * 2 * FA / n; b.flat([[x0, -FB - az], [x0 + 2 * FA / n, -FB - az], [x0 + 2 * FA / n, FB + az], [x0, FB + az]], 0.06, G[lv][i % 2]); }
     if (lv === 1) { if (real) for (const s of [-1, 1]) for (let i = 0; i < 3; i++) scuff(b, s * (FA - 1.7 - i * 2.7), (b.rand() - 0.5) * 2.4, 2.7 - i * 0.45, i, ['#bb9560', '#b39657', '#a69950', '#99984c']); else for (const s of [-1, 1]) for (let i = 0; i < 4; i++) b.patch(s * (FA - (1.6 + i * 1.3) * ks), (b.rand() - 0.5) * 2 * ks, (1.7 - i * 0.25) * ks, 0.075 + i * 0.002, '#bb9560'); for (let i = 0; i < 9 * nk; i++) { const x = (b.rand() - 0.5) * 20 * kx, z = (b.rand() - 0.5) * 14 * kz, r = (0.5 + b.rand() * 1.1) * ks; if (real) scuff(b, x, z, r * 1.15, i); else b.patch(x, z, r, 0.085 + i * 0.001 / nk, i % 2 ? '#b0a05a' : '#a7985a', 1.5); b.bald.push([x, z, r * 1.6, r * 1.1]); } }
     if (lv === 2) { for (const s of [-1, 1]) b.patch(s * (FA - ks), 0, 1.2 * ks, 0.08, '#a79a58'); b.patch(0, 0, 0.9 * ks, 0.078, '#93a552', 1.4); }
