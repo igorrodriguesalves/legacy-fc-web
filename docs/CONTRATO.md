@@ -664,16 +664,16 @@ Direção do dono: "mais brando: quando distribuirmos, os jogadores não podem d
 ### Balanço final: regras (todas em dados de `js/sim/constants.js`, com teste em `tests/balanco.test.mjs`)
 
 - **Forma da liga** (`BALANCE.rivalEdge`, `rankTop`, `rankLow`): cada divisão tem um pelotão, do favorito ao último, em volta da força de mercado. A distância até o topo segura o ritmo de subida; o fundo é do tamanho de quem acabou de subir. `firstSeason` deixa os sete rivais da estreia um ponto abaixo da lista de `names.js`.
-- **Favoritos** (`favorites`, `favoriteStep`): em toda temporada os 2 a 5 rivais mais fortes ficam, no mínimo, no topo do pelotão (`team.favorite`). A liga não amolece com o tempo.
+- **Favoritos** (`favorites`, `favoriteStep`): em toda temporada os 2 a 6 rivais mais fortes ficam, no mínimo, no topo do pelotão (`team.favorite`). A liga não amolece com o tempo. Na Série A são seis, colados uns nos outros: o título tem vários candidatos.
 - **Clubes em crise** (`crisisClubs`, `crisisDrop`): em toda temporada com queda, um clube a mais do que os que caem chega em crise, abaixo do pelotão (`team.crisis`). A virada anuncia quem são ("Em crise no Estadual: …") e o olheiro avisa. Só cai quem ficar atrás deles. Quem sobe junto com você chega no fundo (`comeUp`); quem cai junto vira favorito (`comeDown`).
-- **Perseguição na Série A** (`titleChase`, `state.sim.titleHeat`): cada título seu soma 1,5 ponto aos favoritos; temporada sem título tira 1; teto de 6,5 (o primeiro favorito chega a 99). O centro e o fundo da tabela não mudam.
+- **Perseguição na Série A** (`titleChase`, `state.sim.titleHeat`): cada título seu soma 2 pontos aos favoritos; temporada sem título tira 1; teto de 6,5 (o primeiro favorito chega a 99). O centro e o fundo da tabela não mudam. A virada avisa ("O título mexeu com a Série A: …").
 - **Mercado de quem sobe** (`marketFame`): o desconto de reputação do recém-promovido não passa de 1 ponto de força. Um em cada três reforços vem de um rival da liga (`player.formerTeamId`, sem gastar sorteio).
 - **Cota de TV** (`BALANCE.quota`): paga na abertura de cada temporada a partir do Estadual (R$ 60 mil, 250 mil, 1,5 mi, 15 mi, 70 mi), do tamanho de uns quatro reforços do nível da liga. No extrato sai em `income.tv`, junto com a cota de cada transmissão aceita.
-- **Sem clube** (`freeAgent`, `squadFill`): quem o auxiliar traz para completar o elenco vem 1,2 ponto abaixo da força de mercado e sem pré-temporada; depois de um acesso ele completa 20 no elenco.
+- **Sem clube** (`freeAgent`, `squadFill`): quem o auxiliar traz para completar o elenco vem 0,7 ponto abaixo da força de mercado e sem pré-temporada; depois de um acesso ele completa 20 no elenco. Na temporada em que chega não tem valor de revenda (`player.freeAgent`): vender é dispensar, por R$ 0, mesmo depois de renovar; não recebe proposta de outro clube nem entra na venda forçada. Ficou para a temporada seguinte, é jogador do clube como outro qualquer. Fecha a brecha de deixar o elenco furar e vender, todo ano, quem chega de graça.
 - **Valor de mercado** (`VALUE_CURVE`): dobra a cada 3,5 pontos de força até 76 e cresce mais devagar daí para cima. Um craque de 95 vale R$ 55 mi, não R$ 229 mi.
-- **Conversa individual** (`LIFE.talkLift`, `talkSlip`, `talkGames`): acertar a tecla do jogador (cobrança para profissional, ambicioso e líder; paciência para fiel, profissional, caseiro e garoto; elogio para vaidoso, calado e para quem está por baixo) rende 1,2 ponto de força por 2 jogos; errar tira 0,8. A mesma tecla repetida em menos de 5 semanas não pega.
+- **Conversa individual** (`LIFE.talkLift`, `talkSlip`, `talkGames`): acertar a tecla do jogador (cobrança para profissional, ambicioso e líder; paciência para fiel, profissional, caseiro e garoto; elogio para vaidoso, calado e para quem está por baixo) rende 1 ponto de força por 2 jogos; errar tira 0,7. A mesma tecla repetida em menos de 5 semanas não pega.
 - **Redes de proteção** (`NETS`): torcida abraça o time em casa no jogo contra a queda da reta final (mando +40%); diretoria só pede a permanência no 1º ano depois de um acesso e cobra pela metade se a meta falhar; empréstimo de emergência com elenco curto (dilema `emergencyLoan`: um clube da divisão de cima cede um reserva até a virada e paga metade do salário; não se vende nem renova); faixa de ocasião de uma marca da praça com 3 semanas seguidas no vermelho, uma vez por temporada; manutenção reduzida para obra maior do que a divisão pede (`idleUpkeep`).
-- **Dívida em degraus** (`DEBT`), medida em semanas de folha: no vermelho não contrata nem constrói; com 4, aviso da diretoria; com 6, vaquinha da torcida (metade da dívida, até R$ 8 por torcedor vezes o nível de preços da divisão: na Série A fica abaixo de R$ 3,5 mi); com 8, a federação só registra renovação sem aumento; com 10, a diretoria vende o jogador mais valioso, e repete a cada 4 semanas; com 26, perde 3 pontos e fecha acordo com os credores (a dívida cai para 8 semanas). Tudo uma vez por temporada, menos a venda.
+- **Dívida em degraus** (`DEBT`), medida em semanas de folha: no vermelho não contrata nem constrói; com 4, aviso da diretoria; com 6, vaquinha da torcida (metade da dívida, até R$ 8 por torcedor vezes o nível de preços da divisão: na Série A não passa de uns R$ 4 mi); com 8, a federação só registra renovação sem aumento; com 10, a diretoria vende o jogador mais valioso, e repete a cada 4 semanas; com 26, perde 3 pontos e fecha acordo com os credores (a dívida cai para 8 semanas). Tudo uma vez por temporada, menos a venda.
 - **Estádio de 100 mil** (seção 22): nível 6 em `BUILDINGS.stadium` (R$ 180 mi, 30 semanas, manutenção de R$ 260 mil, procura por ingresso +30%); `open` diz o maior nível oferecido ao jogador.
 
 ### Balanço final: consultas e campos novos
@@ -692,8 +692,8 @@ debtInfo(state) → { level: 'ok' | 'red' | 'warn' | 'bailout' | 'embargo' | 'sa
 
 - `weekReport.income.tv` e `weeklyForecast().income.tv` (rótulo "Cota de TV"). `startNextSeason` devolve `tvQuota`; `buyPlayer` devolve `preseason`.
 - `team.favorite` e `team.crisis` nos rivais; `leagueTable()` traz `penalty` na linha do seu clube quando há pontos tirados (`state.season.penalty`).
-- `contractInfo()` traz `embargo` e, para emprestado, `loan: true`; `player.loan = { from }`.
-- `playerMood()` traz `talkEffect` (frase pronta ou `null`); o resultado de `talkToPlayer` lista o efeito em `effects` ("Força +1,2 nos próximos 2 jogos"); `player.lift` e `player.liftGames` são internos.
+- `contractInfo()` traz `embargo` e, para emprestado, `loan: true`; `player.loan = { from }`. Para quem chegou sem clube nesta temporada traz `freeAgent: true` e a frase "Chegou sem clube: se sair nesta temporada, o clube não recebe nada." no fim de `text`; `sellPrice()` devolve 0 e `sellPlayer()` devolve `price: 0`, com a notícia "X foi dispensado.".
+- `playerMood()` traz `talkEffect` (frase pronta ou `null`); o resultado de `talkToPlayer` lista o efeito em `effects` ("Força +1 nos próximos 2 jogos"); `player.lift` e `player.liftGames` são internos.
 - `buildingInfo()` traz `upkeepText` (manutenção reduzida) e `maxLevel` segue `BUILDINGS[id].open`.
 - Internos em `state.sim`: `titleHeat`, `promotedSeason`, `relegatedSeason`, `debt`, `redWeeks`, `localSeason`, `loanWeek`. `migrate` completa todos sem mudar jogo novo; save antigo recebe a liga nova na virada seguinte.
 
@@ -701,21 +701,22 @@ debtInfo(state) → { level: 'ok' | 'red' | 'warn' | 'bailout' | 'embargo' | 'sa
 
 Medição: `tools/balanco/painel.mjs` (uso em `tools/balanco/LEIA.md`); retratos em `out/balanco/antes.md` e `out/balanco/depois.md`. Os números desta tabela são atualizados a cada lote de confirmação.
 
-| Medida | Antes (20:35) | Depois (lote x5, 22:21) | Meta |
+| Medida | Antes (20:35) | Depois (lote de confirmação, 23:08) | Meta |
 | --- | --- | --- | --- |
-| Bate-volta do básico | 48,8% (Estadual 51%) | 2,0% (Estadual 8%; D, C, B e A 0%) | até 10% |
-| Bate-volta do dedicado | 22,7% (Estadual 36%) | 0% (0 em 119) | até 3% |
-| Bate-volta do parado | 75% | 0% (0 em 29); com o clube do dedicado, de 4% a 21% | até 30 a 35% |
-| Temporadas por acesso: dedicado, básico, parado, apelão | 2,19; 3,24; 12,5; 5,9 | 1,78; 2,56; 8,5; 4,4 | 1,8 a 2,3; 2,5 a 3,2; 6 a 9; apelão atrás do básico |
-| Vitórias do básico na Várzea | 49,6% | 47,0% | acima de 45% |
-| Posição do básico no 1º ano: Estadual, D, C, B, A | 7,9 de 10; 8,9 de 12; sem dados acima | 4,9 de 10; 4,4 de 12; 5,4 de 14; 5,9 de 16; 7,3 de 18 | meio da tabela ou acima |
-| Reforçar no 1º ano de Estadual (mesmo clube, mesma liga): vitórias do básico e do parado | 24,6% e 24,0% | 34,0% e 28,7%; bate-volta 4% e 21% | diferença nítida |
-| Depois de uma queda forçada, volta em 1 temporada (básico e dedicado) | sem medida | 100% | sem espiral |
-| Série A depois de 10 temporadas, dedicado: campeão; folha sobre receita; caixa mediano; elenco | 69%; 1,64; -R$ 413 mi; 15 | 58%; 1,10; +R$ 59 mi; 18,5 | disputado e no azul |
+| Bate-volta do básico | 48,8% (Estadual 51%) | 1,3% (2 em 158); Estadual 3,7% (5 em 135); D, C, B e A 0% | até 10% |
+| Bate-volta do dedicado | 22,7% (Estadual 36%) | 0,3% (1 em 387) | até 3% |
+| Bate-volta do parado | 75% | 7,4% (9 em 121); com o clube do dedicado, de 3% a 23% | até 30 a 35% |
+| Temporadas por acesso: dedicado, básico, parado, apelão | 2,19; 3,24; 12,5; 5,9 | 1,90; 2,70; 8,0; 4,2 | 1,8 a 2,3; 2,5 a 3,2; 6 a 9; apelão atrás do básico |
+| Vitórias do básico na Várzea | 49,6% | 47,1% | acima de 45% |
+| Posição do básico no 1º ano: Estadual, D, C, B, A | 7,9 de 10; 8,9 de 12; sem dados acima | 5,3 de 10; 4,7 de 12; 5,1 de 14; 6,1 de 16; 9,2 de 18 | meio da tabela ou acima |
+| Reforçar no 1º ano de Estadual (mesmo clube, mesma liga): vitórias do básico e do parado | 24,6% e 24,0% | 40,6% e 29,7%; bate-volta 0% e 18% | diferença nítida |
+| Depois de uma queda forçada, volta em até 2 temporadas (básico e dedicado) | sem medida | 94% a 100%; ninguém termina no vermelho | sem espiral |
+| Série A depois de 10 temporadas, bem administrado (dedicado): campeão; folha sobre receita; caixa mediano; elenco | 69%; 1,64; -R$ 413 mi; 15 | 49%; 1,07; +R$ 50 mi; 18,5 | disputado e no azul |
+| Série A depois de 10 temporadas, mal administrado (gastador) e básico: campeão; temporadas no vermelho | sem medida | 45% e 19%; 57% e 59%, com dívida que não passa de 10 semanas de folha | consequência gradual |
 | Maior vaquinha | R$ 329,6 mi | R$ 4,0 mi | pequena |
-| Alavancas do dedicado (parte do ganho sobre o básico): tática, conversa, rodízio, entrosamento | 36%, 20%, 37%, 30% | 37%, 35%, 24%, 22% | nenhuma domina |
-| Duração, dedicado: chega à Série A; 1º título; começa o Templo | sem medida | temporada 10 (210 rodadas); 11 (278); 15 (394) | bem mais longa que a primeira versão |
-| Duração, básico: chega à Série A; 1º título | sem medida | temporada 14 (274 rodadas); 17 (466) | |
+| Alavancas do dedicado (parte do ganho sobre o básico): tática, conversa, rodízio, entrosamento | 36%, 20%, 37%, 30% | 40%, 36%, 25%, 23%; acertar a tecla da conversa vale de 10% a 14% | nenhuma domina |
+| Duração, dedicado: chega à Série A; 1º título; começa o Templo | sem medida | temporada 10 (206 rodadas); 12 (296); 16 (428) | bem mais longa que a primeira versão |
+| Duração, básico: chega à Série A; 1º título | sem medida | temporada 15 (294 rodadas); 18 (456) | |
 
 ## 10.5 Troca e escalação (adendo): consultas puras, sem conta na tela
 
@@ -1228,3 +1229,32 @@ Fictício, **sem copiar estádio de verdade**; as referências dão só os traç
 ## 22.3 Quem faz
 
 Simulação e economia: BALANÇO-FINAL. Modelo 3D e encaixe: ZOOM-ESTÁDIO (`js/scene/stadium*.js`). Cartão da obra no Clube e textos: frentes de telas e de textos. Som de casa com 100 mil: ÁUDIO.
+
+---
+
+# 23. Escala da partida: proporção real (v2.1)
+
+Pedido do Igor (25/12, 23h47): o campo estava pequeno para os bonecos. A partida passa a ter proporção de futebol de verdade. Detalhe e tabela completa em `docs/ESCALA.md`; dona: frente ESCALA.
+
+## 23.1 A régua — `js/scene/scale.js`
+
+Módulo puro (sem Three.js, sem DOM), fonte única de medidas da partida.
+
+- **A chave** `scale.real`: desligada por padrão (proporção antiga, a que está no ar). Liga por `?escala=real`, pela preferência de Ajustes → Tela (`setEscala(bool)`, `escalaPref()`; vale na carga seguinte), por `ESCALA=real` no node ou por `globalThis.__ESCALA`. É lida uma vez, na carga; não muda no meio da sessão. O padrão é a constante `PADRAO` no alto do arquivo.
+- **O mundo da partida é em metros e o corpo do ator não muda** (1,85 de altura média): `M = 1`, `m(x)`. Com a chave, o gramado tem 105 × 68, o gol 7,32 × 2,44, e a bola 0,14 de raio.
+- `CAMPO` é o campo da partida nesta sessão (`REAL` ou `ANTIGA`); `MAQUETE` é sempre `ANTIGA`: **a visão do clube continua a miniatura**. Campos: `a`, `b`, `box`, `six`, `spot`, `circle`, `arc`, `corner`, `line`, `apron`, `goal`, `ball`, `flag`, `out`, `edge`, `v`, `vmax`, `g`, `roll`, `kick`, `kx`, `kz`.
+- Pontes da grade antiga (32 × 21) para o campo da partida, identidade sem a chave: `fx(v)` (x, preserva círculo, áreas, marca e linha de fundo), `fz(v)` (z, proporcional), `fzg(v)` (z na boca do gol e na área: preserva trave e áreas), `fy(y)` (altura de bola em relação ao travessão), `fl(v)` (comprimento tático). `sel(naReal, naAntiga)`. `PITCH`: os números soltos (`gx, bz, spot, boxX, boxZ, circle, gw, gh`).
+- `GENTE` (degrau, assento, guarda-corpo, alambrado, placa de 1 m, banco de reservas, túnel, refletor), `RECUO[porte]` (do campo à torcida), `BEIRA` (treinador, banco, quarto árbitro, troca, aquecimento, fotógrafo, gandula), `LIMITES` (velocidades humanas e da bola).
+- `ENTORNO` (3,281 com a chave): na partida, lote, prédios do clube e cidade são ampliados por este fator em volta do centro do estádio.
+
+## 23.2 Regra (vale para toda frente que põe algo no campo ou em volta dele)
+
+1. **Posição de campo sai das constantes da régua, nunca de número fixo.** `CAMPO.*`, ou `GX, BZ, GW, GH, BOX_X, BOX_Z, SPOT, R` de `director/const.js` (mesmos nomes de sempre; passam a acompanhar a chave). Ponto genérico herdado: `fx()`, `fz()`.
+2. **Distância de corpo é separada da de campo**: entre dois bonecos, do pé à bola, altura e recuo de câmera atrás do batedor, degrau, placa. É em metros (`m()`) e não cresce com o campo.
+3. **Tempo vem de velocidade humana**: gente até `CAMPO.vmax` (arranque de 8,5 m/s), bola dentro de `CAMPO.kick`, gravidade `CAMPO.g`. Ritmo se acerta encurtando o caminho, não acelerando o boneco.
+4. **Estádio da partida e estádio da maquete** são desenhos diferentes com a chave ligada: construtor recebe a régua por parâmetro (`regua(true | false)`).
+5. **Sem a chave, tudo dá exatamente o número de hoje.** Toda prova roda nas duas proporções.
+
+## 23.3 Donos
+
+ESCALA: `scale.js`, `layout.js`, `stadium-turf.js`, `stadium-field.js`, `stadium-goal.js`, `ball.js`, `director/{ballsim,director,plays,brain,const,squad,shots}.js`, `docs/ESCALA.md`, `dev/escala.html`, `tools/prova-escala.mjs`. Estádios: ESTÁDIO-ESCALA. Torcida: FESTA. Câmera: CÂMERA-TV. Lances decisivos: LANCE-DECISIVO. Céu e luz: CLIMA. Beira do campo: DIA DE JOGO e MASCOTE-BEIRA. Ajuste na tela: POLIMENTO-UI.

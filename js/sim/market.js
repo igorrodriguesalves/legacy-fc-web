@@ -39,7 +39,11 @@ export function refreshMarket(state, keepSome = true) {
 
 export const sellPrice = (state, playerId) => {
   const player = findPlayer(state, playerId);
-  return player ? Math.round(player.value * SELL_RATE * worldRules(state).marketPrices) : 0;
+  // Quem o auxiliar trouxe sem clube veio de graça: na temporada em que chega, sair não rende nada, nem depois de renovar.
+  // Sem isso, deixar o elenco furar e vender os que chegam para completar virava dinheiro fácil toda temporada.
+  // Ficou para a temporada seguinte: é jogador do clube como outro qualquer (ageSquad tira a marca).
+  if (!player || player.freeAgent) return 0;
+  return Math.round(player.value * SELL_RATE * worldRules(state).marketPrices);
 };
 
 export function buyPlayer(state, listingId) {
@@ -80,8 +84,9 @@ export function sellPlayer(state, playerId) {
   if (player.pos === 'GK' && squad.filter((p) => p.pos === 'GK').length <= 1) return fail('Você não pode vender seu único goleiro.');
   const price = sellPrice(state, playerId);
   book(state, 'sales', price);
-  leave(state, player, 'foi vendido');
-  addNews(state, 'squad', `${player.nick} foi vendido por ${brl(price)}.`);
-  noteSale(state, player, price);      // memória do clube: a venda do ano e a despedida
+  const released = price <= 0;      // de passagem, sem valor de revenda: é dispensa, não venda
+  leave(state, player, released ? 'foi dispensado' : 'foi vendido');
+  addNews(state, 'squad', released ? `${player.nick} foi dispensado.` : `${player.nick} foi vendido por ${brl(price)}.`);
+  if (!released) noteSale(state, player, price);      // memória do clube: a venda do ano e a despedida
   return { ok: true, price };
 }

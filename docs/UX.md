@@ -72,6 +72,8 @@ Estáveis: mude o visual à vontade, não estes nomes. Prefira o seletor ao text
 | Folha da vaga | Candidato; mudar de lugar; ficha; capitão | `.sheet .cand[data-player]`; `[data-act="slot-move"]`; `[data-act="slot-player"]`; `[data-act="slot-captain"]` |
 | Aviso | Desfazer | `.toast__act` |
 | Partida | Trocar; pausar; todos os lances | `[data-act="sub"]`; `[data-act="pause"]`; `[data-act="all-events"]` |
+| Partida | Só o jogo: recolher o menu; trazer de volta | `[data-act="solo"]` (no painel, ao lado de Trocar); `[data-act="solo-off"]` (na barra mínima) |
+| Partida | Barra mínima do só o jogo: a barra; pausa; velocidade | `.solobar`; `[data-act="solo-pause"]`; `[data-act="solo-speed"]` (cada toque: 1×, 2×, 4×) |
 | Partida e intervalo | Sugestão: trocar, abrir, dispensar | `[data-act="advice-swap"]`; `[data-act="advice-open"]`; `[data-act="advice-hush"]` |
 | Intervalo | Mais cansado; ver o time todo | `[data-tired="<id>"]`; `[data-act="halfsub"]` |
 | Troca | Folha | `.sheet-layer--swap .sheet` |
@@ -87,6 +89,18 @@ Estáveis: mude o visual à vontade, não estes nomes. Prefira o seletor ao text
 | Dilema | Opção; saída quando nada vale agora | `#event-option-<n>`; `[data-act="event-later"]` |
 
 O título da folha de troca é "Quem sai?" ou "Quem entra?" na estreita e "Substituição" na larga.
+
+## Só o jogo (painel recolhido na partida)
+
+Pedido do dono em 25/12/2026: "ver somente o jogo e ocultar o menu". Código em `js/ui/screens/solo.js`, estilo em `css/polimento.css`.
+
+- **Estado**: `.shell[data-solo="on"]` com o painel recolhido e `data-solo="off"` com ele à vista (o atributo só existe durante a partida ao vivo); a classe `.is-solo` acompanha. A escolha é do aparelho, fora do save: `localStorage["legacyfc.sojogo.v1"]` vale `"1"` ou `"0"` e é lembrada de uma partida para a outra.
+- **O que fica na tela**: o placar com o relógio e a faixa da rodada (topo), a legenda dos lances e das cenas de corte, e a barra mínima (`.solobar`): pausa, velocidade e "Menu". No celular em pé ela fica embaixo, no meio; na tela larga (dobrável aberto, computador), no canto de baixo à direita, de onde o menu volta e longe do vinco. No dobrável o placar não muda de lugar; no computador ele vai para o meio da janela.
+- **Volta**: toque em "Menu" (`[data-act="solo-off"]`) ou Esc no computador (com cena de corte ou folha aberta, o Esc é delas primeiro).
+- **Ninguém fica preso**: o painel volta sozinho, sem mudar a escolha, no intervalo, no apito final, quando o auxiliar tem sugestão urgente e enquanto o tutorial está na tela; passado o motivo, recolhe de novo. Folhas (troca forçada por lesão, aviso do auxiliar, rodada ao vivo) abrem por cima de tudo, com ou sem painel.
+- **A cena reenquadra**: a casca passa para `scene.setInsets` a tela toda menos o placar e a barra (`freeArea` em `js/ui/shell.js`).
+- **Uma regra só**: pausa e velocidade da barra apertam os botões de verdade do painel recolhido (`[data-act="pause"]`, `[data-speed]`). O painel fica transparente, sem toque e `inert`, mas no lugar: os atalhos do teclado (P, 1, 2, 4, S, V, R) seguem valendo. Em teste, com `data-solo="on"`, toque nos seletores da barra, não nos do painel.
+- **Mesa** (dobrável meio aberto): fora por enquanto; o botão não aparece e a escolha é ignorada.
 
 ## Movimento e rosto
 

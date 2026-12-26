@@ -448,7 +448,8 @@ export function openPlayer(ctx, id, part = 'bond') {
     me.sheet.setContent(h('div', { class: 'stack' }, playerHead(ctx, p, deep), playerPressLine(ctx, p.id),
       deep && !p.temp && segmented([['bond', 'Relação', 'message-circle'], ['body', 'Condição', 'heart-pulse'], ['deal', 'Contrato', 'file-pen']], me.seg, (v) => { me.seg = v; me.render(true); }, 'Parte da ficha'),
       !deep || p.temp ? oldCard(ctx, p) : me.seg === 'body' ? bodyCard(ctx, p) : me.seg === 'deal' ? dealCard(ctx, p) : bondCard(ctx, p, me)));
-    const sellBtn = { label: 'Vender', kind: 'danger', icon: 'handshake', onClick: () => { sell(ctx, me.id, me.sheet); return false; } };
+    const free = noResale(ctx, me.id);      // chegou sem clube: sair é dispensa, sem dinheiro
+    const sellBtn = { label: free ? 'Dispensar' : 'Vender', kind: 'danger', icon: free ? 'user-minus' : 'handshake', onClick: () => { sell(ctx, me.id, me.sheet); return false; } };
     me.sheet.setActions(p.temp || (deep && me.seg !== 'deal') ? [] : [sellBtn]);
     me.sheet.body.scrollTop = fresh ? 0 : y;
   };
@@ -557,26 +558,32 @@ function dealCard(ctx, p) {
         const r = run(ctx, 'renewContract', p.id);
         if (r) { toast(`${nickOf(p)} renovou por ${r.seasons} ${r.seasons === 1 ? 'temporada' : 'temporadas'}`, 'good'); if (card) card.render(); }
       } }, icon('pen-line', 19), c.willing ? 'Renovar' : 'Não quer renovar agora')),
-    h('div', { class: 'card grid-2' }, !c && stat('banknote', 'Salário por semana', money(p.wage)), stat('tag', 'Valor de mercado', money(p.value)), c && ctx.sim.sellPrice && stat('handshake', 'Venda hoje', money(ctx.sim.sellPrice(ctx.state, p.id)))),
+    h('div', { class: 'card grid-2' }, !c && stat('banknote', 'Salário por semana', money(p.wage)), stat('tag', 'Valor de mercado', money(p.value)), c && ctx.sim.sellPrice && stat('handshake', 'Venda hoje', noResale(ctx, p.id)
+      ? h('span', { id: 'no-resale', style: { display: 'block', whiteSpace: 'normal', font: '600 14px/1.25 var(--font)', letterSpacing: '0' } }, 'Sem valor de revenda nesta temporada') : money(ctx.sim.sellPrice(ctx.state, p.id)))),
   ];
 }
+
+/** Sair não rende nada (chegou sem clube nesta temporada): a tela fala em dispensa, não em venda. A regra é de sim.sellPrice. */
+const noResale = (ctx, id) => !!ctx.sim.sellPrice && !(ctx.sim.sellPrice(ctx.state, id) > 0);
 
 async function sell(ctx, id, sheet) {
   const { sim } = ctx;
   const p = sim.playerById(ctx.state, id);
   const price = sim.sellPrice ? sim.sellPrice(ctx.state, id) : p.value;
+  const free = noResale(ctx, id), act = free ? 'dispensa' : 'venda';
   const so = ask(ctx, 'playerSocial', id);
   const pals = so ? so.friends.map((f) => nickOf(sim.playerById(ctx.state, f.id))).filter(Boolean) : [];
-  const text = `O clube recebe ${moneyFull(price)}. O jogador sai do elenco agora e a venda não tem volta.${pals.length ? ` ${pals.join(', ')} ${pals.length > 1 ? 'vão' : 'vai'} sentir a falta dele.` : ''}`;
-  const heard = await assistantGate(ctx, { kind: 'sell', playerId: id }, { note: `O clube recebe ${moneyFull(price)}. A venda não tem volta.` });      // com risco, a pergunta é a do auxiliar
+  const gets = free ? 'Chegou sem clube e não tem valor de revenda nesta temporada: o clube não recebe nada.' : `O clube recebe ${moneyFull(price)}.`;
+  const text = `${gets} O jogador sai do elenco agora e a ${act} não tem volta.${pals.length ? ` ${pals.join(', ')} ${pals.length > 1 ? 'vão' : 'vai'} sentir a falta dele.` : ''}`;
+  const heard = await assistantGate(ctx, { kind: 'sell', playerId: id }, { note: `${free ? 'O clube não recebe nada.' : `O clube recebe ${moneyFull(price)}.`} A ${act} não tem volta.` });      // com risco, a pergunta é a do auxiliar
   if (!heard) return;
-  const yes = heard === 'forced' || await confirmDialog({ title: `Vender ${nickOf(p)}?`, text, confirmLabel: 'Vender', danger: true });
+  const yes = heard === 'forced' || await confirmDialog({ title: `${free ? 'Dispensar' : 'Vender'} ${nickOf(p)}?`, text, confirmLabel: free ? 'Dispensar' : 'Vender', danger: true });
   if (!yes) return;
   const r = sim.sellPlayer(ctx.state, id);
   if (!r.ok) { toast(r.reason, 'warn'); return; }
   sheet.close();
   ctx.commit();
-  toast(`${nickOf(p)} vendido por ${moneyFull(r.price)}`, 'good');
+  toast(r.price > 0 ? `${nickOf(p)} vendido por ${moneyFull(r.price)}` : `${nickOf(p)} foi dispensado`, 'good');
 }
 
 const SORTS = [['pos', 'Posição'], ['ovr', 'Força'], ['age', 'Idade']];

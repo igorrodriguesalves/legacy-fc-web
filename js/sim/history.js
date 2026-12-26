@@ -13,7 +13,7 @@ import { BUILDINGS } from './buildings.js';
 import { respondOffer as answerOffer } from './contracts.js';
 import {
   ARRIVAL, BIG_STADIUM, DRY_RUN, EXIT, FATHER, FATHER_NICKS, FATHER_SHIRT, GAME_KINDS, GAME_LINES, GAME_RANK, IDOL, LEGACY_VERSION, LIMITS,
-  NOTE_GAP, NOTE_ORDER, NOTE_URGENT, NOTES, PAGE_RANK, PAGES, PEOPLE, POSITION_NAME, RECORD_ORDER, RECORDS, SHIRT_MOOD, SHIRT_ORDER,
+  MARKS, NOTE_GAP, NOTE_ORDER, NOTE_URGENT, NOTES, PAGE_RANK, PAGES, PEOPLE, POSITION_NAME, RECORD_ORDER, RECORDS, SHIRT_MOOD, SHIRT_ORDER,
   SHIRT_SPARE, SHIRT_TEMP, SIGN, TEMPLE, TEN_MEMO,
 } from './history-data.js';
 
@@ -294,6 +294,7 @@ export function closeHistory(state, match, _ctx = {}, lines = []) {
   const story = gameStory(goalsOf(match), gf, ga);
   const extra = [];          // linhas para o relatório da rodada
   const wants = [];          // recados candidatos
+  const marks = [];          // marcas redondas de quem jogou: viram notícia
 
   // ---- quem jogou ----
   const grades = state.press?.ratedRound === match.round ? state.press.ratings ?? {} : {};
@@ -302,11 +303,19 @@ export function closeHistory(state, match, _ctx = {}, lines = []) {
     const e = L.players[id];
     if (!e) continue;
     e.a += 1; e.s[0] += 1;
+    if (e.a % MARKS.apps === 0) marks.push(`${e.n} completa ${e.a} jogos pelo ${club.name}.`);
     if (Number.isFinite(grades[id])) { const q = Math.round(grades[id] * 10); e.q += q; e.m += 1; e.s[2] += q; e.s[3] += 1; }
     const p = findPlayer(state, id);
+    (L.cur.cast ??= {})[id] = [L.shirts[id] ?? 0, p?.age ?? 0];      // número e idade para o álbum da temporada, mesmo que ele saia antes do fim
     if (p?.youth && e.a === 1 && p.age <= 21) wants.push(['pensao:base', { jogador: e.n }]);
   }
-  for (const g of story.mine) { const e = L.players[g.id]; if (e) { e.g += 1; e.s[1] += 1; } }
+  for (const g of story.mine) {
+    const e = L.players[g.id];
+    if (!e) continue;
+    e.g += 1; e.s[1] += 1;
+    if (e.g === MARKS.goals || e.g % (MARKS.goals * 2) === 0) marks.push(`${e.n} chega a ${e.g} gols pelo ${club.name}.`);
+  }
+  for (const text of marks) { addNews(state, 'squad', text); extra.push(text); }
 
   // ---- sequências ----
   L.run.unbeaten = diff < 0 ? 0 : L.run.unbeaten + 1;
@@ -378,6 +387,7 @@ export function closeHistory(state, match, _ctx = {}, lines = []) {
     const g = { k: kind, s, r, d: season.division, h: match.isHome ? 1 : 0, o: rival, gf, ga, ...(by ? { by } : {}), ...(by && who.minute ? { m: who.minute } : {}) };
     if (kind === 'comeback') g.x = story.behind;
     if (kind === 'opening') g.x = L.venue;
+    if (kind === 'title' && first.up) g.up = 1;          // taça e acesso na mesma tarde (divisão com uma vaga só): um jogo, os dois nomes
     if (kind === 'heartbreak' && match.stakes?.decisive) g.big = 1;
     keepGame(L, g);
     // Gol que decide jogo grande pesa na conta do ídolo.
@@ -479,7 +489,16 @@ function closeSeasonRow(state, wants) {
   const five = all.filter((e) => e.h && e.c === 5).sort((a, b) => b.a - a.a)[0];
   if (five && wants) wants.push(['pensao:cinco', { jogador: five.n }]);
   for (const key of ['crowd', 'work', 'buy', 'sale']) if (L.cur[key]) row[key] = L.cur[key].slice();
+  // Álbum de figurinhas: [id, apelido, posição, número, jogos, gols, idade, brilho]. Brilho: 1 craque, 2 artilheiro, 3 os dois.
+  const cast = Object.entries(L.players).filter(([, e]) => e.s[0] > 0).map(([id, e]) => {
+    const [no, age] = L.cur.cast?.[id] ?? [L.shirts[id] ?? 0, findPlayer(state, id)?.age ?? 0];
+    const shine = (e === star ? 1 : 0) + (e === top ? 2 : 0);
+    return [id, e.n, e.p, no, e.s[0], e.s[1], age, ...(shine ? [shine] : [])];
+  });
+  if (cast.length) row.cast = cast;
   L.seasons.push(row);
+  const faded = L.seasons[L.seasons.length - 1 - LIMITS.casts];
+  if (faded) delete faded.cast;
   while (L.seasons.length > LIMITS.seasons) fold(L);
   if (top && !(L.records.scorer?.n >= top.s[1])) L.records.scorer = { who: top.n, n: top.s[1], s: season.number };
   if (!(L.records.attack?.n >= me.gf)) L.records.attack = { n: me.gf, s: season.number };
@@ -569,7 +588,7 @@ function findPage(state, id, args) {
 }
 
 /** A página que pede leitura agora: a mais importante das que chegaram e ainda não foram guardadas. */
-const nextOf = (L) => L.notebook.filter((p) => !p.read && !p.q).sort((a, b) => PAGE_RANK.indexOf(a.id) - PAGE_RANK.indexOf(b.id))[0] ?? null;
+const nextOf = (L, skip = []) => L.notebook.filter((p) => !p.read && !p.q && !skip.includes(p.id)).sort((a, b) => PAGE_RANK.indexOf(a.id) - PAGE_RANK.indexOf(b.id))[0] ?? null;
 
 function noteText(state, note) {
   const def = NOTES[note.k];
@@ -614,11 +633,21 @@ const gameLine = (state, g) => {
   }));
 };
 const gameView = (state, g) => ({
-  kind: g.k, label: GAME_KINDS[g.k]?.label ?? 'Jogo', icon: GAME_KINDS[g.k]?.icon ?? 'star', color: GAME_KINDS[g.k]?.color ?? '#5d7482',
+  kind: g.k, label: g.k === 'title' && g.up ? 'O jogo do título e do acesso' : GAME_KINDS[g.k]?.label ?? 'Jogo', icon: GAME_KINDS[g.k]?.icon ?? 'star', color: GAME_KINDS[g.k]?.color ?? '#5d7482',
   season: g.s, round: g.r, division: g.d, divisionName: DIVISIONS[g.d]?.name ?? '', when: whenText(g.s, g.r), home: !!g.h, opponent: g.o,
   goalsFor: g.gf, goalsAgainst: g.ga, score: scoreText(g.gf, g.ga), result: g.gf > g.ga ? 'W' : g.gf < g.ga ? 'L' : 'D',
   by: g.by ?? '', minute: g.m ?? 0, text: gameLine(state, g),
 });
+
+/** Lembrança da rodada que vem: um jogo guardado de outra temporada, na mesma rodada. Só consulta. */
+function roundMemory(state) {
+  const { season } = state, r = season.round + 1;
+  if (season.over) return null;
+  const hit = state.legacy.games.filter((g) => g.r === r && g.s < season.number).sort((a, b) => GAME_RANK.indexOf(a.k) - GAME_RANK.indexOf(b.k) || b.s - a.s)[0];
+  if (!hit) return null;
+  const view = gameView(state, hit), ago = season.number - hit.s, label = view.label.charAt(0).toLowerCase() + view.label.slice(1);
+  return { ...view, ago, line: view.text, text: `Há ${plural(ago, 'temporada', 'temporadas')}, nesta rodada: ${label}, ${view.score} ${hit.h ? 'em casa' : 'fora'}, contra o ${hit.o}.` };
+}
 
 /** Jogos que ficam, do mais novo para o mais antigo. season: só os daquela temporada. */
 export function memorableGames(state, { season } = {}) {
@@ -627,7 +656,7 @@ export function memorableGames(state, { season } = {}) {
   return L.games.filter((g) => season === undefined || g.s === season).sort((a, b) => b.s - a.s || b.r - a.r).map((g) => gameView(state, g));
 }
 
-const seasonText = (row) => (row.champ ? `Campeão ${divisionText(row.d, 'de')}`
+const seasonText = (row) => (row.champ ? `Campeão ${divisionText(row.d, 'de')}${row.up && row.d < DIVISIONS.length - 1 ? `, com acesso ${divisionText(row.d + 1, 'a')}` : ''}`
   : row.up ? `${row.pos}º lugar e acesso ${divisionText(Math.min(row.d + 1, DIVISIONS.length - 1), 'a')}`
     : row.down ? `${row.pos}º lugar e queda ${divisionText(Math.max(row.d - 1, 0), 'para')}`
       : `${row.pos}º lugar ${divisionText(row.d, 'em')}`);
@@ -645,8 +674,10 @@ function seasonView(state, row, live = false) {
     signing: row.buy ? { nick: row.buy[0], price: row.buy[1] } : null,
     sale: row.sale ? { nick: row.sale[0], price: row.sale[1] } : null,
     games: memorableGames(state, { season: row.n }),
+    album: live ? albumCount(seasonAlbum(state, row.n)) : row.cast ? { filled: row.cast.length, total: row.cast.length } : null,
   };
 }
+const albumCount = (album) => (album && album.total > 0 ? { filled: album.filled, total: album.total } : null);
 
 /** A temporada em andamento, com o que a tabela e a memória já têm. */
 function liveRow(state) {
@@ -679,13 +710,45 @@ export function clubTimeline(state) {
   };
 }
 
+const SECTOR = { GK: 0, DEF: 1, MID: 2, ATT: 3 };
+/**
+ * Álbum de figurinhas de uma temporada: uma figurinha para cada jogador que entrou em campo, com a brilhante do craque e a do
+ * artilheiro. Na temporada em curso, quem ainda não estreou aparece como vaga (empty). Sem number, vale a temporada em curso.
+ * Temporada antiga demais (o álbum dela já não está guardado) ou de antes do caderno devolve null. Só consulta.
+ */
+export function seasonAlbum(state, number = state?.season?.number) {
+  const L = state?.legacy;
+  if (!L) return null;
+  const sticker = (id, nick, pos, no, apps, goals, age, shine = 0) => ({
+    id, nick, pos, posName: POSITION_NAME[pos] ?? '', number: no, apps, goals, age, star: (shine & 1) > 0, scorer: (shine & 2) > 0, shiny: shine > 0, empty: apps === 0, here: !!L.players[id]?.h,
+  });
+  const pack = (season, division, live, list) => {
+    const stickers = list.sort((a, b) => (SECTOR[a.pos] ?? 9) - (SECTOR[b.pos] ?? 9) || (a.number || 999) - (b.number || 999) || (a.nick < b.nick ? -1 : a.nick > b.nick ? 1 : 0));
+    const filled = stickers.filter((x) => !x.empty).length;
+    return { season, division, divisionName: DIVISIONS[division]?.name ?? '', live, total: stickers.length, filled, missing: stickers.length - filled, stickers };
+  };
+  const row = L.seasons.find((r) => r.n === number);
+  if (row) return row.cast ? pack(row.n, row.d, false, row.cast.map((c) => sticker(...c))) : null;
+  if (number !== state.season.number) return null;
+  // Em curso: quem já jogou (mesmo quem saiu) e, do elenco de hoje, quem ainda não estreou.
+  const all = Object.entries(L.players);
+  const top = all.filter(([, e]) => e.s[1] > 0).sort((a, b) => b[1].s[1] - a[1].s[1] || a[1].s[0] - b[1].s[0])[0]?.[0];
+  const star = all.filter(([, e]) => e.s[3] >= 3).sort((a, b) => b[1].s[2] / b[1].s[3] - a[1].s[2] / a[1].s[3])[0]?.[0];
+  const squad = new Map(realSquad(state).map((p) => [p.id, p]));
+  const list = all.filter(([id, e]) => e.s[0] > 0 || squad.has(id)).map(([id, e]) => {
+    const [no, age] = e.s[0] > 0 && L.cur.cast?.[id] ? L.cur.cast[id] : [L.shirts[id] ?? 0, squad.get(id)?.age ?? 0];
+    return sticker(id, e.n, e.p, squad.has(id) ? L.shirts[id] ?? no : no, e.s[0], e.s[1], squad.get(id)?.age ?? age, e.s[0] > 0 ? (id === star ? 1 : 0) + (id === top ? 2 : 0) : 0);
+  });
+  return pack(state.season.number, state.season.division, true, list);
+}
+
 /** Sala de troféus: taças e acessos como peças, na ordem em que chegaram. */
 export function trophyRoom(state) {
   const L = state?.legacy;
   if (!L) return { titles: 0, promotions: 0, pieces: [] };
   const pieces = [];
   const old = L.before?.titles ?? 0;
-  for (let i = 0; i < Math.min(old, 6); i++) pieces.push({ kind: 'old', season: 0, division: L.before.best, divisionName: '', label: 'Taça de antes do caderno', when: 'Antes do caderno', text: 'O troféu está na estante, mas ninguém anotou o ano.' });
+  for (let i = 0; i < Math.min(old, 6); i++) pieces.push({ kind: 'old', season: 0, division: L.before.best, divisionName: '', label: 'Taça de antes do caderno', when: 'Antes do caderno', text: 'O troféu está na estante, mas ninguém anotou a temporada.' });
   for (const row of L.seasons) {
     const name = DIVISIONS[row.d]?.name ?? '';
     if (row.champ) pieces.push({ kind: 'title', season: row.n, division: row.d, divisionName: name, label: `Campeão ${divisionText(row.d, 'de')}`, when: `Temporada ${row.n}`, text: `${row.pts} pontos, ${plural(row.w, 'vitória', 'vitórias')} e ${plural(row.gf, 'gol', 'gols')}.` });
@@ -700,21 +763,26 @@ export function clubRecords(state) {
   if (!L) return { records: [], scorers: [], caps: [] };
   const R = L.records;
   const place = (x) => `${x.h ? 'Em casa' : 'Fora'}, contra o ${x.o}`;
+  // Sequência "em aberto" é a que ainda está viva: o recorde foi batido no último jogo do clube. Empatar um recorde antigo não conta.
+  const lastRow = L.seasons.at(-1);
+  const lastGame = state.season.round > 0 ? [state.season.number, state.season.round] : lastRow ? [lastRow.n, lastRow.w + lastRow.e + lastRow.l] : [0, 0];
+  const open = (x, key) => x.n === L.run[key] && x.s === lastGame[0] && x.r === lastGame[1];
   const text = {
     win: (x) => [scoreText(x.gf, x.ga), place(x), whenText(x.s, x.r)],
     loss: (x) => [scoreText(x.gf, x.ga), place(x), whenText(x.s, x.r)],
     goals: (x) => [plural(x.gf + x.ga, 'gol', 'gols'), `${scoreText(x.gf, x.ga)} ${x.h ? 'em casa' : 'fora'}, contra o ${x.o}`, whenText(x.s, x.r)],
     crowd: (x) => [thousands(x.n), `Contra o ${x.o}`, whenText(x.s, x.r)],
-    unbeaten: (x) => [plural(x.n, 'jogo', 'jogos'), x.n === L.run.unbeaten ? 'Em aberto' : 'Sem perder', whenText(x.s, x.r)],
-    wins: (x) => [plural(x.n, 'vitória', 'vitórias'), x.n === L.run.wins ? 'Em aberto' : 'Em sequência', whenText(x.s, x.r)],
+    unbeaten: (x) => [plural(x.n, 'jogo', 'jogos'), open(x, 'unbeaten') ? 'Em aberto' : 'Sem perder', whenText(x.s, x.r)],
+    wins: (x) => [plural(x.n, 'vitória', 'vitórias'), open(x, 'wins') ? 'Em aberto' : 'Em sequência', whenText(x.s, x.r)],
     scorer: (x) => [plural(x.n, 'gol', 'gols'), x.who, `Temporada ${x.s}`],
     attack: (x) => [plural(x.n, 'gol', 'gols'), 'Do time inteiro', `Temporada ${x.s}`],
-    sale: (x) => [brl(x.n), x.to ? `${x.who}, para o ${x.to}` : x.who, `Temporada ${x.s}`],
-    buy: (x) => [brl(x.n), x.who, `Temporada ${x.s}`],
+    sale: (x) => [brl(x.n), x.to ? `${x.who}, para o ${x.to}` : x.who, `Temporada ${x.s}`, x.n],
+    buy: (x) => [brl(x.n), x.who, `Temporada ${x.s}`, x.n],
   };
   const records = RECORD_ORDER.filter((id) => R[id] && (id === 'unbeaten' || id === 'wins' ? R[id].n >= 2 : true)).map((id) => {
-    const [value, detail, when] = text[id](R[id]);
-    return { id, label: RECORDS[id].label, icon: RECORDS[id].icon, color: RECORDS[id].color, value, detail, when };
+    const [value, detail, when, amount] = text[id](R[id]);
+    // amount: só nos recordes em dinheiro, para a tela escrever o valor redondo (R$ 1,5 mi) no lugar do exato.
+    return { id, label: RECORDS[id].label, icon: RECORDS[id].icon, color: RECORDS[id].color, value, detail, when, ...(amount === undefined ? {} : { amount }) };
   });
   const row = (id, e) => ({ id, nick: e.n, pos: e.p, apps: e.a, goals: e.g, here: !!e.h, idol: L.idols.some((x) => x.id === id) });
   const all = Object.entries(L.players);
@@ -802,10 +870,10 @@ export function notebook(state) {
   return { total: PAGES.length, found: pages.filter((p) => p.found).length, unread: pages.filter((p) => p.found && !p.read).length, pages };
 }
 
-/** A página que chegou e espera o momento dela, ou null. */
-export function nextPage(state) {
+/** A página que chegou e espera o momento dela, ou null. skip: ids que a tela já ofereceu e o jogador deixou para depois. */
+export function nextPage(state, skip = []) {
   const L = state?.legacy;
-  const rec = L ? nextOf(L) : null;
+  const rec = L ? nextOf(L, Array.isArray(skip) ? skip : []) : null;
   return rec ? pageView(state, pageDef(rec.id), rec) : null;
 }
 
@@ -857,8 +925,10 @@ export function legacyInfo(state) {
     page: next ? { id: next.id, title: pageDef(next.id).title } : null,
     tenFree: !holder,
     game: last ? gameView(state, last) : null,
+    today: roundMemory(state),
     note: legacyNotes(state)[0] ?? null,
-    text: next ? `Página nova: ${pageDef(next.id).title}` : parts.length ? parts.join(', ') : 'A primeira página dessa história é sua',
+    // Sem temporada fechada ainda, o cartão fala do último jogo que ficou; sem jogo nenhum, o convite.
+    text: next ? `Página nova: ${pageDef(next.id).title}` : parts.length ? parts.join(', ') : last ? `${gameView(state, last).label}: ${scoreText(last.gf, last.ga)}, contra o ${last.o}` : 'A primeira página dessa história é sua',
   };
 }
 
@@ -907,7 +977,7 @@ export function giveTen(state, playerId) {
   const p = findPlayer(state, playerId);
   if (!p || p.temp) return fail('Esse jogador não está no seu elenco.');
   if (p.pos === 'GK') return fail('A 10 é de jogador de linha.');
-  if (L.shirts[p.id] === FATHER_SHIRT) return fail(`${p.nick} já veste a 10.`);
+  if (L.shirts[p.id] === FATHER_SHIRT) return fail(`${p.nick || p.name} já veste a 10.`);
   const week = state.sim?.week ?? 0;
   if (L.tenWeek === week && L.done.ten) return fail('A 10 já mudou de dono nesta semana. Deixe a camisa assentar.');
   const holder = Object.keys(L.shirts).find((id) => L.shirts[id] === FATHER_SHIRT);

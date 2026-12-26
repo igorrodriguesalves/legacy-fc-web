@@ -58,7 +58,7 @@ Não abriram ou não deram texto útil: um estudo de microtempo do samba (phaidr
 | `radio.js`, `haptics.js`, `prefs.js` | Narração, vibração, preferências |
 | `touch.js`, `prizes.js`, `stings.js`, `effects.js`, `voices.js` | Receitas de síntese |
 
-API que as telas usam: `audio.ui(nome)`, `audio.commit(null, state, sim)`, `audio.cue(cue)`, `await audio.roll()` (rufo antes de revelar um resultado), `audio.narrate(texto, { force })`, `audio.hush()` (cala a fala e esvazia a fila), `audio.setMix({ … })`, `audio.beat()` (`{ bpm, phase, next }`).
+API que as telas usam: `audio.ui(nome)`, `audio.commit(null, state, sim)`, `audio.cue(cue)`, `await audio.roll(inteiro)` (rufo antes de revelar um resultado: segura até 0,3 s; com `true`, 1 s ou mais, só em clássico, título, acesso ou queda), `audio.narrate(texto, { force })`, `audio.hush()` (cala a fala e esvazia a fila), `audio.setMix({ … })`, `audio.beat()` (`{ bpm, phase, next }`).
 
 ## 3. Mixagem
 

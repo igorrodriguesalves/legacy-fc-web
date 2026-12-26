@@ -1,0 +1,26 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Legacy FC: bancada da nitidez</title>
+<!-- Mesmo quadro sempre (sorteio fixo, laço parado), para comparar definição. docs/DEFINICAO.md.
+     ?nivel=2 estádio  ?t=8 segundos de jogo antes do quadro  ?nitidez=max|equilibrada|economica  ?escala=real
+     window.pronto · window.quadro(s) avança e desenha · window.conta() pixels, amostras e memória de textura que a placa recebeu -->
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#111}#scene{position:fixed;inset:0;width:100%;height:100%;display:block}</style></head>
+<body><canvas id="scene"></canvas>
+<script type="module">
+let seed = 20261225; Math.random = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+// Conta o que vai para a placa de vídeo: textura (com mipmap) e superfícies de desenho.
+const BYTES = { RGBA8: 4, SRGB8_ALPHA8: 4, R8: 1, RG8: 2, RGBA16F: 8, RGBA32F: 16, R32F: 4, DEPTH_COMPONENT16: 2, DEPTH_COMPONENT24: 4, DEPTH_COMPONENT32F: 4, DEPTH24_STENCIL8: 4 }, live = new Map(), get = HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext = function (kind, o) {
+  const gl = get.call(this, kind, o); if (!gl || !/webgl/.test(kind) || gl.contado) return gl; gl.contado = true; window.gl = gl; const size = {}; for (const k in BYTES) if (gl[k]) size[gl[k]] = BYTES[k]; let at = {}; const wrap = (n, f) => { const q = gl[n].bind(gl); gl[n] = (...a) => { f(...a); return q(...a); }; };
+  wrap('bindTexture', (t, x) => { at[t] = x; }); wrap('texStorage2D', (t, mips, f, w, h) => { let b = 0; for (let i = 0; i < mips; i++) b += Math.max(1, w >> i) * Math.max(1, h >> i) * (size[f] || 4); live.set(at[t], { w, h, mips, b }); }); wrap('texImage2D', (...a) => { if (a.length > 8 && a[3] > 4 && !live.has(at[a[0]])) live.set(at[a[0]], { w: a[3], h: a[4], mips: 1, b: a[3] * a[4] * (size[a[2]] || 4) }); }); wrap('deleteTexture', (x) => live.delete(x)); return gl;
+};
+const { createScene } = await import('../js/scene/index.js'), P = new URLSearchParams(location.search), canvas = document.querySelector('#scene'), num = (k, d) => (P.has(k) ? +P.get(k) : d);
+const T = (id, name, short, primary, secondary, isPlayer = false) => ({ id, name, short, colors: { primary, secondary }, atk: 30, mid: 30, def: 30, fans: 200, isPlayer });
+const ids = ['stadium', 'pitch', 'gym', 'medical', 'academy', 'store', 'office'], lv = num('nivel', 2), NAMES = ['Muralha', 'Tião', 'Beto', 'Zé Carlos', 'Nico', 'Canhoto', 'Curió', 'Dudu', 'Carretel', 'Juninho', 'Pelezinho'];
+const state = { version: 1, club: { name: 'Vila Esporte Clube', short: 'VIL', colors: { primary: '#1f4fb0', secondary: '#e8b13c' } }, teams: [T('t0', 'Vila Esporte Clube', 'VIL', '#1f4fb0', '#e8b13c', true), T('t1', 'Rival', 'SVR', '#1c7a48', '#f2f0e6')], buildings: Object.fromEntries(ids.map((i) => [i, { level: i === 'stadium' ? lv : Math.min(3, lv), buildWeeksLeft: 0 }])), match: null };
+state.squad = Array.from({ length: 18 }, (_, i) => ({ id: 'p' + i, nick: NAMES[i] || 'Reserva', number: i + 1, pos: i === 0 || i === 17 ? 'GK' : i < 5 || i === 11 || i === 12 ? 'DEF' : i < 9 || i === 13 || i === 14 ? 'MID' : 'ATT', injuredWeeks: 0 })); state.lineup = { formation: '4-4-2', starters: state.squad.slice(0, 11).map((p) => p.id), mentality: 'balanced' };
+const scene = window.scene = await createScene(canvas, { reducedMotion: false, autoResolution: false }); scene.step(0); scene.sync(state);
+window.partida = () => { state.match = { round: 0, homeId: 't0', awayId: 't1', isHome: true, half: 1, minute: 0, score: [1, 0], attendance: 800, capacity: 1000, events: [], onPitch: state.lineup.starters.slice(), bench: [], stats: { possession: [55, 45] } }; scene.sync(state); scene.setMode('match'); };
+window.lance = (type, kind, side = 'home') => { window.fim = false; scene.playHighlight({ type, kind, side, minute: 30, playerId: null, score: [type === 'goal' ? 2 : 1, 0], text: '' }).then(() => { window.fim = true; }); };
+window.quadro = (s = 0.1) => { scene.step(s); };
+window.conta = () => { let t = 0; for (const q of live.values()) t += q.b; const L = [...live.values()].sort((a, b) => b.b - a.b).slice(0, 9).map((q) => `${q.w}×${q.h}${q.mips > 1 ? 'm' : ''}=${(q.b / 1048576).toFixed(1)}`); return { canvas: [canvas.width, canvas.height], mp: +(canvas.width * canvas.height / 1e6).toFixed(2), amostras: window.gl.getParameter(window.gl.SAMPLES), texturas: live.size, texMB: +(t / 1048576).toFixed(1), maiores: L.join(' '), info: scene.info() }; };
+if (!P.has('clube')) window.partida(); await new Promise((r) => setTimeout(r, 1500)); window.quadro(num('t', 8)); window.pronto = true;
+</script></body></html>

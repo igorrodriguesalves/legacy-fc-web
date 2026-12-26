@@ -31,7 +31,7 @@ export const titleChase = (state) => state.sim.titleHeat ?? Math.min(BALANCE.tit
 export const leagueStrength = (state, division) => BALANCE.strength[division] + BALANCE.rivalEdge[division];
 // Força mínima do favorito de ordem i (0 = o primeiro). Na Série A soma a perseguição: todos os favoritos investem juntos,
 // e o título fica entre vários candidatos em vez de um só.
-export const favoriteLevel = (state, division, i) => leagueStrength(state, division) + BALANCE.rankTop[division] - i * BALANCE.favoriteStep
+export const favoriteLevel = (state, division, i) => leagueStrength(state, division) + BALANCE.rankTop[division] - i * BALANCE.favoriteStep[division]
   + (division === LAST ? titleChase(state) : 0);
 // Nível do clube em crise mais forte: abaixo do último do pelotão.
 export const crisisLevel = (state, division) => leagueStrength(state, division) - BALANCE.rankLow[division] - BALANCE.crisisDrop[division];
@@ -178,6 +178,7 @@ function ageSquad(state, lines) {
     delete p.roleWeek;
     delete p.lift;
     delete p.liftGames;
+    delete p.freeAgent;      // chegou sem clube e ficou para outra temporada: agora é jogador do clube, com valor de revenda
     staying.push(p);
   }
   state.squad = staying;
@@ -213,6 +214,7 @@ function fillWithFreeAgents(state, lines, promoted) {
   const names = [];
   while (state.squad.length < BALANCE.squadFill[promoted ? 1 : 0]) {
     const p = freeAgent(state, neediest(state));
+    p.freeAgent = true;      // veio de graça: nesta temporada não tem valor de revenda (ver sellPrice)
     state.squad.push(p);
     meetSquad(state, p.id);
     names.push(p.nick);

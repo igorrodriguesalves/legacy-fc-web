@@ -165,6 +165,7 @@
 .mw-seal--live.is-fresh span { animation: mw-open 5.5s .6s var(--ease) both; }
 @keyframes mw-open { 0%, 100% { max-width: 0; margin-left: 0; } 9%, 88% { max-width: 150px; margin-left: 5px; } }
 .mw-pos { --c: #9fb0bb; flex: none; display: flex; align-items: center; gap: 1px; height: 28px; padding: 0 4px 0 9px; border: 0; border-radius: 99px; background: linear-gradient(170deg, color-mix(in srgb, var(--c) 60%, #fff), var(--c) 60%); color: #0c171d; text-shadow: none; font-size: 15.5px; cursor: pointer; transition: background .4s; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6); }
+.mw-pos { position: relative; } .mw-pos::after { content: ''; position: absolute; inset: -9px -3px; }      /* 44 px de toque no próprio botão, sem engordar o desenho */
 .mw-pos b { font-weight: 800; letter-spacing: -.02em; }
 .mw-pos--up { --c: #3fce68; } .mw-pos--down { --c: #ff7a70; }
 .mw-pos__a { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; }

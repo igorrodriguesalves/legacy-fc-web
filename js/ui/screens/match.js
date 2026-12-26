@@ -8,6 +8,7 @@ import { clubName, mentalityControl, issuesCard, communityCard, blockers, nickOf
 import * as world from './world.js';
 import { conferenceCard, matchPressCard, tvOfferCard } from './press.js';
 import { openSwap, advice, adviceCard, tiredChips, subsText } from './swap.js';
+import { createSolo } from './solo.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const RESULT = { W: ['Vitória', 'win'], D: ['Empate', 'draw'], L: ['Derrota', 'loss'] };
@@ -87,6 +88,9 @@ function faceoff(home, away, middle, under = []) {
   return h('div', { class: 'face' }, side(home, under[0]), h('div', { class: 'face__m' }, middle), side(away, under[1]));
 }
 
+/** Selo discreto com o horário e o tempo do jogo (sim.matchSky ou report.sky): "Quarta, 21h45 · chuva forte". */
+const skyLine = (q) => q?.label && h('span', { class: 'hero__a muted skyline', title: q.hint || null }, icon(q.icon, 15), q.label);
+
 const INCOME = { tickets: ['ticket', 'Bilheteria'], sponsor: ['handshake', 'Patrocínio'], members: ['id-card', 'Sócios'], ventures: ['building-2', 'Negócios'], store: ['store', 'Loja'], prize: ['award', 'Prêmios'], tv: ['tv', 'Cota de TV'], sales: ['tag', 'Venda de jogadores'], extras: ['sparkles', 'Receitas avulsas'] };
 const EXPENSE = { wages: ['users', 'Salários'], upkeep: ['wrench', 'Manutenção'], construction: ['hammer', 'Obras'], signings: ['user-plus', 'Contratações'], fines: ['gavel', 'Multas'], misc: ['receipt', 'Despesas avulsas'] };
 
@@ -109,6 +113,7 @@ export default {
     /** Peça do mundo vivo (world.js): se falhar, só ela some. */
     const vivid = (name, ...args) => { try { return world[name](ctx, ...args) || null; } catch (err) { console.error(err); return null; } };
     let strip = null;           // faixa da rodada ao vivo
+    let solo = null;            // só o jogo: painel recolhido durante a partida (solo.js)
 
     const team = (id) => sim.teamById(ctx.state, id);
     const show = (...nodes) => { box.replaceChildren(...nodes.flat().filter(Boolean)); };
@@ -142,11 +147,13 @@ export default {
       const issues = blockers(ctx);
       const cap = fx.isHome && sim.stadiumCapacity(state);
       const toSquad = () => { openSquadTab('lineup'); ctx.go('squad'); };
+      let sky = null; try { sky = sim.matchSky?.(state) || null; } catch { sky = null; }      // horário e tempo do jogo (docs/CLIMA.md)
       return [duo([
         h('div', { class: 'card card--tint stack prematch' },
           h('div', { class: 'headline' }, h('strong', null, `Rodada ${state.season.round + 1}`),
             h('span', { class: 'pill' }, icon(fx.isHome ? 'house' : 'bus', 13), fx.isHome ? 'Em casa' : 'Fora de casa')),
-          faceoff(home, away, h('span', { class: 'face__x' }, h('small', { class: 'face__k' }, `Rodada ${state.season.round + 1}`), '×', h('small', { class: 'face__k' }, fx.isHome ? 'Em casa' : 'Fora')), [under(home), under(away)])),
+          skyLine(sky),
+          faceoff(home, away, h('span', { class: 'face__x' }, h('small', { class: 'face__k' }, `Rodada ${state.season.round + 1}`), '×', h('small', { class: 'face__k' }, fx.isHome ? 'Em casa' : 'Fora', sky && [' · ', icon(sky.icon, 12), ' ', sky.kickoff.label.split(', ')[1]])), [under(home), under(away)])),
         issues.length > 0 && issuesCard(ctx, issues, btn('Escalar', null, 'btn--sm', toSquad, 'fix')), communityCard(ctx),
         h('div', { class: ['playbar', issues.length > 0 && 'playbar--off'] },
           h('button', { type: 'button', class: 'btn btn--primary', dataset: { act: 'play' }, disabled: issues.length > 0, onClick: kickoff }, icon('play', 20), 'Jogar'),
@@ -190,7 +197,8 @@ export default {
       if (undecided() || !await assistantGate(ctx, { kind: 'play' }) || rolling || !alive || view !== 'idle') return;
       rolling = true;
       if (b) { b.setAttribute('aria-busy', 'true'); b.lastChild.textContent = 'Jogando…'; }
-      await audio.roll?.();             // o rufo segura o suspense; sem som, segue na hora
+      const st = sim.matchStakes(ctx.state);
+      await audio.roll?.(!!(st?.derby || st?.decisive));      // rufo inteiro só em clássico, título, acesso ou queda; sem som, segue na hora
       rolling = false;
       if (!alive || view !== 'idle') return;
       const r = sim.quickSim(ctx.state);
@@ -219,6 +227,8 @@ export default {
       ctx.setPanel('half');
       buildBoard();
       buildLive();
+      solo?.destroy();
+      solo = createSolo(ctx, () => live?.controls);
       seen.forEach(addFeed);
       paint();
       toTop();
@@ -254,6 +264,8 @@ export default {
       endCinema();
       strip?.destroy();
       strip = null;
+      solo?.destroy();
+      solo = null;
       audio.leaveMatch();
     }
     /** Completa o som de um lance que a cena não sonorizou. */
@@ -331,10 +343,12 @@ export default {
       } catch { return false; }
     }
 
+    /** Selo do horário e do tempo no placar: ícone e hora do jogo; o texto inteiro fica na dica e no leitor de tela. Muda se o tempo virar. */
+    function paintSky(e) { let q = null; try { q = sim.matchSky?.(ctx.state) || null; } catch { q = null; } const key = q ? q.icon + q.label : ''; if (e.skyKey === key) return; e.skyKey = key; e.sky.replaceChildren(...(q ? [icon(q.icon, 13), q.kickoff.label.split(', ')[1] || ''] : [])); e.sky.hidden = !q; if (q) { e.sky.title = q.label; e.sky.setAttribute('aria-label', q.label); } }
     function buildBoard() {
       const a = team(live.homeId), b = team(live.awayId);
       const e = live.board = {
-        a: h('b'), b: h('b'), clock: h('strong', { class: 'num' }), half: h('span'), add: h('b', { class: 'board__add num', hidden: true }), bar: h('i'),
+        a: h('b'), b: h('b'), clock: h('strong', { class: 'num' }), half: h('span'), add: h('b', { class: 'board__add num', hidden: true }), sky: h('span', { class: 'board__sky' }), bar: h('i'),
         caption: h('div', { class: 'board__cap', 'aria-live': 'polite' }),
       };
       strip?.destroy();
@@ -344,7 +358,7 @@ export default {
           h('span', { class: 'board__t' }, clubBadge(a, 34), h('strong', null, a.short)),
           h('span', { class: 'board__c' },
             h('span', { class: 'score score--big num' }, e.a, h('i', null, '×'), e.b),
-            h('span', { class: 'board__clock' }, e.clock, e.half, e.add)),
+            h('span', { class: 'board__clock' }, e.clock, e.half, e.add, e.sky)),
           h('span', { class: 'board__t board__t--r' }, h('strong', null, b.short), clubBadge(b, 34)),
           h('span', { class: 'board__bar' }, e.bar)),
         strip?.el, e.caption);
@@ -367,15 +381,17 @@ export default {
       e.a.textContent = live.score[0];
       e.b.textContent = live.score[1];
       paintClock();
-      if (live.phase === 'end') return;
+      if (live.phase === 'end') { solo?.sync(live); return; }
       live.stats.replaceChildren(duel(statRows(ctx.state.match.stats), live.isHome ? 0 : 1));
       live.tip = tipNow();
       paintControls();
+      solo?.sync(live);
     }
     function paintClock() {
       const { board: e } = live;
       e.clock.textContent = live.phase === 'end' ? 'Fim' : live.phase === 'half' ? 'Intervalo' : clockText(live.minute, live.half);
       e.half.textContent = live.phase === 'play' ? `${live.half}º tempo` : '';
+      paintSky(e);
       e.add.hidden = !live.added || live.phase === 'end';
       e.add.textContent = '+' + live.added;
       e.add.setAttribute('aria-label', `${live.added} minutos de acréscimo`);
@@ -401,11 +417,12 @@ export default {
             h('div', { class: 'segmented', role: 'group', 'aria-label': 'Velocidade' }, [1, 2, 4].map((n) => h('button', {
               type: 'button', 'aria-pressed': String(speed === n), dataset: { speed: n }, onClick: () => { speed = n; ctx.scene.setMatchPace?.(n); audio.setPace(n); paintControls(); },
             }, n + '×'))),
-            h('button', { type: 'button', class: 'btn', dataset: { act: 'sub' }, disabled: m.subsLeft < 1, onClick: () => subSheet() }, icon('arrow-left-right', 18), 'Trocar', h('span', { class: 'count num', 'aria-label': `${m.subsLeft} trocas restantes` }, m.subsLeft))),
+            h('button', { type: 'button', class: 'btn', dataset: { act: 'sub' }, disabled: m.subsLeft < 1, onClick: () => subSheet() }, icon('arrow-left-right', 18), 'Trocar', h('span', { class: 'count num', 'aria-label': `${m.subsLeft} trocas restantes` }, m.subsLeft)), solo?.button()),
         autoRow() || '',
         adviceCard(live.tip, { onSwap: (po, pi) => doSub(po, pi, null, true), onOpen: (a) => subSheet(null, a.out.id, a.pick.p.id), onHush: (a) => { live.hush.add(a.out.id + a.why.key); live.tip = null; paintControls(); } }) || '',
         mentalityControl(ctx),
         viewbar());
+      solo?.sync(live);
     }
     /** Chave "Auxiliar troca sozinho". Quem troca é a simulação, dentro do stepMatch; a tela liga, desliga e mostra. */
     const autoOn = () => !!sim.autoSubs?.(ctx.state);
@@ -691,11 +708,11 @@ export default {
       return [duo([
         h('div', { class: 'card stack hero hero--' + cls }, h('strong', { class: 'hero__t' }, label),
           faceoff(team(rep.homeId), team(rep.awayId), scoreNode(rep.score)),
-          h('span', { class: 'hero__a muted' }, icon('users', 15), `Público: ${rep.attendance.toLocaleString('pt-BR')}`)),
+          h('span', { class: 'hero__a muted' }, icon('users', 15), `Público: ${rep.attendance.toLocaleString('pt-BR')}`), skyLine(rep.sky)),
         h('div', { class: 'card posmove' }, h('span', { class: 'tile', style: { '--tile': '#d79a1e' } }, icon('trophy', 19)), h('span', null, 'Colocação'),
           h('span', { class: 'posmove__v num' }, !first && [h('span', { class: 'muted' }, rep.positionBefore + 'º'), icon('arrow-right', 16)], h('strong', null, rep.position + 'º')),
           !first && h('span', { class: ['pill', moved > 0 ? 'pill--good' : moved < 0 ? 'pill--bad' : ''] }, icon(moved > 0 ? 'arrow-up' : moved < 0 ? 'arrow-down' : 'minus', 13), moved > 0 ? `Subiu ${moved}` : moved < 0 ? `Caiu ${-moved}` : 'Manteve')),
-        rep.lines.length > 0 && h('div', { class: 'card stack' }, h('strong', null, 'Destaques'), h('ul', { class: 'bullets' }, rep.lines.map((t) => h('li', null, t)))),
+        (rep.lines.length > 0 || rep.sky?.note) && h('div', { class: 'card stack' }, h('strong', null, 'Destaques'), h('ul', { class: 'bullets' }, [...rep.lines, rep.sky?.note].filter(Boolean).map((t) => h('li', null, t)))),
         vivid('refereeReportCard'),
       ], [
         matchPressCard(ctx), conferenceCard(ctx),

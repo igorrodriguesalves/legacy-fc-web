@@ -3,15 +3,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as sim from '../js/sim/index.js';
-import { gameStory, goalsOf, idolPoints, initHistory } from '../js/sim/history.js';
+import { closeHistory, gameStory, goalsOf, idolPoints, initHistory } from '../js/sim/history.js';
 import {
-  FATHER, FATHER_NICKS, FATHER_SHIRT, GAME_KINDS, GAME_LINES, GAME_RANK, IDOL, LETTER, LIMITS, NOTE_ORDER, NOTES, PAGE_RANK, PAGES, PEOPLE, SHIRT_MOOD,
+  EXIT, FATHER, FATHER_NICKS, FATHER_SHIRT, GAME_KINDS, GAME_LINES, GAME_RANK, IDOL, LETTER, LIMITS, NOTE_ORDER, NOTES, PAGE_RANK, PAGES, PEOPLE, RECORDS, SHIRT_MOOD,
 } from '../js/sim/history-data.js';
 import { BR, CLUBS, COACH_FIRST, STARTING_SQUAD } from '../js/sim/names.js';
 import { clone, start, checkState } from './helpers.mjs';
 import { MANAGERS } from './managers.mjs';
 
-const QUERIES = ['legacyInfo', 'fatherInfo', 'clubTimeline', 'trophyRoom', 'clubRecords', 'memorableGames', 'clubIdols', 'tenCandidates', 'notebook', 'nextPage', 'legacyNotes'];
+const QUERIES = ['legacyInfo', 'fatherInfo', 'clubTimeline', 'trophyRoom', 'clubRecords', 'memorableGames', 'seasonAlbum', 'clubIdols', 'tenCandidates', 'notebook', 'nextPage', 'legacyNotes'];
 const BROKEN = /undefined|NaN|Infinity|\[object|[{}]|\bnull\b|\s{2}|\s[,.;:]/;
 const DASH = /[\u2012-\u2015]/;      // travessão e meia-risca não entram em texto do jogo
 
@@ -174,6 +174,24 @@ test('textos do caderno: voz do glossário, de 4 a 7 frases, marcadores resolvid
     assert.ok(GAME_KINDS[kind] && set.by.length && set.no.length);
     for (const line of [...set.by, ...set.no]) { assert.doesNotMatch(line, DASH); assert.ok(line.length <= 110 && (line.match(/!/g) ?? []).length === 0, line); }
     for (const line of set.no) assert.doesNotMatch(line, /\{by\}|\{m\}/, `${kind}: frase sem nome não cita quem decidiu`);
+  }
+  // Glossário, seções 3 e 11: termos que o jogo não usa. Vale para tudo o que a memória escreve, não só para as páginas.
+  const avoid = word('equipe|esquadra|agremiação|suplente|aquisição|oponente|promoção|despromoção|descenso|dérbi|mata-mata|ranking|staff|feedback|performance|performar|efetuar|otimizar|alavancar|impactar|engajamento|sponsor|payroll|manager|mister|cartolas|época|fã|fãs|prestígio|hype|oferta|bilhete|anuidade|verba|cofres|scout|referee');
+  // "Ano" não é unidade do jogo (é temporada). A carta repete a da fundação; tempo de vida do pai ("dez anos") pode.
+  const year = /(?<![A-Za-zÀ-ÿ])(no|do|primeiro|todo|cada|por) ano(?![A-Za-zÀ-ÿ])|(?<![A-Za-zÀ-ÿ])ano (seguinte|que vem|passado)/i;
+  const everything = [
+    ...PAGES.flatMap((p) => [p.title, p.seal, ...p.texts.flat()]), ...Object.values(NOTES).map((n) => n.text), ...Object.values(GAME_LINES).flatMap((x) => [...x.by, ...x.no]),
+    ...Object.values(GAME_KINDS).map((k) => k.label), ...Object.values(RECORDS).map((r) => r.label), ...Object.values(EXIT), ...FATHER.eras, ...FATHER.plays, ...FATHER.stints, FATHER.land, FATHER.role,
+    ...Object.values(PEOPLE).flatMap((p) => [p.role, p.intro('Fulano'), p.plain('Fulano'), p.title('Fulano'), p.place('Fulano')]),
+  ];
+  assert.ok(everything.length > 150 && everything.every((t) => typeof t === 'string' && t.length > 1));
+  for (const t of everything) {
+    assert.doesNotMatch(t, avoid, t);
+    assert.doesNotMatch(t, lusitano, t);
+    assert.doesNotMatch(t, DASH, t);
+    assert.doesNotMatch(t, /[“”‘’]|\s{2}|\s[,.;:!?]/, t);
+    assert.doesNotMatch(t.replace(/"[^"]*"/g, ''), slang, t);
+    if (!LETTER.includes(t)) assert.doesNotMatch(t, year, t);
   }
   sound(s);
 });
@@ -360,7 +378,9 @@ test('a queda e a volta: a página mais importante chega no dia do rebaixamento,
   while (!s.season.over) { for (const p of s.squad) { p.ovr = Math.max(p.ovr, 70); p.pot = Math.max(p.pot, p.ovr); p.injuredWeeks = 0; } round(s); }
   assert.equal(s.season.summary.promoted, true, 'time de força 70 sobe da Várzea');
   assert.ok(found(s, 'volta'));
-  assert.equal(sim.memorableGames(s).filter((g) => g.kind === 'promotion' && g.season === s.season.number).length, 1);
+  // O jogo do acesso fica guardado. Em divisão com uma vaga só, taça e acesso saem na mesma tarde: é um jogo com os dois nomes.
+  const up = sim.memorableGames(s).filter((g) => g.season === s.season.number && (g.kind === 'promotion' || (g.kind === 'title' && g.label === 'O jogo do título e do acesso')));
+  assert.equal(up.length, 1, sim.memorableGames(s).filter((g) => g.season === s.season.number).map((g) => g.label).join(', '));
   sound(s);
   checkState(s);
 });
@@ -500,7 +520,7 @@ test('ídolos: tempo de casa, gols, títulos e nota; despedida registrada; camis
   sound(s);
 });
 
-test('mercado na memória: compra e venda do ano, maior compra, proposta aceita com o nome do comprador', () => {
+test('mercado na memória: maior compra e maior venda da temporada, recordes, proposta aceita com o nome do comprador', () => {
   const s = start('mercado');
   for (let i = 0; i < 3; i++) round(s);
   s.club.money = 200000;
@@ -660,7 +680,7 @@ test('memória longa: doze temporadas cabem no save e as listas respeitam o teto
   sound(s);
   checkState(s);
   const size = JSON.stringify(L).length, whole = JSON.stringify(s).length;
-  assert.ok(size < 18000, `memória com ${size} bytes`);
+  assert.ok(size < 22000, `memória com ${size} bytes`);      // com os cinco álbuns de figurinhas guardados (cerca de 1 KB cada)
   assert.ok(size < whole * 0.2, `memória é ${Math.round((size / whole) * 100)}% do save`);
   assert.equal(L.seasons.length, 12);
   assert.ok(L.notebook.length >= 5, 'doze temporadas abrem várias páginas');
@@ -678,5 +698,236 @@ test('memória longa: doze temporadas cabem no save e as listas respeitam o teto
   assert.deepEqual([room.titles, room.promotions], [before.titles + (last.champ ? 1 : 0), before.promotions + (last.up ? 1 : 0)]);
   assert.equal(room.titles, s.stats.titles);
   assert.match(sim.clubTimeline(s).before.text, /^5 temporadas de antes do caderno: /);
+  sound(s);
+});
+
+test('lembrança da rodada: um jogo guardado de outra temporada volta na mesma rodada, sem mexer no estado', () => {
+  const s = start('lembranca');
+  round(s);
+  assert.equal(sim.legacyInfo(s).today, null, 'na primeira temporada não há o que lembrar');
+  // Antes da primeira temporada fechar, o cartão do Clube fala do último jogo que ficou (quando há um e nenhuma página espera).
+  { const t = start('cartao'); for (let i = 0; i < 6 && !t.legacy.games.length; i++) round(t); for (let p; (p = sim.nextPage(t));) sim.keepPage(t, p.id);
+    const g = sim.memorableGames(t)[0];
+    assert.equal(sim.legacyInfo(t).text, `${g.label}: ${g.score}, contra o ${g.opponent}`); }
+  play(s, 'dedicado', 1);
+  assert.equal(s.season.number, 2);
+  let seen = 0;
+  for (let i = 0; i < 14 && !s.season.over; i++) {
+    const want = s.legacy.games.filter((g) => g.s < s.season.number && g.r === s.season.round + 1);
+    const before = JSON.stringify(s), today = sim.legacyInfo(s).today;
+    assert.equal(JSON.stringify(s), before, 'a lembrança é só consulta');
+    if (!want.length) assert.equal(today, null, `rodada ${s.season.round + 1}`);
+    else {
+      seen += 1;
+      assert.equal(today.ago, 1);
+      assert.ok(want.some((g) => g.o === today.opponent && g.k === today.kind));
+      assert.match(today.text, /^Há 1 temporada, nesta rodada: [a-zá-ú]/);
+      assert.ok(today.text.includes(`${today.score} ${today.home ? 'em casa' : 'fora'}, contra o ${today.opponent}.`), today.text);
+      assert.doesNotMatch(today.text, BROKEN);
+    }
+    round(s);
+  }
+  assert.ok(seen > 0, 'a primeira temporada deixou jogo guardado nas primeiras rodadas');
+  // Com mais de um jogo na mesma rodada, vale o mais forte; com a temporada encerrada, nada.
+  const r = s.season.round + 1;
+  s.legacy.games.push({ k: 'rout', s: 1, r, d: 0, h: 1, o: 'Goleado FC', gf: 5, ga: 0 }, { k: 'title', s: 1, r, d: 0, h: 0, o: 'Vice FC', gf: 1, ga: 0 });
+  assert.equal(sim.legacyInfo(s).today.kind, 'title');
+  assert.equal(sim.legacyInfo(s).today.text, 'Há 1 temporada, nesta rodada: o jogo do título, 1 x 0 fora, contra o Vice FC.');
+  s.season.over = true;
+  assert.equal(sim.legacyInfo(s).today, null);
+});
+
+test('marcas redondas: 100 jogos e 50 gols pelo clube viram notícia e linha no relatório', () => {
+  const s = start('marcas');
+  round(s);
+  for (const e of Object.values(s.legacy.players)) { e.a = 99; e.g = 49; }
+  let lines = [], goals = 0;
+  for (let i = 0; i < 8 && !goals; i++) {
+    const before = s.stats.played;
+    lines = round(s).lines;
+    assert.equal(s.stats.played, before + 1);
+    goals = s.news.filter((n) => / chega a 50 gols pelo Teste FC\.$/.test(n.text)).length;
+    if (i === 0) {
+      const caps = s.news.filter((n) => / completa 100 jogos pelo Teste FC\.$/.test(n.text));
+      assert.ok(caps.length >= 11, `${caps.length} notícias de 100 jogos`);
+      assert.ok(caps.every((n) => n.kind === 'squad'));
+      assert.ok(lines.some((t) => / completa 100 jogos pelo Teste FC\.$/.test(t)), lines.join(' | '));
+      assert.ok(lines.filter((t) => / completa 100 jogos /.test(t)).length <= 3, 'no máximo três linhas da memória no relatório');
+    }
+  }
+  assert.ok(goals >= 1, 'em oito rodadas alguém faz o gol 50');
+  assert.equal(new Set(s.news.map((n) => `${n.season}|${n.round}|${n.text}`)).size, s.news.length, 'notícia repetida');
+  sound(s);
+});
+
+test('praça do monumento: semana de taça e de aniversário do clube chegam à agenda da cena', async () => {
+  // A cena importa o Three.js pela CDN; agenda() é pura, então basta o arquivo sem os imports (como em tests/voz.test.mjs).
+  const code = readFileSync(new URL('../js/scene/moves-daily-week.js', import.meta.url), 'utf8').replace(/^import .*$/gm, '');
+  const { agenda } = await import(`data:text/javascript,${encodeURIComponent(code)}`);
+  const s = start('praca');
+  assert.equal(agenda(s).tribute, null, 'clube recém-fundado não tem o que comemorar');
+  jump(s, { position: 2, promoted: true });
+  assert.equal(s.legacy.plaza.banner, '1 TEMPORADA DE TST');
+  assert.equal(agenda(s).tribute, 'birthday', 'abertura da temporada: aniversário do clube');
+  round(s);
+  assert.equal(agenda(s).tribute, 'birthday');
+  round(s);
+  assert.equal(agenda(s).tribute, null, 'a faixa sai na segunda rodada');
+  s.legacy.plaza.flowers = 6;
+  assert.equal(agenda(s).tribute, 'title', 'flores depois da taça');
+  const old = clone(s);
+  delete old.legacy;
+  assert.equal(agenda(old).tribute, null, 'save sem memória não quebra a agenda');
+});
+
+test('página adiada: a tela pede a próxima sem repetir a que o jogador deixou para depois', () => {
+  const s = start('adiada');
+  for (let i = 0; i < 40 && s.legacy.notebook.filter((p) => !p.read && !p.q).length < 2 && !s.season.over; i++) MANAGERS.dedicado.week(s);
+  const waiting = s.legacy.notebook.filter((p) => !p.read && !p.q).map((p) => p.id).sort((a, b) => PAGE_RANK.indexOf(a) - PAGE_RANK.indexOf(b));
+  assert.ok(waiting.length >= 2, `páginas por ler: ${waiting.join(', ')}`);
+  const before = JSON.stringify(s);
+  assert.equal(sim.nextPage(s).id, waiting[0], 'a mais importante primeiro');
+  assert.equal(sim.nextPage(s, [waiting[0]]).id, waiting[1], 'adiada a primeira, vem a seguinte');
+  assert.equal(sim.nextPage(s, waiting), null, 'todas adiadas: nada a oferecer');
+  assert.equal(sim.nextPage(s, 'queda').id, waiting[0], 'lista inválida não muda a resposta');
+  assert.equal(sim.legacyInfo(s).page.id, waiting[0], 'o cartão do Clube continua mostrando a mais importante');
+  assert.equal(JSON.stringify(s), before);
+});
+
+test('sala de troféus nos casos de borda: taça e acesso na mesma temporada, queda sem peça, taças de antes do caderno', () => {
+  const s = start('estante');
+  const L = s.legacy, row = (n, d, pos, extra = {}) => ({ n, d, pos, of: 10, pts: 40 - pos, w: 12, e: 4, l: 2, gf: 30, ga: 12, ...extra });
+  assert.deepEqual(sim.trophyRoom(s), { titles: 0, promotions: 0, pieces: [] });
+  L.seasons.push(row(1, 0, 1, { champ: 1, up: 1 }), row(2, 1, 6), row(3, 1, 2, { up: 1 }), row(4, 2, 9, { down: 1 }), row(5, 1, 1, { champ: 1, up: 1 }), row(6, 2, 3), row(7, 5, 1, { champ: 1 }));
+  const room = sim.trophyRoom(s);
+  assert.deepEqual([room.titles, room.promotions], [3, 3]);
+  assert.deepEqual(room.pieces.map((p) => `${p.kind}:${p.season}:${p.label}`), [
+    'title:1:Campeão da Várzea', 'promotion:1:Acesso ao Estadual', 'promotion:3:Acesso à Série D', 'title:5:Campeão do Estadual', 'promotion:5:Acesso à Série D', 'title:7:Campeão da Série A']);
+  assert.ok(room.pieces.every((p) => p.when === `Temporada ${p.season}` && /pontos/.test(p.text) && p.divisionName));
+  // Linha estranha (acesso na divisão mais alta): a flâmula nunca aponta para além da Série A.
+  L.seasons.push(row(8, 5, 2, { up: 1 }));
+  assert.equal(sim.trophyRoom(s).pieces.at(-1).label, 'Acesso à Série A');
+  L.seasons.pop();
+  // Taças de antes do caderno: contam todas, e a estante mostra até seis, sem data.
+  L.before = { seasons: 12, played: 300, wins: 140, draws: 70, losses: 90, titles: 8, best: 3, ups: 4 };
+  const old = sim.trophyRoom(s);
+  assert.deepEqual([old.titles, old.promotions, old.pieces.length, old.pieces.filter((p) => p.kind === 'old').length], [11, 7, 12, 6]);
+  assert.ok(old.pieces.slice(0, 6).every((p) => p.kind === 'old' && p.when === 'Antes do caderno' && p.season === 0));
+  for (const t of texts(old)) { assert.doesNotMatch(t, BROKEN, t); assert.doesNotMatch(t, DASH, t); }
+  const info = sim.legacyInfo(s);
+  assert.deepEqual([info.seasons, info.titles, info.promotions], [19, 11, 7]);
+  assert.equal(info.text, '19 temporadas, 11 títulos, 7 acessos');
+  // Uma taça só de antes do caderno, um título só, um acesso só: o texto concorda no singular.
+  L.before = { seasons: 1, played: 18, wins: 10, draws: 4, losses: 4, titles: 1, best: 0, ups: 0 };
+  L.seasons.length = 0;
+  assert.equal(sim.legacyInfo(s).text, '1 temporada, 1 título');
+  assert.equal(sim.trophyRoom(s).pieces.length, 1);
+});
+
+test('recordes nos casos de borda: desempate, público só em casa, linha no relatório e sequência em aberto', () => {
+  const s = start('bordas');
+  round(s);
+  const L = s.legacy, rival = s.teams.find((t) => !t.isPlayer);
+  for (const key of Object.keys(L.records)) delete L.records[key];
+  L.run = { unbeaten: 0, wins: 0, dry: 0 };
+  s.stats.played = 20;                       // clube com rodagem: recorde batido vira linha no relatório
+  /** Um jogo inventado na rodada seguinte: só o placar, o mando e o público. */
+  const game = (gf, ga, home = true, crowd = 0) => {
+    s.season.round += 1;
+    const lines = [];
+    closeHistory(s, { score: home ? [gf, ga] : [ga, gf], isHome: home, homeId: home ? 'club' : rival.id, awayId: home ? rival.id : 'club', onPitch: [], attendance: crowd, round: s.season.round - 1 }, {}, lines);
+    return lines;
+  };
+  const rec = () => Object.fromEntries(sim.clubRecords(s).records.map((r) => [r.id, r]));
+  const base = s.season.round;
+  // 3 x 1 em casa: primeiro recorde de tudo, sem alarde (não havia recorde para bater).
+  assert.ok(!game(3, 1, true, 400).some((t) => t.startsWith('Recorde')));
+  assert.deepEqual([rec().win.value, rec().goals.value, rec().crowd.value, rec().unbeaten, rec().wins], ['3 x 1', '4 gols', '400', undefined, undefined]);
+  // 2 x 0 fora: mesma diferença com menos gols não derruba; público de jogo fora não conta; duas vitórias já são sequência, e em aberto.
+  game(2, 0, false, 9999);
+  assert.deepEqual([rec().win.value, rec().crowd.value, rec().unbeaten.value, rec().unbeaten.detail, rec().wins.value, rec().wins.detail], ['3 x 1', '400', '2 jogos', 'Em aberto', '2 vitórias', 'Em aberto']);
+  // 5 x 2 em casa: diferença maior, vira linha; 410 pagantes é recorde sem linha (menos de 15% a mais).
+  const big = game(5, 2, true, 410);
+  assert.ok(big.includes('Recorde do clube: maior goleada, 5 x 2.'), big.join(' | '));
+  assert.ok(!big.some((t) => /maior público/.test(t)));
+  assert.deepEqual([rec().win.value, rec().win.detail, rec().goals.value, rec().crowd.value, rec().crowd.when], ['5 x 2', `Em casa, contra o ${rival.name}`, '7 gols', '410', `Temporada 1, rodada ${base + 3}`]);
+  // 4 x 1 em casa: mesma diferença do recorde e menos gols, fica o 5 x 2. Casa cheia de verdade vira linha.
+  const full = game(4, 1, true, 500);
+  assert.equal(rec().win.value, '5 x 2');
+  assert.ok(full.includes('Recorde do clube: maior público, 500 pagantes.'), full.join(' | '));
+  // 0 x 0: a invencibilidade segue (5, em aberto) e a série de vitórias para em 4.
+  game(0, 0, true, 500);
+  assert.deepEqual([rec().unbeaten.value, rec().unbeaten.detail, rec().wins.value, rec().wins.detail, rec().wins.when], ['5 jogos', 'Em aberto', '4 vitórias', 'Em sequência', `Temporada 1, rodada ${base + 4}`]);
+  assert.equal(rec().crowd.when, `Temporada 1, rodada ${base + 4}`, 'público igual ao recorde não troca a data');
+  // 1 x 4 fora: primeira derrota guardada e fim da invencibilidade.
+  game(1, 4, false);
+  assert.deepEqual([rec().loss.value, rec().loss.detail, rec().unbeaten.value, rec().unbeaten.detail], ['1 x 4', `Fora, contra o ${rival.name}`, '5 jogos', 'Sem perder']);
+  // 0 x 3 (mesma diferença, menos gols sofridos) não troca; 2 x 5 troca e é o jogo com mais gols... empatado em 7: fica o primeiro.
+  game(0, 3, false);
+  assert.equal(rec().loss.value, '1 x 4');
+  game(2, 5, true, 100);
+  assert.deepEqual([rec().loss.value, rec().goals.value, rec().goals.when], ['2 x 5', '7 gols', `Temporada 1, rodada ${base + 3}`]);
+  // Nova série invicta de cinco jogos: empata o recorde antigo, que continua com a data dele e não está "em aberto".
+  for (const [gf, ga] of [[1, 0], [1, 1], [2, 0], [0, 0], [1, 0]]) game(gf, ga, true, 100);
+  assert.equal(L.run.unbeaten, 5);
+  assert.deepEqual([rec().unbeaten.value, rec().unbeaten.detail, rec().unbeaten.when], ['5 jogos', 'Sem perder', `Temporada 1, rodada ${base + 5}`]);
+  // Um jogo a mais sem perder: agora o recorde é desta série.
+  game(3, 3, true, 100);
+  assert.deepEqual([rec().unbeaten.value, rec().unbeaten.detail, rec().goals.value], ['6 jogos', 'Em aberto', '7 gols']);
+  for (const t of texts(sim.clubRecords(s))) { assert.doesNotMatch(t, BROKEN, t); assert.doesNotMatch(t, DASH, t); }
+});
+
+test('álbum de figurinhas: quem entrou em campo na temporada, a brilhante do craque e a do artilheiro, e as vagas de quem não estreou', () => {
+  const s = start('album');
+  // Em curso, antes da estreia: o elenco inteiro é vaga.
+  let album = sim.seasonAlbum(s);
+  assert.deepEqual([album.season, album.live, album.filled, album.total], [1, true, 0, s.squad.filter((p) => !p.temp).length]);
+  assert.ok(album.stickers.every((x) => x.empty && !x.shiny && x.here && x.number > 0 && x.posName));
+  // Joga a temporada anotando, por fora, quem entrou em campo (inclusive quem saiu antes do fim).
+  const seen = new Map();
+  play(s, 'dedicado', 1, { each(st) {
+    for (const p of st.squad) if (p.apps > 0) seen.set(p.id, [p.nick, p.pos, p.apps, p.goals]);
+    if (st.season.round === 3) {
+      const live = sim.seasonAlbum(st), played = live.stickers.filter((x) => !x.empty);
+      assert.equal(live.filled, played.length);
+      assert.deepEqual(played.map((x) => x.id).sort(), st.squad.filter((p) => p.apps > 0).map((p) => p.id).sort(), 'coladas: quem já jogou');
+      assert.ok(live.stickers.filter((x) => x.empty).every((x) => x.apps === 0 && st.squad.some((p) => p.id === x.id)), 'vagas: quem está no elenco e não estreou');
+      assert.equal(live.total, live.filled + live.missing);
+      assert.ok(live.stickers.filter((x) => x.star).length <= 1 && live.stickers.filter((x) => x.scorer).length <= 1);
+      assert.deepEqual(sim.clubTimeline(st).seasons[0].album, { filled: live.filled, total: live.total });
+    }
+  } });
+  const row = s.legacy.seasons[0];
+  album = sim.seasonAlbum(s, 1);
+  assert.deepEqual([album.season, album.live, album.division, album.missing], [1, false, 0, 0]);
+  assert.deepEqual(album.stickers.map((x) => x.id).sort(), [...seen.keys()].sort(), 'o álbum fechado tem todos os que jogaram, e só eles');
+  for (const x of album.stickers) { const [nick, pos, apps, goals] = seen.get(x.id); assert.deepEqual([x.nick, x.pos, x.apps, x.goals], [nick, pos, apps, goals], nick); assert.ok(!x.empty && x.age >= 15 && x.age <= 45, `${nick}: idade ${x.age}`); }
+  // Ordem de álbum: goleiros, defesa, meio e ataque; dentro do setor, pelo número.
+  const order = { GK: 0, DEF: 1, MID: 2, ATT: 3 };
+  assert.deepEqual(album.stickers.map((x) => order[x.pos]), album.stickers.map((x) => order[x.pos]).sort((a, b) => a - b));
+  const numbers = album.stickers.map((x) => x.number).filter(Boolean);
+  assert.ok(numbers.length >= album.total - 2, 'quase todos com número');
+  // Brilhantes: o craque e o artilheiro da linha da temporada.
+  assert.deepEqual(album.stickers.filter((x) => x.star).map((x) => x.nick), [row.star[0]]);
+  assert.deepEqual(album.stickers.filter((x) => x.scorer).map((x) => x.nick), [row.top[0]]);
+  assert.ok(album.stickers.filter((x) => x.shiny).length >= 1 && album.stickers.filter((x) => x.shiny).length <= 2);
+  assert.deepEqual(sim.clubTimeline(s).seasons.find((t) => t.number === 1).album, { filled: album.total, total: album.total });
+  // Temporada que não existe e save sem memória: nada, sem erro.
+  assert.equal(sim.seasonAlbum(s, 99), null);
+  assert.equal(sim.seasonAlbum({ ...s, legacy: undefined }), null);
+  const before = JSON.stringify(s);
+  sim.seasonAlbum(s); sim.seasonAlbum(s, 1);
+  assert.equal(JSON.stringify(s), before, 'o álbum é só consulta');
+  sound(s);
+  // Só as últimas temporadas guardam o álbum: as mais antigas ficam com a linha, e a memória não cresce sem parar.
+  play(s, 'básico', LIMITS.casts + 1);
+  const L = s.legacy;
+  assert.equal(L.seasons.length, LIMITS.casts + 2);
+  assert.deepEqual(L.seasons.map((r) => (r.cast ? 1 : 0)), [0, 0, ...Array(LIMITS.casts).fill(1)]);
+  assert.equal(sim.seasonAlbum(s, 1), null);
+  assert.equal(sim.clubTimeline(s).seasons.find((t) => t.number === 1).album, null);
+  assert.ok(sim.seasonAlbum(s, L.seasons.at(-1).n).total >= 11);
+  const bytes = JSON.stringify(L.seasons.map((r) => r.cast ?? [])).length;
+  assert.ok(bytes < LIMITS.casts * 1400, `álbuns guardados: ${bytes} bytes`);
   sound(s);
 });

@@ -25,6 +25,7 @@ import { bailoutCap, debtWeeks } from './debt.js';
 import { maybeEvent } from './events.js';
 import { startMatch, stepMatch } from './match.js';
 import { closeHistory, noteSale } from './history.js';
+import { skyReport } from './weather.js';
 
 // Semana de descanso devolve perna e tira ritmo de jogo de todo mundo: serve de vez em quando, não sempre.
 const FOCUS = {
@@ -129,6 +130,7 @@ export function finishMatch(state) {
       position: positionOf(state, PLAYER_TEAM_ID),
       lines,
       world: structuredClone(state.world.facts),
+      sky: skyReport(state, match),      // horário, tempo e a frase do clima (docs/CLIMA.md)
       seasonOver: season.over,
     },
   };
@@ -211,7 +213,7 @@ function debtConsequences(state, lines) {
   if (sim.week - memo.sale >= DEBT.saleEvery) {
     const squad = realSquad(state);
     const keepers = squad.filter((p) => p.pos === 'GK').length;
-    const star = squad.filter((p) => !p.loan && p.value > 0 && (p.pos !== 'GK' || keepers > 1)).sort((a, b) => b.value - a.value)[0];
+    const star = squad.filter((p) => !p.loan && !p.freeAgent && p.value > 0 && (p.pos !== 'GK' || keepers > 1)).sort((a, b) => b.value - a.value)[0];
     if (star) {
       sold = true;
       memo.sale = sim.week;
@@ -224,6 +226,7 @@ function debtConsequences(state, lines) {
       // Elenco no mínimo: chega alguém sem clube para a vaga, com salário do tamanho do caixa.
       if (realSquad(state).length < SQUAD_MIN) {
         const sub = freeAgent(state, star.pos);
+        sub.freeAgent = true;
         state.squad.push(sub);
         meetSquad(state, sub.id);
         sub.role = naturalRole(state, sub);

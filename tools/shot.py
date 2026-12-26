@@ -42,6 +42,45 @@ class Quiet(SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+def _mata_filhos(pid):
+    """Encerra os processos que este abriu (motor do Playwright e Chrome), dos netos para os filhos."""
+    import signal
+    try:
+        filhos = {}
+        for d in os.listdir("/proc"):
+            if d.isdigit():
+                try:
+                    with open(f"/proc/{d}/stat") as f:
+                        pp = int(f.read().rsplit(")", 1)[1].split()[1])
+                    filhos.setdefault(pp, []).append(int(d))
+                except (OSError, ValueError, IndexError):
+                    pass
+        pilha, todos = [pid], []
+        while pilha:
+            for c in filhos.get(pilha.pop(), []):
+                todos.append(c); pilha.append(c)
+        for c in reversed(todos):
+            try:
+                os.kill(c, signal.SIGKILL)
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
+def _vigia():
+    """Nenhuma captura segura a vaga da fila para sempre: passou de SHOT_MAX segundos (padrão 600; 0 desliga), encerra e libera."""
+    lim = float(os.environ.get("SHOT_MAX", "600"))
+    if lim <= 0:
+        return
+    def estoura():
+        print(f"[fila] esta captura passou de {lim:.0f} s com a vaga e foi encerrada para liberar a fila. "
+              "Use quadro menor, qualidade baixa ou menos ações; se for mesmo preciso, SHOT_MAX=<segundos>.", file=sys.stderr, flush=True)
+        _mata_filhos(os.getpid())
+        os._exit(124)
+    t = threading.Timer(lim, estoura); t.daemon = True; t.start()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--path", default="index.html")
@@ -81,6 +120,7 @@ def main():
         print("SHOT", name)
 
     _vaga = vaga()  # espera a vez: no máximo 3 navegadores abertos ao mesmo tempo na máquina
+    _vigia()        # e ninguém fica com a vaga por mais de 10 minutos
     with sync_playwright() as pw:
         br = pw.chromium.launch(
             executable_path="/usr/bin/google-chrome",

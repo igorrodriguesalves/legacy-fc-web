@@ -182,3 +182,15 @@ test('importação recusa save oco e aceita o bruto que volta a abrir', async (t
   const got = await save.importText(JSON.stringify(packed(r2, 9)));
   assert.ok(got.ok && got.kept); assert.equal(save.load().state.season.round, 2);
 });
+
+test('aviso de que não salva: só onde não encosta em nada, uma vez por abertura e por rodada', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../js/ui/screens/saves.js', import.meta.url), 'utf8');
+  const cut = (from) => src.slice(src.indexOf(from)).split('\n}\n')[0] + '\n}';
+  const { freeSlot, warningMoment } = await import('data:text/javascript,' + encodeURIComponent(cut('export function freeSlot') + '\n' + src.match(/export const warningMoment.*/)[0]));
+  const bar = { left: 8, width: 400, height: 60, from: 66, to: 537 }, panel = (top) => ({ left: 8, right: 408, top, bottom: 529 });
+  assert.equal(freeSlot({ ...bar, boxes: [panel(258)] }), 66);
+  assert.equal(freeSlot({ ...bar, boxes: [panel(72)] }), null);
+  const y = freeSlot({ ...bar, boxes: [panel(258), { left: 100, right: 180, top: 80, bottom: 110 }] });
+  assert.ok(y >= 114 && y + 60 <= 254);
+  assert.notEqual(warningMoment(base), warningMoment(r1)); assert.equal(warningMoment(r1), warningMoment(clone(r1)));
+});

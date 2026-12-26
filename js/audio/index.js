@@ -269,11 +269,12 @@ export const audio = {
     if (played && engine) outcome('prize');
     if (music && next && next.season) music.mood = clamp(0.35 + (next.club.fansMood ?? 50) / 200);
   },
-  /** Rufo antes de revelar um resultado: espere a promessa e mostre. Sem som, resolve na hora. */
-  roll(short = false) {
-    const d = engine && awake() ? safe(() => front.play(short ? 'roll-short' : 'roll')) || 0 : 0;
+  /** Rufo antes de revelar um resultado: espere a promessa e mostre. Segura até 0,3 s; full (jogo que decide), o rufo inteiro. Sem som ou com movimento reduzido, resolve na hora. */
+  roll(full = false) {
+    const still = !prefs.mix.master || !prefs.mix.ui || safe(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const d = engine && awake() && !still ? safe(() => front.play(full ? 'roll' : 'roll-short')) || 0 : 0;
     if (!d) return Promise.resolve();
-    return new Promise((done) => setTimeout(() => { safe(() => front.play('hit')); done(); }, d * 820));
+    return new Promise((done) => setTimeout(() => { safe(() => front.play('hit')); done(); }, full ? d * 820 : Math.min(300, d * 820)));
   },
   /** Liga os gestos da página ao som. Uma vez, na estrutura do jogo. */
   listen() { listen({ unlock: () => this.unlock(), play: press, talk: (step, where, tone) => { if (engine) safe(() => world.talk(step, where, tone)); }, reading: (on) => { if (engine) safe(() => (on ? engine.hold('leitura', { crowd: 0.45, drums: 0.35, club: 0.5, world: 0.5, music: 0.5, field: 0.4, voice: 0.5, fire: 0.5 }, Infinity, { attack: 0.25, release: 0.9 }) : engine.free('leitura'))); }, warm: () => safe(warm) }); },

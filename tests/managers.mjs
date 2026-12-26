@@ -43,7 +43,8 @@ function shop(s, reserve, { minGain = 2, max = 22, maxAge = 40, perWeek = 9, cap
 
 function payDebt(s) {
   if (s.club.money >= 0) return;
-  for (const p of s.squad.filter((x) => !starter(s, x)).sort(by((x) => x.wage))) if (s.club.money < 0) sim.sellPlayer(s, p.id);
+  // Só vende quem rende dinheiro: dispensar quem veio sem clube não paga dívida.
+  for (const p of s.squad.filter((x) => !starter(s, x) && sim.sellPrice(s, x.id) > 0).sort(by((x) => x.wage))) if (s.club.money < 0) sim.sellPlayer(s, p.id);
 }
 
 const quick = (s) => sim.quickSim(s);
@@ -172,7 +173,7 @@ function careContracts(s, spend = SPEND, selling = false) {
     const ask = sim.contractInfo(s, p.id)?.demand.wage ?? p.wage;
     if (ask > p.wage && wages(s) - p.wage + ask > cap) {
       // Não cabe na folha: na virada, vende em vez de perder de graça.
-      if (selling && s.squad.length > 16) sim.sellPlayer(s, p.id);
+      if (selling && s.squad.length > 16 && sim.sellPrice(s, p.id) > 0) sim.sellPlayer(s, p.id);
       continue;
     }
     sim.renewContract(s, p.id);
@@ -441,7 +442,7 @@ const cheat = {
     for (const o of s.offers.slice()) if (o.price > (sim.playerById(s, o.playerId)?.value ?? 0)) sim.respondOffer(s, o.id, true);
     abusePress(s);
     payDebt(s);
-    for (const p of s.squad.slice().sort(by((x) => x.age))) if (p.age >= 31 && s.squad.length > 16) sim.sellPlayer(s, p.id);
+    for (const p of s.squad.slice().sort(by((x) => x.age))) if (p.age >= 31 && s.squad.length > 16 && sim.sellPrice(s, p.id) > 0) sim.sellPlayer(s, p.id);
     const reserve = wages(s);
     trade(s, 3, reserve);
     milkStands(s);

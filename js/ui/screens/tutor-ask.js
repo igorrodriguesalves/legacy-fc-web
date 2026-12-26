@@ -89,8 +89,9 @@ const ANSWERS = {
     return p ? { text: `${l.length} ${l.length === 1 ? 'contrato vence' : 'contratos vencem'} no fim da temporada. Eu começaria por ${nick(p)}, força ${p.ovr}${d?.demand ? `, que pede ${moneyFull(d.demand.wage)} por semana` : ''}.`, go: ['Abrir a ficha', `player:${p.id}:contrato`], topic: 'base' } : { text: 'Nenhum contrato vence nesta temporada.', topic: 'base' };
   } },
   sell: { ask: 'Quem dá para vender?', keys: 'vender venda negociar dispensar sobra', run: (c) => {
-    const l = c.squad.filter((p) => !c.state.lineup.starters.includes(p.id) && !assistantCheck(c.state, { kind: 'sell', playerId: p.id }, c.sim)?.nivel?.match(/perigo|atencao/)).sort((a, b) => b.value - a.value), p = l[0];
-    return p ? { text: `${nick(p)}, ${POS_LABEL[p.pos]}, força ${p.ovr}. É reserva e a posição fica coberta. Sai por ${moneyFull(c.q('sellPrice', p.id) || p.value)} e alivia ${moneyFull(p.wage)} por semana.`, go: ['Abrir a ficha', `player:${p.id}`], topic: 'base' } : { text: 'Ninguém. Hoje qualquer saída abre buraco no time ou no vestiário.', topic: 'base' };
+    const fee = (p) => c.q('sellPrice', p.id) ?? p.value;      // quem chegou sem clube sai por zero: a simulação é quem diz
+    const l = c.squad.filter((p) => !c.state.lineup.starters.includes(p.id) && !assistantCheck(c.state, { kind: 'sell', playerId: p.id }, c.sim)?.nivel?.match(/perigo|atencao/)).sort((a, b) => (fee(b) > 0) - (fee(a) > 0) || b.value - a.value), p = l[0];
+    return p ? { text: `${nick(p)}, ${POS_LABEL[p.pos]}, força ${p.ovr}. É reserva e a posição fica coberta. ${fee(p) > 0 ? `Sai por ${moneyFull(fee(p))} e alivia` : 'Chegou sem clube: sai sem render nada, mas alivia'} ${moneyFull(p.wage)} por semana.`, go: ['Abrir a ficha', `player:${p.id}`], topic: 'base' } : { text: 'Ninguém. Hoje qualquer saída abre buraco no time ou no vestiário.', topic: 'base' };
   } },
   buy: { ask: 'Quem vale contratar?', keys: 'contratar comprar reforco reforcar contratacao', run: (c) => {
     const l = c.state.market.listings.map((x) => { const mine = c.men.filter((p) => p.pos === x.player.pos), worst = Math.min(...mine.map((p) => p.ovr)); return { ...x, gain: x.player.ovr - worst }; })

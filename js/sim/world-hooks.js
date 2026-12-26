@@ -58,7 +58,7 @@ const room = (match) => match.events.filter((e) => e.type !== 'sub').length < MA
 function push(state, event) {
   const { match } = state;
   const out = { minute: match.minute, type: 'miss', side: null, playerId: null, playerName: '', text: '', kind: null, ...event, score: match.score.slice() };
-  match.incidents.push(out.incident);
+  match.incidents.push({ ...out.incident });         // cópia: no save, cada objeto mora num lugar só (o lance guarda o dele)
   match.events.push(out);
   return out;
 }
@@ -143,7 +143,7 @@ export function afterStep(state, event) {
   if (mine) scorer.goals = Math.max(0, scorer.goals - 1);
   c.incident.undone = true;                          // tirou do placar um gol que a partida já tinha dado
   Object.assign(event, { type: 'miss', kind: c.kind, text: c.text, score: match.score.slice(), incident: c.incident });
-  match.incidents.push(c.incident);
+  match.incidents.push({ ...c.incident });
   stir(state, c.incident);
   return event;
 }

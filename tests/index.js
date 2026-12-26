@@ -12,3 +12,4 @@ import './press.test.mjs';
 import './press-text.test.mjs';
 import './caixa.test.mjs';
 import './voz.test.mjs';
+import './balanco.test.mjs';

@@ -16,24 +16,14 @@ const exportRaw = (raw) => downloadText(raw, 'legacy-fc-save-bruto');
 // ---------- com o jogo aberto ----------
 /** Liga o aviso e a pergunta. free(): a tela está livre para perguntar; running(): há jogo aberto. onOpen(state) troca o jogo. */
 export function guardSaves({ sim, save, running, free, getState, onOpen }) {
-  let bar = null, clouded = false, wait = 0, asking = false;
-  const hide = () => { clearTimeout(wait); wait = 0; if (bar) bar.remove(); bar = null; };
-  const show = () => {
-    if (bar || !running()) return;
-    bar = h('div', { class: 'savewarn glass glass--strong', id: 'save-warning', role: 'alert', style: {
-      position: 'fixed', zIndex: 56, left: '12px', right: '12px', top: 'calc(var(--safe-t) + var(--m) + var(--hud-h) + 10px)', maxWidth: '430px', margin: '0 auto',
-      display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 8px 8px 12px', borderRadius: '26px', lineHeight: 1.25 } },
-    h('span', { class: 'tile tile--sm', style: { '--tile': '#d8453b' } }, icon('triangle-alert', 16)),
-    h('span', { class: 'row__main', style: { fontWeight: 600 } }, 'Não consegui salvar neste aparelho. Exporte o progresso agora.'),
-    h('button', { class: 'btn btn--sm btn--primary', type: 'button', id: 'save-warning-export', onClick: () => openExport({ save, state: getState() }) }, 'Exportar'));
-    document.body.append(bar);
-  };
+  let clouded = false, wait = 0, asking = false;
+  const warn = saveWarning({ running, free, getState, onExport: () => openExport({ save, state: getState() }) });
   save.onStatus((st) => {
     if (st === 'cloud') clouded = true;
     if (st === 'syncing') return;
-    if (st !== 'memory') hide();
-    else if (!clouded) show();
-    else if (!wait) wait = setTimeout(show, 9000);      // sem espaço no aparelho, mas a nuvem vinha salvando: dá tempo de ela confirmar
+    if (st !== 'memory') { clearTimeout(wait); wait = 0; warn.stop(); }
+    else if (!clouded) warn.begin();
+    else if (!wait) wait = setTimeout(warn.begin, 9000);      // sem espaço no aparelho, mas a nuvem vinha salvando: dá tempo de ela confirmar
   });
 
   async function ask() {
@@ -66,7 +56,78 @@ export function guardSaves({ sim, save, running, free, getState, onOpen }) {
     });
   }
   save.onConflict(() => { ask().catch((err) => { asking = false; console.error(err); }); });
-  return { ask, start() { if (save.conflict) ask(); }, hide };
+  return { ask, hide: warn.hide, exportNow: () => openExport({ save, state: getState() }) };
+}
+
+/** Primeira altura, de cima para baixo, em que a faixa não encosta em nada. Sem lugar, null. Caixas: { left, top, right, bottom }. */
+export function freeSlot({ left, width, height, from, to, boxes }) {
+  for (let y = from; y + height <= to; y += 4) {
+    if (!boxes.some((b) => b.left < left + width + 4 && b.right > left - 4 && b.top < y + height + 4 && b.bottom > y - 4)) return y;
+  }
+  return null;
+}
+
+/** A faixa vale mostrar inteira ao abrir o jogo e a cada rodada fechada; no resto do tempo fica o selo. */
+export const warningMoment = (state) => (state ? `${state.club.name}|${state.season.number ?? 1}|${state.season.round}` : '');
+
+const TOUCHY = 'button, a[href], input, .hud, .panel, .tabbar, .topslot, .sheet, .toast, .novaver, .tt-layer > *';
+
+/**
+ * Aviso de que o jogo não está sendo salvo. Inteiro só onde não tapa nada; depois do X, de 8 s sem toque ou se algo passar a ocupar
+ * o lugar, vira um selo na engrenagem. Enquanto não houver lugar, espera com o selo aceso. begin(): começou a falhar; stop(): salvou.
+ */
+function saveWarning({ running, free, getState, onExport }) {
+  const STAY = 8000, LOOK = 300;
+  let bar = null, clock = 0, until = 0, shown = '';      // shown: momento em que a faixa já foi vista
+  const gear = () => document.getElementById('hud-settings');
+  const seal = (on) => {
+    const g = gear(), old = document.getElementById('save-seal');
+    if (!g || on === !!old) return;
+    if (old) old.remove();
+    else {
+      g.style.position = 'relative';
+      g.append(h('b', { id: 'save-seal', 'aria-hidden': 'true', style: { position: 'absolute', top: '5px', right: '5px', width: '12px', height: '12px', borderRadius: '50%', background: '#e5392e', boxShadow: '0 0 0 2px rgba(20, 32, 40, .8)', pointerEvents: 'none' } }));
+    }
+    g.setAttribute('aria-label', on ? 'Ajustes. Este navegador não está salvando' : 'Ajustes');
+  };
+  const hide = () => { if (bar) bar.remove(); bar = null; };
+  function slot(el) {
+    const hud = document.querySelector('.hud').getBoundingClientRect(), width = Math.min(430, hud.width), left = hud.left + (hud.width - width) / 2;      // com dois painéis, a barra do topo tem a largura da cena
+    el.style.left = left + 'px'; el.style.width = width + 'px';
+    const boxes = [...document.querySelectorAll(TOUCHY)].filter((x) => !el.contains(x) && (!x.checkVisibility || x.checkVisibility({ visibilityProperty: true }))).map((x) => x.getBoundingClientRect()).filter((r) => r.width && r.height);
+    const { height } = el.getBoundingClientRect(), now = parseFloat(el.style.top);
+    const stay = now >= 0 ? freeSlot({ left, width, height, from: now, to: now + height, boxes }) : null;      // se ainda cabe onde está, não se mexe
+    return stay ?? freeSlot({ left, width, height, from: hud.bottom + 8, to: window.innerHeight || 1e4, boxes });
+  }
+  function make() {
+    const el = h('div', { class: 'savewarn glass glass--strong', id: 'save-warning', role: 'alert', style: {
+      position: 'fixed', zIndex: 56, visibility: 'hidden', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 10px', padding: '6px 6px 8px 12px', borderRadius: '26px', lineHeight: 1.25 } },
+    h('span', { class: 'tile tile--sm', style: { '--tile': '#d8453b' } }, icon('triangle-alert', 16)),
+    h('span', { class: 'row__main', style: { fontWeight: 600 } }, 'Não consegui salvar neste aparelho.'),
+    h('button', { class: 'btn btn--sm btn--primary', type: 'button', id: 'save-warning-export', onClick: () => { hide(); onExport(); } }, 'Exportar agora'),
+    h('button', { class: 'btn btn--icon btn--ghost', type: 'button', id: 'save-warning-close', 'aria-label': 'Recolher o aviso', onClick: hide }, icon('x', 18)));
+    el.addEventListener('pointerdown', () => { until = Date.now() + STAY; });
+    return el;
+  }
+  function look() {
+    if (!running()) { hide(); shown = ''; return; }      // saiu para o título: ao abrir de novo, avisa de novo
+    seal(true);
+    const moment = warningMoment(getState());
+    if (!bar && (moment === shown || !free() || openSheetCount())) return;
+    const fresh = !bar;
+    if (fresh) { bar = make(); document.body.append(bar); }
+    const top = Date.now() > until && !fresh || !free() || openSheetCount() ? null : slot(bar);
+    if (top == null) { hide(); return; }
+    bar.style.top = top + 'px';
+    if (fresh) { bar.style.visibility = ''; until = Date.now() + STAY; shown = moment; }
+  }
+  // o toque que abre outra aba muda a tela na hora: confere no quadro seguinte, sem esperar o relógio
+  const soon = () => { if (bar) requestAnimationFrame(look); };
+  return {
+    begin() { if (!clock) { clock = setInterval(look, LOOK); document.addEventListener('click', soon); look(); } },
+    stop() { clearInterval(clock); clock = 0; shown = ''; document.removeEventListener('click', soon); hide(); seal(false); },
+    hide,
+  };
 }
 
 // ---------- cópias de segurança ----------

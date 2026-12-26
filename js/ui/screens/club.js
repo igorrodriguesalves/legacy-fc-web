@@ -7,6 +7,7 @@ import { openCommercial, pendingOffers } from './commercial.js';
 import { firstStepsCard, coachTip } from './guide.js';
 import { assistantGate, assistantNote } from './tutor.js';
 import { staffCard } from './staff.js';
+import { legacyCard } from './legacy.js';
 import { staffFace } from '../portrait.js';
 
 /** Hoje no clube: o assunto de cada lugar, para a linha levar o rosto de quem cuida dele (staffFor). Loja e sede seguem com o ícone. */
@@ -226,7 +227,7 @@ export default {
       box.replaceChildren(header(), duo(
         // a ordem é a da pressa: jogar, o que espera resposta, a meta, os assuntos do clube; obras e leitura vêm depois
         [nextMatch(), doors(), coachTip(ctx), part(world.disciplineCard), part(tvOfferCard), firstStepsCard(ctx), objective()],
-        [h('h3', { class: 'section-title', id: 'works' }, 'Obras'), works(), h('h3', { class: 'section-title' }, 'Hoje no clube'), today(), part(staffCard), h('h3', { class: 'section-title' }, 'Notícias'), news()]));
+        [h('h3', { class: 'section-title', id: 'works' }, 'Obras'), works(), h('h3', { class: 'section-title' }, 'Hoje no clube'), today(), part(staffCard), part(legacyCard), h('h3', { class: 'section-title' }, 'Notícias'), news()]));
     }
 
     // ---------- folha da obra ----------
@@ -311,6 +312,7 @@ export default {
           h('div', { class: 'compare__side' }, h('span', { class: 'stat__label' }, 'Hoje'), h('strong', null, info.effectText)),
           n && icon('arrow-right', 20),
           n && h('div', { class: 'compare__side compare__side--next' }, h('span', { class: 'stat__label' }, n.levelName), h('strong', null, n.effectText))));
+        if (n && n.desc && n.desc !== info.desc) parts.push(h('p', { class: 'muted', id: 'work-next' }, `${n.levelName}: ${n.desc}`));      // o que a obra traz, nas palavras do nível seguinte
       }
       if (n && !info.buildWeeksLeft) {
         facts.push(h('div', { class: 'grid-3 work-facts' },

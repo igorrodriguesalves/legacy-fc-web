@@ -9,6 +9,7 @@ import { crisisLevel, favoriteLevel, leagueStrength, titleChase } from '../js/si
 import { bailoutCap, debtLevel, debtWeeks } from '../js/sim/debt.js';
 import { homeEdge } from '../js/sim/stands.js';
 import { BOARDS, RULES } from '../js/sim/commercial-data.js';
+import { VARZEA_START } from '../js/sim/names.js';
 import { answer, checkState, clone, start } from './helpers.mjs';
 import { clubIn as rawClub, kickOff } from './world-harness.mjs';
 
@@ -59,6 +60,31 @@ test('liga nova: pelotão do favorito ao último e clubes em crise do tamanho de
       checkState(s);
     }
   }
+});
+
+test('estreia acolhedora: os sete rivais da primeira temporada jogam abaixo da lista e ficam perto do seu time', () => {
+  const s = start('estreia');
+  const list = rivals(s);
+  assert.equal(list.length, DIVISIONS[0].teams - 1);
+  assert.ok(Number.isInteger(BALANCE.firstSeason) && BALANCE.firstSeason < 0, 'força de time é número inteiro');
+  for (const t of list) {
+    const base = VARZEA_START.find((x) => x.name === t.name);
+    assert.ok(base, t.name);
+    assert.deepEqual([t.atk, t.mid, t.def], [base.atk + BALANCE.firstSeason, base.mid + BALANCE.firstSeason, base.def + BALANCE.firstSeason]);
+  }
+  // No dia da estreia a média deles não passa de 2 pontos acima do seu time, e há rival mais fraco do que você.
+  sim.autoLineup(s);
+  const mine = sim.teamStrength(s, 'club').ovr;
+  assert.ok(avg(list.map(force)) - mine <= 2, `rivais ${avg(list.map(force)).toFixed(1)} contra ${mine.toFixed(1)}`);
+  assert.ok(list.some((t) => force(t) < mine));
+  // Só a lista da estreia leva o desconto: clube que entra na Várzea depois vem do pelotão, em volta da força de mercado.
+  finishAs(s, 97);
+  sim.startNextSeason(s);
+  assert.equal(s.season.division, 0);
+  const fresh = rivals(s).filter((t) => !VARZEA_START.some((x) => x.name === t.name));
+  assert.equal(fresh.length, DIVISIONS[0].promote, 'entra um clube novo para cada um que subiu');
+  for (const t of fresh) assert.ok(force(t) >= leagueStrength(s, 0) - BALANCE.rankLow[0] - 2.5 && force(t) <= leagueStrength(s, 0) + BALANCE.rankTop[0] + 2.5, `${t.name}: ${force(t)}`);
+  checkState(s);
 });
 
 test('clubes em crise: toda temporada tem, e a Várzea não tem', () => {
@@ -325,7 +351,8 @@ test('dívida: aviso, embargo, venda forçada e, no extremo, perda de pontos com
   // 3. Com 10 semanas: a diretoria vende o mais valioso, e só de 4 em 4 semanas.
   s.sim.bailoutSeason = s.season.number;      // a vaquinha desta temporada já saiu
   owe(12);
-  const star = s.squad.slice().sort((a, b) => b.value - a.value)[0];
+  // Quem chegou sem clube e ainda não renovou não tem valor de revenda: a diretoria não vende.
+  const star = s.squad.filter((x) => !x.freeAgent).sort((a, b) => b.value - a.value)[0];
   const size = s.squad.length;
   report = week(s);
   const sale = report.lines.find((l) => /a diretoria vendeu/.test(l));
@@ -347,6 +374,8 @@ test('dívida: aviso, embargo, venda forçada e, no extremo, perda de pontos com
   report = week(s);
   assert.ok(report.lines.some((l) => /a diretoria vendeu .* chega para a vaga\./.test(l)), report.lines.join(' | '));
   assert.equal(s.squad.filter((x) => !x.temp).length, SQUAD_MIN);
+  assert.equal(s.squad.at(-1).freeAgent, true, 'quem chega para a vaga também não tem valor de revenda');
+  assert.equal(sim.sellPrice(s, s.squad.at(-1).id), 0);
   checkState(s);
 
   // 5. Caso extremo: perde pontos uma vez por temporada e a dívida cai para o tamanho do acordo.
@@ -442,7 +471,7 @@ test('perseguição na Série A: título faz os favoritos investirem, temporada 
     const heat = Math.min(cap, n * step);
     assert.equal(titleChase(s), heat);
     assert.equal(favoriteLevel(s, 5, 0), calm + heat, 'o primeiro favorito sobe o tamanho da perseguição');
-    assert.equal(favoriteLevel(s, 5, 4), calm - 4 * BALANCE.favoriteStep + heat, 'e os outros favoritos investem junto');
+    assert.equal(favoriteLevel(s, 5, 4), calm - 4 * BALANCE.favoriteStep[5] + heat, 'e os outros favoritos investem junto');
     assert.equal(rivals(s).filter((t) => t.favorite).length, BALANCE.favorites[5]);
     assert.equal(leagueStrength(s, 5), center, 'o centro do pelotão não sobe');
     assert.equal(crisisLevel(s, 5), floor, 'quem briga para não cair segue do mesmo tamanho');
@@ -555,6 +584,18 @@ test('público nunca passa da capacidade nas seis divisões, com o Templo e tudo
   }
 });
 
+// Joga semanas até a oferta de empréstimo chegar à mesa; assunto da arquibancada ou do tribunal que entrar antes é respondido.
+function untilLoan(s) {
+  for (let i = 0; i < 10 && s.pendingEvent?.id !== 'emergencyLoan'; i++) {
+    if (s.pendingEvent) for (const o of [1, 0]) if (sim.resolveEvent(s, o).ok) break;
+    for (const p of s.squad.filter((x) => x.pos === 'DEF').slice(0, -2)) p.injuredWeeks = 8;
+    s.sim.lastEventWeek = s.sim.week - 3;
+    sim.autoLineup(s);
+    assert.ok(sim.quickSim(s).ok);
+  }
+  return s.pendingEvent;
+}
+
 test('empréstimo de emergência: elenco curto recebe oferta, o emprestado não se vende nem renova e volta na virada', () => {
   const s = clubIn(2, 'emprestimo');
   // Meio elenco no departamento médico: faltam zagueiros para a formação.
@@ -567,9 +608,7 @@ test('empréstimo de emergência: elenco curto recebe oferta, o emprestado não 
   week(early);
   assert.notEqual(early.pendingEvent?.id, 'emergencyLoan');
   // Passado o intervalo, ele é o primeiro da fila, sem depender de sorteio.
-  s.sim.lastEventWeek = s.sim.week - 3;
-  week(s);
-  const offer = s.pendingEvent;
+  const offer = untilLoan(s);
   assert.equal(offer?.id, 'emergencyLoan', JSON.stringify(offer)?.slice(0, 200));
   assert.equal(offer.title, 'Empréstimo de emergência');
   assert.match(offer.body, /^O elenco está curto, e o .+ oferece .+, zagueiro de força \d+, emprestado até o fim da temporada\./);
@@ -679,12 +718,13 @@ test('conversa individual: acertar a tecla do jogador rende em campo por dois jo
   let r = sim.talkToPlayer(s, pro.id, 'demand');
   assert.equal(r.ok, true);
   assert.deepEqual([pro.lift, pro.liftGames], [LIFE.talkLift, LIFE.talkGames]);
-  assert.ok(r.effects.includes('Força +1,2 nos próximos 2 jogos'), r.effects.join(' | '));
-  assert.match(sim.playerMood(s, pro.id).talkEffect, /^A conversa com você pegou: força \+1,2 nos próximos 2 jogos\.$/);
+  const dose = (v) => String(v).replace('.', ',');
+  assert.ok(r.effects.includes(`Força +${dose(LIFE.talkLift)} nos próximos 2 jogos`), r.effects.join(' | '));
+  assert.equal(sim.playerMood(s, pro.id).talkEffect, `A conversa com você pegou: força +${dose(LIFE.talkLift)} nos próximos 2 jogos.`);
   r = sim.talkToPlayer(s, hot.id, 'demand');
   assert.deepEqual([hot.lift, hot.liftGames], [-LIFE.talkSlip, LIFE.talkGames]);
-  assert.ok(r.effects.includes('Força -0,8 nos próximos 2 jogos'));
-  assert.match(sim.playerMood(s, hot.id).talkEffect, /^A conversa com você caiu mal: força -0,8/);
+  assert.ok(r.effects.includes(`Força -${dose(LIFE.talkSlip)} nos próximos 2 jogos`));
+  assert.ok(sim.playerMood(s, hot.id).talkEffect.startsWith(`A conversa com você caiu mal: força -${dose(LIFE.talkSlip)}`));
   // Elogio é a tecla do vaidoso; para quem não é vaidoso nem calado e está bem, é só um agrado.
   r = sim.talkToPlayer(s, vain.id, 'praise');
   assert.equal(vain.lift, LIFE.talkLift);
@@ -722,4 +762,64 @@ test('conversa individual: acertar a tecla do jogador rende em campo por dois jo
   for (const p of s.squad) { p.lift = LIFE.talkLift; p.liftGames = 2; }
   sim.startNextSeason(s);
   assert.ok(s.squad.every((p) => p.lift === undefined && p.liftGames === undefined));
+});
+
+test('empréstimo de emergência: com o elenco cheio na hora da resposta, não registra ninguém', () => {
+  const s = clubIn(2, 'emprestimo-lotado');
+  const backs = s.squad.filter((p) => p.pos === 'DEF');
+  for (const p of backs.slice(0, backs.length - 2)) p.injuredWeeks = 8;
+  s.pendingEvent = null;
+  assert.equal(untilLoan(s)?.id, 'emergencyLoan');
+  // O jogador contratou até encher o elenco antes de responder.
+  s.club.money = 1e9;
+  s.finance.history = [];
+  for (let guard = 0; s.squad.length < 25 && guard < 60; guard++) {
+    for (const l of s.market.listings.slice()) if (s.squad.length < 25) sim.buyPlayer(s, l.id);
+    if (s.squad.length < 25) { s.squad.push({ ...clone(s.squad[0]), id: `extra${guard}`, name: `Extra ${guard}`, nick: `Extra${guard}` }); }
+  }
+  assert.equal(s.squad.length, 25);
+  const r = sim.resolveEvent(s, 0);
+  assert.equal(r.ok, true);
+  assert.match(r.lines[0], /^Elenco cheio: sem vaga para registrar .+, o empréstimo não saiu\.$/);
+  assert.equal(s.squad.length, 25);
+  assert.equal(s.pendingEvent, null);
+});
+
+test('sem clube não é dinheiro fácil: quem o auxiliar traz de graça não tem valor de revenda na temporada em que chega', () => {
+  const s = start('revenda');
+  s.squad = s.squad.slice(0, 15);
+  sim.autoLineup(s);
+  finishAs(s, 1);
+  const before = new Set(s.squad.map((p) => p.id));
+  sim.startNextSeason(s);
+  assert.ok(s.squad.filter((p) => before.has(p.id)).every((p) => p.freeAgent === undefined), 'quem já era do clube não ganha a marca');
+  const fresh = s.squad.filter((p) => p.freeAgent);
+  assert.ok(fresh.length >= 3 && fresh.every((p) => !before.has(p.id) && p.contract.seasons === 1), `${fresh.length} sem clube`);
+  const [a, b, c] = fresh;
+  // Dispensar não rende nada, e a consulta do contrato avisa antes.
+  assert.equal(sim.sellPrice(s, a.id), 0);
+  assert.equal(sim.contractInfo(s, a.id).freeAgent, true);
+  assert.match(sim.contractInfo(s, a.id).text, / Chegou sem clube: se sair nesta temporada, o clube não recebe nada\.$/);
+  const money = s.club.money;
+  const sold = sim.sellPlayer(s, a.id);
+  assert.deepEqual([sold.ok, sold.price], [true, 0]);
+  assert.equal(s.club.money, money);
+  assert.equal(s.news[0].text, `${a.nick} foi dispensado.`);
+  // Renovar e vender em seguida também não rende: a marca vale a temporada inteira.
+  b.morale = 70;
+  assert.equal(sim.renewContract(s, b.id).ok, true);
+  assert.ok(b.contract.seasons >= 2);
+  assert.equal(b.freeAgent, true);
+  assert.equal(sim.sellPrice(s, b.id), 0);
+  // Proposta de outro clube não vem por quem está de passagem, e a diretoria endividada não vende quem não vale nada.
+  while (!s.season.over) { week(s); assert.ok(!s.offers.some((o) => sim.playerById(s, o.playerId)?.freeAgent)); }
+  // Na virada, quem renovou e ficou é jogador do clube como outro qualquer; quem não renovou foi embora.
+  sim.startNextSeason(s);
+  assert.ok(!sim.playerById(s, c.id), 'sem renovar, sai no fim do contrato');
+  const stayed = sim.playerById(s, b.id);
+  assert.ok(stayed && stayed.freeAgent === undefined);
+  assert.ok(sim.sellPrice(s, b.id) > 0);
+  assert.equal(sim.contractInfo(s, b.id).freeAgent, undefined);
+  assert.ok(!/Chegou sem clube/.test(sim.contractInfo(s, b.id).text));
+  checkState(s);
 });

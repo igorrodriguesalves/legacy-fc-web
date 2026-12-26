@@ -61,7 +61,7 @@ Como no site não há nuvem, **limpar os dados do navegador apaga o clube**. De 
 ### Como o progresso é protegido
 
 - **Cópias de segurança**: em **Ajustes → Cópias de segurança** ficam as duas últimas rodadas do jogo atual e os três últimos jogos trocados (por jogo novo, importação ou escolha da nuvem). Tocar numa cópia abre aquele jogo, e o atual vira cópia. Elas ficam no mesmo navegador: limpar os dados apaga tudo, então exporte de vez em quando.
-- **"Não consegui salvar neste aparelho"**: o navegador está sem espaço ou bloqueia o armazenamento (navegação privada, por exemplo). Toque em **Exportar** antes de fechar. O aviso só some quando uma gravação dá certo.
+- **"Não consegui salvar neste aparelho"**: o navegador está sem espaço ou bloqueia o armazenamento (navegação privada, por exemplo). Toque em **Exportar agora** antes de fechar. O aviso aparece ao abrir o jogo e depois de cada rodada, quando há lugar na tela. Com o X, ou sozinho depois de 8 segundos, ele vira um ponto vermelho na engrenagem, e **Ajustes** mostra **Este navegador não está salvando**, com Exportar. O ponto só some quando uma gravação dá certo.
 - **"Qual jogo vale?"** (só no Claude): a nuvem guarda um jogo que este aparelho não conhece. Nada sobe até você escolher, e o outro vira cópia de segurança.
 - **"O jogo salvo não abriu"**: o save fica guardado como estava. A tela deixa baixar o arquivo, abrir uma cópia, importar ou começar um jogo novo. O arquivo baixado também é aceito em **Importar progresso**.
 

@@ -1,0 +1,22 @@
+/* Acabamento da interface (frente POLIMENTO-UI). Carregado antes de desktop.css. */
+
+/* ---------- só o jogo: painel recolhido na partida ao vivo (js/ui/screens/solo.js) ---------- */
+.livebar:has(> .solo-go) { grid-template-columns: 48px 1fr auto 48px; }
+/* o painel some da vista mas segue no lugar (inert, sem toque): os atalhos do teclado e a barra mínima apertam os botões dele */
+.shell.is-solo .panel { opacity: 0; pointer-events: none; transform: translateY(26px); }
+[data-split='lado'] .shell .panel { transition: opacity .22s, transform .34s var(--ease); }
+[data-split='lado'] .shell.is-solo .panel { transform: translateX(26px); }
+.solobar { position: absolute; z-index: 11; left: 50%; bottom: calc(var(--safe-b) + var(--m) + 2px); display: flex; align-items: center; gap: 5px; padding: 5px; border-radius: 99px; transform: translateX(-50%); animation: solo-in .38s var(--spring) both; transition: opacity .2s; }
+.solobar::before { border-radius: 99px; }
+.solobar .btn { min-height: 44px; }
+.solobar .btn--icon { width: 46px; }
+.solobar__x { font-size: 16px; font-weight: 800; letter-spacing: -.01em; }
+.solobar__back { gap: 7px; padding: 0 16px 0 13px; font-size: 15px; white-space: nowrap; }
+.shell.is-solo .tt-fab { opacity: 0; pointer-events: none; }      /* o rosto do auxiliar mora na borda do painel: sai com ele (a tecla A segue valendo) */
+.shell.is-cut .solobar { opacity: 0; pointer-events: none; }      /* cena de corte: a tela inteira é o toque que pula */
+@keyframes solo-in { from { transform: translate(-50%, 130%); opacity: 0; } }
+/* tela larga (dobrável aberto, computador): o placar não sai do lugar e a barra vai para o canto de onde o menu volta, longe do vinco */
+[data-split='lado'] .solobar { left: auto; right: calc(var(--safe-r) + var(--m)); bottom: calc(var(--safe-b) + var(--m)); transform: none; animation-name: solo-in-side; }
+@keyframes solo-in-side { from { transform: translateY(130%); opacity: 0; } }
+/* computador (sem vinco): com a cena na janela toda, o placar vai para o meio dela */
+[data-split='lado']:not([data-fold]) .shell.is-solo .topslot { right: calc(var(--safe-r) + var(--m)); }

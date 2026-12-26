@@ -1,8 +1,9 @@
 // Memória do clube: linha do tempo, sala de troféus, ídolos e camisas, recordes e o caderno do pai (docs/LEGADO.md).
 // Cada peça devolve um elemento pronto, ou null quando a simulação ainda não tem aquilo. Texto, número e regra vêm de ctx.sim;
 // aqui ficam só o papel, a estante, as camisas e os desenhos.
-import { h, s, icon, duo, money, moneyFull, openSheet, openSheetCount, confirmDialog, toast, posBadge, ovrBadge, emptyState, has, ask, run, onColor, luminance } from '../kit.js';
+import { h, s, icon, duo, money, openSheet, openSheetCount, confirmDialog, toast, posBadge, ovrBadge, emptyState, has, ask, run, onColor, luminance } from '../kit.js';
 import { audio } from '../../audio/index.js';
+import { face, staffFace } from '../portrait.js';
 
 // ---------- miudezas ----------
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -20,7 +21,26 @@ const colorsOf = (ctx) => ctx.state.club?.colors || { primary: '#0b7a80', second
 
 // A folha de estilo vem junto com a tela: se a página não trouxe css/legado.css, este módulo a pendura ao ser importado.
 if (typeof document !== 'undefined' && !document.querySelector('link[href$="css/legado.css"]')) {
-  document.head.append(h('link', { rel: 'stylesheet', href: new URL('../../../css/legado.css', import.meta.url).href }));
+  const link = h('link', { rel: 'stylesheet', href: new URL('../../../css/legado.css', import.meta.url).href }), desk = document.querySelector('link[href$="css/desktop.css"]');
+  if (desk) desk.before(link); else document.head.append(link);      // antes da folha do computador, que precisa valer por último
+}
+
+// Quem conheceu o pai tem rosto (docs/ROSTOS.md). O roupeiro é o mesmo da Gente do clube; o dono do bar e a dona da pensão
+// têm o deles, estável pelo nome. Sem retratos (?rostos=0), fica o ícone.
+const ELDER = {
+  bar: { age: 66, cuts: ['receding', 'short', 'bald', 'side'], beards: [4, 0, 1, 4], shirt: '#8a9a5b' },
+  pensao: { age: 71, cuts: ['bun', 'curly', 'bun', 'long'], female: true, shirt: '#b9658a' },
+  roupeiro: { age: 68, cuts: ['short', 'receding', 'bald', 'side'], beards: [0, 4, 1, 0], shirt: '#c9b79a' },
+};
+const hashOf = (text) => { let x = 2166136261; for (const c of String(text)) x = Math.imul(x ^ c.charCodeAt(0), 16777619); return x >>> 0; };
+function personFace(ctx, who, name, size = 44, fallback = null) {
+  let el = who === 'roupeiro' ? staffFace(ask(ctx, 'staffFor', 'locker'), { size }) : null;
+  const o = ELDER[who];
+  if (!el && o) {
+    const k = hashOf(`${who}:${name}`);
+    el = face({ id: 'legado:' + who, age: o.age, female: !!o.female, look: { key: `legado:${who}:${name}`, outfit: 'casual', hair: '#cfd3d6', style: o.cuts[k % o.cuts.length], beard: o.female ? 0 : o.beards[(k >>> 3) % o.beards.length], female: !!o.female, shirt: o.shirt } }, { size });
+  }
+  return el || fallback;
 }
 
 /** Folha que se redesenha no mesmo lugar: rolagem e foco ficam onde estavam. draw(refresh, sheet) devolve o conteúdo. */
@@ -112,7 +132,7 @@ function gameRow(g) {
       h('span', { class: 'lg-game__w' }, icon(g.home ? 'house' : 'bus', 13), `${g.home ? 'Em casa' : 'Fora'}, contra o ${g.opponent}. Rodada ${g.round}`)));
 }
 
-function seasonCard(t) {
+function seasonCard(ctx, t) {
   const fact = (ic, label, value) => value && h('div', { class: 'lg-fact' }, icon(ic, 15), h('span', null, label), h('strong', null, value));
   const mark = t.champion ? ['champ', 'trophy', 'Campeão'] : t.promoted ? ['up', 'trending-up', 'Acesso'] : t.relegated ? ['down', 'trending-down', 'Queda'] : t.live ? ['live', 'circle-dot', 'Em andamento'] : null;
   const played = t.wins + t.draws + t.losses;
@@ -131,10 +151,58 @@ function seasonCard(t) {
         fact('target', 'Artilheiro', t.scorer && `${t.scorer.nick}, ${plural(t.scorer.goals, 'gol', 'gols')}`),
         fact('star', 'Craque', t.star && `${t.star.nick}, nota ${t.star.rating.toFixed(1).replace('.', ',')}`),
         fact('users', 'Maior público', t.crowd && `${int(t.crowd.attendance)}, na rodada ${t.crowd.round}`),
-        fact('hammer', 'Obra do ano', t.work && t.work.name),
-        fact('handshake', 'Reforço do ano', t.signing && `${t.signing.nick}, ${money(t.signing.price)}`),
-        fact('hand-coins', 'Venda do ano', t.sale && `${t.sale.nick}, ${money(t.sale.price)}`)),
-      t.games.length > 0 && h('div', { class: 'lg-games' }, h('span', { class: 'lg-sub' }, icon('bookmark', 13), t.games.length === 1 ? 'O jogo que ficou' : 'Os jogos que ficaram'), t.games.map(gameRow))));
+        fact('hammer', 'Maior obra', t.work && t.work.name),
+        fact('handshake', 'Maior reforço', t.signing && `${t.signing.nick}, ${money(t.signing.price)}`),
+        fact('hand-coins', 'Maior venda', t.sale && `${t.sale.nick}, ${money(t.sale.price)}`)),
+      t.games.length > 0 && h('div', { class: 'lg-games' }, h('span', { class: 'lg-sub' }, icon('bookmark', 13), t.games.length === 1 ? 'O jogo que ficou' : 'Os jogos que ficaram'), t.games.map(gameRow)),
+      ALBUM_DOOR && t.album && has(ctx, 'seasonAlbum') && h('button', { type: 'button', class: 'lg-album-go', dataset: { act: 'album', k: 'album-' + t.number }, 'aria-label': `Álbum de figurinhas da temporada ${t.number}: ${t.album.filled} de ${t.album.total}`,
+        onClick: () => openAlbum(ctx, t.number) }, h('span', { class: 'lg-album-go__i', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
+      h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, 'Álbum de figurinhas'), h('span', { class: 'row__sub' }, t.album.filled < t.album.total ? `${t.album.filled} de ${t.album.total} coladas` : `Completo: ${plural(t.album.total, 'figurinha', 'figurinhas')}`)), icon('chevron-right', 17))));
+}
+
+// ---------- álbum de figurinhas da temporada ----------
+/** A porta do álbum no cartão da temporada. Desligada até a conferência visual nos três tamanhos; openAlbum já funciona. */
+export const ALBUM_DOOR = false;
+const SECTORS = [['GK', 'Goleiros'], ['DEF', 'Defesa'], ['MID', 'Meio-campo'], ['ATT', 'Ataque']];
+/** Uma figurinha: retrato, número, posição, nome e a conta da temporada. Brilhante para o craque e o artilheiro; vaga para quem não estreou. */
+function sticker(ctx, x, order = 0) {
+  const why = x.star && x.scorer ? 'Craque e artilheiro' : x.star ? 'Craque' : x.scorer ? 'Artilheiro' : '';
+  const label = x.empty ? `${x.nick}, ${String(x.posName).toLowerCase()}: ainda não estreou` : `${x.nick}, ${String(x.posName).toLowerCase()}: ${plural(x.apps, 'jogo', 'jogos')} e ${plural(x.goals, 'gol', 'gols')}${why ? `. ${why} da temporada` : ''}`;
+  const art = x.empty ? h('span', { class: 'lg-fig__q', 'aria-hidden': 'true' }, icon('user-round', 30))
+    : face({ id: x.id, pos: x.pos, age: x.age || 25, name: x.nick, nick: x.nick }, { size: 96, crop: 'bust', mood: x.shiny ? 'elated' : 'happy', live: false }) || h('span', { class: 'lg-fig__q', 'aria-hidden': 'true' }, icon('shirt', 30));
+  return h('figure', { class: ['lg-fig', x.shiny && 'lg-fig--shiny', x.empty && 'lg-fig--empty'], role: 'img', 'aria-label': label, dataset: { fig: x.id }, style: { '--i': order } },
+    h('span', { class: 'lg-fig__art' }, art, x.number > 0 && h('b', { class: 'lg-fig__no num' }, x.number), h('i', { class: 'lg-fig__pos pos--' + x.pos }, POS_SHORT[x.pos] || x.pos)),
+    h('figcaption', null, h('strong', null, x.nick), h('span', null, x.empty ? 'Falta estrear' : `${x.apps} j, ${x.goals} g`)),
+    why && h('span', { class: 'lg-fig__star' }, x.star && icon('star', 11), x.scorer && icon('target', 11), x.star ? 'Craque' : 'Artilheiro'));
+}
+const POS_SHORT = { GK: 'GOL', DEF: 'DEF', MID: 'MEI', ATT: 'ATA' };
+
+/** Folha do álbum: uma página por temporada, com as setas para folhear as que ainda estão guardadas. */
+export function openAlbum(ctx, number) {
+  const seasons = () => list(ask(ctx, 'clubTimeline')?.seasons).filter((t) => t.album).map((t) => t.number).sort((a, b) => a - b);
+  const all = seasons();
+  const ui = { n: all.includes(number) ? number : all.at(-1) };
+  if (ui.n == null) return null;
+  cue('page');
+  return folio({ title: 'Álbum de figurinhas', cls: 'lg-album', draw: (refresh) => {
+    const book = seasons(), album = ask(ctx, 'seasonAlbum', ui.n);
+    if (!album) return h('div', { class: 'card' }, emptyState('images', 'Este álbum não foi guardado', 'O clube guarda os álbuns das últimas temporadas.'));
+    const i = book.indexOf(ui.n), turn = (d) => () => { ui.n = book[i + d]; cue('page'); refresh(0); };
+    const shiny = album.stickers.filter((x) => x.shiny).length;
+    let order = 0;
+    return h('div', { class: 'stack' },
+      h('div', { class: 'card lg-album__h', style: { '--d': divColor(album.division) } },
+        h('button', { type: 'button', class: 'btn btn--icon', 'aria-label': 'Temporada anterior', disabled: i <= 0, dataset: { act: 'album-prev', k: 'album-prev' }, onClick: turn(-1) }, icon('chevron-left', 20)),
+        h('div', { class: 'lg-album__t' }, h('span', { class: 'lg-season__d' }, album.divisionName), h('strong', null, `Temporada ${album.season}`),
+          h('span', { class: 'row__sub' }, album.missing > 0 ? `${album.filled} de ${album.total} figurinhas coladas` : `Álbum completo: ${plural(album.total, 'figurinha', 'figurinhas')}${shiny ? `, ${plural(shiny, 'brilhante', 'brilhantes')}` : ''}`),
+          h('span', { class: 'lg-bar', role: 'meter', 'aria-label': 'Figurinhas coladas', 'aria-valuemin': 0, 'aria-valuemax': album.total, 'aria-valuenow': album.filled }, h('i', { style: { width: Math.round((album.filled / Math.max(1, album.total)) * 100) + '%' } }))),
+        h('button', { type: 'button', class: 'btn btn--icon', 'aria-label': 'Temporada seguinte', disabled: i < 0 || i >= book.length - 1, dataset: { act: 'album-next', k: 'album-next' }, onClick: turn(1) }, icon('chevron-right', 20))),
+      SECTORS.map(([pos, name]) => {
+        const group = album.stickers.filter((x) => x.pos === pos);
+        return group.length > 0 && h('section', { class: 'lg-album__s' }, h('span', { class: 'lg-sub' }, name), h('div', { class: 'lg-figs' }, group.map((x) => sticker(ctx, x, order++))));
+      }),
+      album.live && album.missing > 0 && h('p', { class: 'muted small' }, 'A figurinha é colada quando o jogador entra em campo pela primeira vez na temporada.'));
+  } }).sheet;
 }
 
 /** Faixa do legado: a 10 em bronze, o apelido do pai e a conta do que já foi escrito. */
@@ -147,14 +215,19 @@ function hero(ctx, info) {
         : h('span', { class: 'lg-hero__n' }, icon('sprout', 14), 'Tudo começa agora: o terreno, o caderno e a 10.'))));
 }
 
-function timelineView(ctx) {
+const RECENT = 8;      // temporadas à vista na linha do tempo; as outras abrem no botão
+function timelineView(ctx, ui = {}, refresh = () => {}) {
   const info = ask(ctx, 'legacyInfo'), line = ask(ctx, 'clubTimeline');
   if (!info || !line) return h('div', { class: 'card' }, emptyState('book-open', 'A memória ainda não abriu', 'Jogue uma rodada e volte aqui.'));
   const seasons = list(line.seasons), blank = seasons.length <= 1 && !(seasons[0] && seasons[0].wins + seasons[0].draws + seasons[0].losses > 0) && !line.before;
   return h('div', { class: 'stack' }, hero(ctx, info),
+    info.today && h('div', { class: 'card lg-today', dataset: { today: info.today.kind } }, tile('history', '#8a6a3a'),
+      h('div', { class: 'row__main' }, h('span', { class: 'lg-sub' }, 'Lembrança da rodada'), h('span', { class: 'lg-today__t' }, info.today.text), info.today.line && h('span', { class: 'row__sub' }, info.today.line))),
     h('h3', { class: 'section-title' }, 'Linha do tempo'),
     blank && h('div', { class: 'card' }, emptyState('feather', 'A primeira página dessa história é sua', 'Cada temporada vira um cartão aqui, com a campanha, o artilheiro, a obra do ano e os jogos que ninguém esquece.')),
-    h('ol', { class: 'lg-line' }, seasons.map(seasonCard)),
+    h('ol', { class: 'lg-line' }, (ui.all ? seasons : seasons.slice(0, RECENT)).map((t) => seasonCard(ctx, t))),
+    seasons.length > RECENT && h('button', { type: 'button', class: 'more', 'aria-expanded': String(!!ui.all), dataset: { k: 'mais-temporadas', act: 'more-seasons' }, onClick: () => { ui.all = !ui.all; refresh(); } },
+      ui.all ? 'Mostrar só as últimas' : `Ver as ${seasons.length - RECENT} temporadas anteriores`, icon(ui.all ? 'chevron-up' : 'chevron-down', 15)),
     line.before && h('div', { class: 'card lg-before' }, tile('archive', '#8a6a3a'), h('div', { class: 'row__main' }, h('span', { class: 'row__title' }, 'Antes do caderno'), h('span', { class: 'row__sub' }, line.before.text))));
 }
 
@@ -188,14 +261,14 @@ function statCells(x) {
 function idolCard(ctx, x, refresh) {
   const colors = colorsOf(ctx), legend = x.level === 'legend';
   const retire = async () => {
-    const ok = await confirmDialog({ title: `Aposentar a ${x.shirt}?`, text: `Ninguém mais veste a ${x.shirt} que foi de ${x.nick}. A torcida agradece: humor da torcida +3. Não tem volta.`, confirmLabel: 'Aposentar' });
+    const ok = await confirmDialog({ title: `Aposentar a ${x.shirt}?`, text: `Ninguém mais veste a ${x.shirt} que foi de ${x.nick}. A torcida agradece: humor da torcida +3. A homenagem é para sempre.`, confirmLabel: 'Aposentar' });
     if (!ok) return;
     const r = run(ctx, 'retireShirt', x.id);
     if (!r) return;
     cue('memory');
     toast(r.text, 'good');
     refresh();
-    newPageMoment(ctx, { now: true });
+    newPageMoment(ctx, { now: true, page: 'camisa' });
   };
   return h('article', { class: ['card lg-idol', legend && 'lg-idol--legend', x.retired && 'lg-idol--retired'], dataset: { idol: x.id } },
     h('div', { class: 'lg-idol__s' }, jersey(colors, x.shirt, { size: 86, name: x.nick, framed: x.retired }), x.retired && h('span', { class: 'lg-stamp' }, 'Aposentada')),
@@ -229,7 +302,7 @@ function tenCard(ctx, data, refresh) {
             cue('memory');
             toast(r.text, 'good');
             refresh();
-            newPageMoment(ctx, { now: true });
+            newPageMoment(ctx, { now: true, page: 'dez' });
           } }, h('span', { class: 'lg-no num' }, p.shirt || ''), h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, p.nick), h('span', { class: 'row__sub' }, `${plural(p.apps, 'jogo', 'jogos')} e ${plural(p.goals, 'gol', 'gols')} pelo clube`)),
           posBadge(p.pos), ovrBadge(p.ovr))))
           : emptyState('users', 'Ninguém para receber', 'A 10 é de jogador de linha do elenco.')),
@@ -267,7 +340,7 @@ function recordsView(ctx) {
       posBadge(x.pos), h('b', { class: 'num' }, value(x))))));
   if (!records.length) return h('div', { class: 'card' }, emptyState('medal', 'Os recordes começam no primeiro apito', 'Maior goleada, maior público, sequência invicta, maior venda: tudo o que o clube fizer de grande fica anotado aqui.'));
   return duo([h('div', { class: 'lg-records' }, records.map((r) => h('div', { class: 'card lg-record', dataset: { record: r.id } }, h('span', { class: 'lg-record__l' }, tile(r.icon, r.color, 'tile--sm'), r.label),
-    h('strong', { class: 'num' }, String(r.value).replace(' x ', ' × ')), h('span', { class: 'lg-record__d' }, r.detail), h('span', { class: 'lg-record__w' }, r.when))))],
+    h('strong', { class: 'num' }, r.amount != null ? money(r.amount) : String(r.value).replace(' x ', ' × ')), h('span', { class: 'lg-record__d' }, r.detail), h('span', { class: 'lg-record__w' }, r.when))))],
   [rank('Artilheiros de todos os tempos', 'target', '#dc3f72', list(data.scorers), (x) => plural(x.goals, 'gol', 'gols')),
     rank('Quem mais vestiu a camisa', 'shirt', '#2f78dc', list(data.caps), (x) => plural(x.apps, 'jogo', 'jogos'))]);
 }
@@ -276,7 +349,7 @@ function recordsView(ctx) {
 /** A página em papel pautado. sealed: ainda no envelope (o momento da página nova). */
 function paper(page, { sealed = false } = {}) {
   if (sealed) {
-    return h('div', { class: 'lg-sealed' }, envelope(), h('span', { class: 'lg-sealed__k' }, 'Chegou o dia'), h('strong', null, page.seal), h('p', null, 'Tem uma página no caderno do seu pai esperando por hoje.'));
+    return h('div', { class: 'lg-sealed' }, envelope(), h('span', { class: 'lg-sealed__k' }, 'Chegou o dia'), h('strong', null, page.seal), h('p', null, 'Uma página do caderno do seu pai esperava por hoje.'));
   }
   return h('article', { class: 'lg-paper', dataset: { page: page.id } },
     h('span', { class: 'lg-paper__seal' }, page.seal), h('h3', null, page.title),
@@ -317,6 +390,13 @@ function readPage(ctx, page, { moment = false, pages = null, onChange } = {}) {
       const names = sealed ? ['page-later', 'page-open'] : !now.read ? ['page-keep'] : found.length > 1 ? ['page-prev', 'page-close', 'page-next'] : ['page-close'];
       sheet.el.querySelectorAll('.sheet__actions > .btn').forEach((b, k) => { b.dataset.act = names[k] || ''; if (names[k] === 'page-keep' || names[k] === 'page-open') b.dataset.key = 'next'; });
     };
+    // No teclado, as setas viram a folha entre as páginas já guardadas.
+    sheet.el.addEventListener('keydown', (e) => {
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0, next = d && now.read ? found[found.findIndex((p) => p.id === now.id) + d] : null;
+      if (!next || sheet.el.dataset.state !== 'open') return;
+      e.preventDefault();
+      now = next; cue('page'); show(false);
+    });
     show(moment && !now.read);
     if (!(moment && !now.read)) cue('page');
   });
@@ -340,6 +420,10 @@ function notebookView(ctx, ui, refresh) {
   const book = ask(ctx, 'notebook'), f = ask(ctx, 'fatherInfo');
   if (!book) return null;
   const notes = list(ask(ctx, 'legacyNotes')), people = list(f?.people);
+  // Os três das lembranças e, da Gente do clube, o porteiro que abriu o portão para o pai.
+  const gate = ask(ctx, 'staffFor', 'father');
+  const friends = [...people.map((p) => ({ id: p.id, name: p.name, text: p.role, face: personFace(ctx, p.id, p.name, 46, tile(p.icon, p.color)) })),
+    gate && gate.role === 'gate' && { id: 'porteiro', name: gate.nick, text: gate.bio, face: staffFace(gate, { size: 46 }) || tile(gate.icon, gate.color) }].filter(Boolean);
   const open = (p) => readPage(ctx, p, { pages: book.pages, onChange: refresh }).then(() => refresh());
   return duo([
     h('section', { class: 'lg-book', 'aria-label': 'Caderno do pai' },
@@ -350,9 +434,10 @@ function notebookView(ctx, ui, refresh) {
         h('span', { class: 'lg-page__n num' }, i + 1), h('span', { class: 'lg-page__b' }, h('strong', null, p.title), h('span', null, p.when)), !p.read && h('i', { class: 'lg-new' }, 'Nova'), icon('chevron-right', 17)))
       : h('li', null, h('div', { class: 'lg-page lg-page--sealed', dataset: { sealed: p.id } }, h('span', { class: 'lg-page__n' }, icon('lock', 15)), h('span', { class: 'lg-page__b' }, h('em', null, p.seal)))))))],
   [fatherCard(ctx, ui, refresh),
-    people.length > 0 && h('section', { class: 'card stack lg-people' }, head('message-square-quote', 'Gente que conheceu o seu pai', '#b9772a'),
-      h('div', { class: 'lg-who' }, people.map((p) => h('div', null, tile(p.icon, p.color), h('strong', null, p.name), h('span', null, p.role)))),
-      notes.length ? h('div', { class: 'lg-notes' }, notes.slice(0, 6).map((n) => h('blockquote', { style: { '--c': n.color } }, h('p', null, n.text), h('footer', null, icon(n.icon, 13), `${n.name}. ${n.when}`))))
+    friends.length > 0 && h('section', { class: 'card stack lg-people' }, head('message-square-quote', 'Gente que conheceu o seu pai', '#b9772a'),
+      h('div', { class: 'lg-who' }, friends.map((p) => h('div', { class: 'lg-who__p', dataset: { who: p.id } }, p.face, h('div', null, h('strong', null, p.name), h('span', null, p.text))))),
+      notes.length ? h('div', { class: 'lg-notes' }, notes.slice(0, 6).map((n) => h('blockquote', { style: { '--c': n.color } }, personFace(ctx, n.who, n.name, 36, tile(n.icon, n.color, 'tile--sm')),
+        h('div', null, h('p', null, n.text), h('footer', null, icon(n.icon, 13), `${n.name}. ${n.when}`)))))
         : h('p', { class: 'muted small' }, 'Eles aparecem de vez em quando, com um recado sobre o que está acontecendo no clube.'))]);
 }
 
@@ -365,13 +450,14 @@ const VIEWS = { tempo: timelineView, trofeus: trophiesView, idolos: idolsView, r
 
 /** Barra de abas e desenho da aba atual, para a folha e para a tela inteira. */
 function board(ctx, start) {
-  const ui = { tab: TABS.some((t) => t[0] === start) ? start : 'tempo' };
+  const ui = { tab: TABS.some((t) => t[0] === start) ? start : 'tempo', enter: true };
   const bar = h('div', { class: 'lg-tabs', role: 'group', 'aria-label': 'Partes da memória' });
   const draw = (refresh, host) => {
     const unread = ask(ctx, 'notebook')?.unread || 0;
-    if (host) host.dataset.aba = ui.tab;
+    if (host) { host.dataset.memoria = ui.tab; host.classList.toggle('lg-enter', !!ui.enter); }
+    ui.enter = false;
     bar.replaceChildren(...TABS.map(([id, label, ic, color]) => h('button', { type: 'button', 'aria-pressed': String(id === ui.tab), style: { '--tile': color }, dataset: { k: 'aba-' + id, aba: id },
-      onClick: () => { if (id === ui.tab) return; ui.tab = id; cue(id === 'trofeus' ? 'trophy' : 'page'); refresh(0); } }, icon(ic, 20), h('span', null, label), id === 'caderno' && unread > 0 && h('b', { class: 'num' }, unread))));
+      onClick: () => { if (id === ui.tab) return; ui.tab = id; ui.enter = true; cue(id === 'trofeus' ? 'trophy' : 'page'); refresh(0); } }, icon(ic, 20), h('span', null, label), id === 'caderno' && unread > 0 && h('b', { class: 'num' }, unread))));
     return VIEWS[ui.tab](ctx, ui, refresh) || h('div', { class: 'card' }, emptyState('book-open', 'A memória ainda não abriu', 'Jogue uma rodada e volte aqui.'));
   };
   return { ui, bar, draw };
@@ -392,11 +478,11 @@ export function legacyCard(ctx) {
   if (!info) return null;
   const fresh = !!info.page, unread = info.pages.unread;
   return h('button', { type: 'button', class: ['card row row--tap lg-card', fresh && 'lg-card--new'], id: 'open-legacy',
-    'aria-label': fresh ? `Página nova no caderno do seu pai. Abrir` : `Memória do clube: ${info.text}`,
+    'aria-label': fresh ? 'Página nova no caderno do seu pai. Abrir' : `Memória do clube: ${info.today?.text || info.text}`,
     onClick: () => { if (fresh) newPageMoment(ctx, { now: true }); else openLegacy(ctx); } },
   h('span', { class: 'lg-card__i' }, icon(fresh ? 'mail' : 'book-heart', 21), unread > 0 && h('b', { class: 'num' }, unread)),
   h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, fresh ? 'Página nova no caderno do seu pai' : 'Memória do clube'),
-    h('span', { class: 'row__sub' }, fresh ? 'Chegou o dia de abrir uma delas' : info.text)),
+    h('span', { class: 'row__sub' }, fresh ? 'Chegou o dia de abrir uma delas' : info.today?.text || info.text)),
   h('span', { class: 'lg-card__n' }, h('b', { class: 'num' }, `${info.pages.found}/${info.pages.total}`), h('i', null, 'páginas')), icon('chevron-right', 18));
 }
 
@@ -409,34 +495,50 @@ export function legacyDoor(ctx) {
 
 // ---------- o momento da página nova ----------
 let showing = null;      // promessa em curso: um momento por vez
+let waiting = null;      // quem ainda espera a tela ficar livre: { cancelled }
 let lastBeat = '';       // rodada ou virada que já teve a página dela
-const beatOf = (st) => [st.club?.name, st.season?.number, st.season?.round, st.season?.over ? 1 : 0].join('|');
-/** Tela ocupada: partida, dilema na mesa, folha aberta, tela imersiva (relatório da rodada) ou tutorial conduzindo. */
-const busy = (ctx) => !!(ctx.state.match || ctx.state.pendingEvent || openSheetCount() || document.querySelector('.shell.is-immersive, .tt-layer:not(.is-away)'));
+const offered = new Map();      // por save: páginas já oferecidas nesta sessão. Depois de um "Depois", só voltam pelo cartão do Clube
+const seen = (st) => { const k = `${st.club?.name}|${st.sim?.seed}`; if (!offered.has(k)) offered.set(k, new Set()); return offered.get(k); };
+const beatOf = (st) => [st.sim?.seed, st.club?.name, st.season?.number, st.season?.round, st.season?.over ? 1 : 0].join('|');
+/** Tela ocupada: partida, dilema na mesa, folha aberta, tela imersiva (relatório da rodada), cena de cinema, abertura ou tutorial em curso
+    (a camada dele fica na página do começo ao fim da trilha, mesmo recolhida). */
+const busy = (ctx) => !!(ctx.state.match || ctx.state.pendingEvent || openSheetCount() || document.querySelector('.shell.is-immersive, .shell[hidden], .tt-layer, .cine:not(.is-out), .intro'));
 
 /**
  * Mostra a página que chegou, quando a tela ficar livre: aviso lacrado, leitura em tela cheia e "Guardar no caderno".
- * Uma página por rodada ou virada; as outras esperam a vez. now: o jogador pediu (toque no cartão), sem espera.
+ * Uma página por rodada ou virada; as outras esperam a vez. now: o jogador pediu (toque no cartão, entrega da 10), sem espera.
+ * page: só aquela página (a do gesto que o jogador acabou de fazer); se ela não estiver por ler, nada abre.
  * Pode ser chamada a cada commit: se não houver página, ou se a desta rodada já saiu, não faz nada. Devolve promessa de boolean.
  */
-export function newPageMoment(ctx, { now = false } = {}) {
-  if (showing) return showing;
-  if (!has(ctx, 'nextPage', 'keepPage') || !ask(ctx, 'nextPage')) return Promise.resolve(false);
+export function newPageMoment(ctx, { now = false, page: wanted = '' } = {}) {
+  if (showing && !(now && waiting)) return showing;
+  if (!has(ctx, 'nextPage', 'keepPage')) return Promise.resolve(false);
   const state = ctx.state;
-  if (!now && beatOf(state) === lastBeat) return Promise.resolve(false);
-  showing = (async () => {
-    if (!now) {
+  // Sozinha, a tela oferece cada página uma vez; a pedido do jogador, vale a mais importante das que estão por ler.
+  const pick = () => (wanted ? list(ask(ctx, 'notebook')?.pages).find((p) => p.id === wanted && p.found && !p.read) ?? null
+    : now ? ask(ctx, 'nextPage') : ask(ctx, 'nextPage', [...seen(state)]));
+  if (!pick() || (!now && beatOf(state) === lastBeat)) return Promise.resolve(false);
+  if (waiting) waiting.cancelled = true;      // o jogador pediu agora: quem esperava a tela livre desiste
+  const token = now ? null : { cancelled: false };
+  waiting = token;
+  const run = (async () => {
+    if (token) {
+      // Espera a tela ficar livre e continuar livre por um instante: nada de abrir no vão entre duas folhas.
       await sleep(calm() ? 200 : 650);
-      for (let i = 0; busy(ctx); i++) { if (i > 600 || ctx.state !== state) return false; await sleep(300); }
+      for (let i = 0, free = 0; free < 2; i++) { if (token.cancelled || i > 600 || ctx.state !== state) return false; free = busy(ctx) ? 0 : free + 1; await sleep(300); }
+      if (token.cancelled || busy(ctx)) return false;
+      waiting = null;
     }
     if (ctx.state !== state) return false;
-    const page = ask(ctx, 'nextPage');
+    const page = pick();
     if (!page) return false;
     lastBeat = beatOf(state);
+    seen(state).add(page.id);
     cue('page');
     return readPage(ctx, page, { moment: true });
-  })().catch((err) => { console.error(err); return false; }).finally(() => { showing = null; });
-  return showing;
+  })().catch((err) => { console.error(err); return false; }).finally(() => { if (showing === run) showing = null; if (waiting === token) waiting = null; });
+  showing = run;
+  return run;
 }
 
 // ---------- tela inteira (contrato 6.3), para quem quiser a Memória como aba ----------

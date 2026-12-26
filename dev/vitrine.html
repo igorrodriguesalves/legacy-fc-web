@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bancada da vitrine de patrocínios</title>
+<!-- A jogada de câmera quadro a quadro, com a cena de verdade e sem a interface (docs/VITRINE.md).
+     No console ou pelo tools/shot.py:
+       await strip([{ lv: 3, slot: 'boards', at: [0, .8, 1.5, 2.2, 'fim', 'agora', 'assina'] }, …], { w: 416, h: 537, card: 216, cols: 7, k: .6 })   → uma tira por linha
+       w, h: janela; card: altura do cartão embaixo; right: largura da coluna à direita; k: escala do quadro na tira
+     ?qualidade=baixa|media|alta (padrão baixa)  ?cor=hex&cor2=hex  ?calmo=1 (reduzir movimento) -->
+<style>html, body { margin: 0; background: #14191d; color: #dfe7ec; font: 13px system-ui, sans-serif; } #scene { position: fixed; left: 0; top: 0; z-index: -1; opacity: .01; } #out { display: block; } #log { position: fixed; right: 8px; bottom: 8px; padding: 6px 10px; border-radius: 9px; background: #000a; }</style>
+</head>
+<body>
+<canvas id="scene"></canvas><canvas id="out" width="10" height="10"></canvas><div id="log">carregando…</div>
+<script type="module">
+const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s), log = (t) => { $('#log').textContent = t; };
+localStorage.setItem('legacyfc.grafico.v1', JSON.stringify({ level: Q.get('qualidade') || 'baixa' }));
+const sim = await import('../js/sim/index.js'), { BRANDS } = await import('../js/sim/commercial-data.js'), { createScene } = await import('../js/scene/index.js');
+const colors = { primary: '#' + (Q.get('cor') || '0b7a80'), secondary: '#' + (Q.get('cor2') || 'f2c14e') };
+const state = window.state = sim.newGame({ clubName: 'Legacy FC', shortName: 'LEG', colors, seed: 7 }), CAP = [2, 3, 4, 6, 8, 10, 10], TIER = ['local', 'local', 'regional', 'nacional', 'nacional', 'global', 'global'];
+state.pendingEvent = null;
+/** Contratos no formato da simulação, com as marcas inventadas de verdade do jogo. sold: quantas placas já vendidas. */
+function setup(lv, sold) {
+  const T = BRANDS.filter((b) => b.tier === TIER[lv] && b.sector !== 'material'), deal = (slot, i) => ({ id: `c${slot}${i}`, slot, brand: T[(i * 5 + lv) % T.length], weekly: 100, bonus: {}, seasonsLeft: 1, clauses: [], fanEffect: 0 });
+  state.season.division = Math.min(5, lv); for (const id in state.buildings) Object.assign(state.buildings[id], { level: id === 'stadium' ? lv : Math.min(3, Math.max(id === 'pitch' ? 2 : 0, lv)), buildWeeksLeft: 0 });
+  state.sponsors.slots = { master: null, back: null, sleeve: null, shorts: null, kit: null, screen: null, naming: null, training: null, boards: Array.from({ length: Math.min(CAP[lv] - 1, sold ?? Math.max(1, CAP[lv] >> 1)) }, (_, i) => deal('boards', i)) };
+  return (slot) => { const o = deal(slot, 11), slots = { ...state.sponsors.slots }; if (slot === 'boards') slots.boards = [...slots.boards, o]; else slots[slot] = o; return { sponsors: { ...state.sponsors, slots } }; };
+}
+const canvas = $('#scene'); let scene = null;
+const size = (w, h) => { canvas.style.width = w + 'px'; canvas.style.height = h + 'px'; };
+const rest = (ms) => new Promise((r) => setTimeout(r, ms));
+window.boot = async (w = 416, h = 537) => { size(w, h); setup(+(Q.get('lv') || 2)); scene = window.scene = await createScene(canvas, { reducedMotion: Q.has('calmo'), autoResolution: false }); scene.sync(state); scene.step(0); await rest(1500); scene.step(0); log('pronta'); return scene.info(); };
+window.setup = setup;
+/** at: segundos da jogada; 'fim' (parada, como fica), 'agora' (como está), 'assina' (0,12 s depois da assinatura), 'acesa' (1,2 s depois), 'volta' (0,4 s do fechamento), 'fora'. */
+window.strip = async (rows, { w = 416, h = 537, card = 216, right = 0, cols = 6, k = 0.6, top = 0 } = {}) => {
+  if (!scene) await boot(w, h); size(w, h); await rest(260); const out = $('#out'), g = out.getContext('2d'), tw = Math.round(w * k), th = Math.round(h * k), all = [];
+  const n = rows.reduce((s, r) => s + Math.ceil(r.at.length / cols), 0); out.width = cols * (tw + 4); out.height = n * (th + 4); let y = 0;
+  for (const r of rows) {
+    const next = setup(r.lv, r.sold)(r.slot); scene.sync(state); scene.setInsets({ top: 48, right, bottom: right ? 0 : h * 0.55, left: 0 }); scene.step(0.1); const st = await scene.showcase(); await st.prepare(r.slot); if (st.on) await st.close({ instant: true }); st.setArea({ top, right, bottom: right ? 0 : card, left: 0 });
+    scene.step(0); const q = await st.show({ slot: r.slot, index: r.index ?? next.sponsors.slots.boards.length - 1, now: state, next, side: 'next' }), info = [];
+    for (const [i, a] of r.at.entries()) {
+      if (a === 'fim') st.seek(Infinity); else if (a === 'agora') { st.look('now'); scene.step(1); } else if (a === 'assina') { state.sponsors = next.sponsors; scene.sync(state); st.sign(state); scene.step(0.1); } else if (a === 'acesa') scene.step(1.1); else if (a === 'volta') { st.close(); scene.step(0.4); } else if (a === 'fora') scene.step(1); else st.seek(a);
+      scene.step(0); const x = (i % cols) * (tw + 4), yy = y + Math.floor(i / cols) * (th + 4); g.drawImage(canvas, x, yy, tw, th); if (st.on && st.phase !== 'leave') { g.fillStyle = 'rgba(16,26,32,.82)'; if (right) { g.beginPath(); g.roundRect(x + (w - right + 4) * k, yy + h * k * 0.42, (right - 12) * k, h * k * 0.56, 14 * k); g.fill(); } else { g.beginPath(); g.roundRect(x + 8 * k, yy + (h - card) * k, (w - 16) * k, (card - 8) * k, 22 * k); g.fill(); } } g.fillStyle = '#fff'; g.font = '11px system-ui'; g.fillText(`nível ${r.lv} ${r.slot} ${a}`, x + 5, yy + 13); log(`${r.lv} ${r.slot} ${a}`); await rest(0);
+    }
+    all.push({ lv: r.lv, slot: r.slot, found: q.found, ...st.debug().spot }); if (st.on) await st.close({ instant: true }); y += Math.ceil(r.at.length / cols) * (th + 4);
+  }
+  return all;
+};
+log('chame strip()'); window.ready = true;
+</script>
+</body>
+</html>

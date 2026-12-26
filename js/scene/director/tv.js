@@ -6,6 +6,8 @@
 // 'crowd' (grua na torcida de `cam.side`), 'shot' (plano de cena em `cam.shot`), e os planos gerais de dia de jogo: 'aerial' (estádio inteiro do
 // alto, girando devagar; `cam.side` escolhe a quina), 'stage' (cerimônia em `cam.x`, `cam.z`), 'follow' (acompanha `cam.p` de longe) e 'half'
 // (meio campo do lado de `cam.x`). Fora da partida narrada: `tv.mode = 'tatica'`, `tv.speed` (ritmo), `tv.venue = { level }` (porte do estádio).
+// Com a área livre bem em pé (celular com o painel recolhido) os planos de dentro do campo fecham, sobem e deixam a sobra para o gramado
+// (`aim` e `tall`). O replay sabe da arquibancada de trás do gol (`stand`) e do primeiro plano, e escolhe a lente livre (tv-replay.js).
 import { GX, BZ, clamp, lerp, hyp } from './const.js';
 import { resolve, solveView } from './shots.js';
 import { layout, fit, keepIn, reach, boxPoints, importance, newRule, spring, smooth, ease } from './tv-frame.js';
@@ -34,12 +36,39 @@ export class TV {
   orbit(x, y, z, hw, hd, pitch, yaw, d) { const r = this.rig, fr = r.free(), F = Math.min(fr.w / 2 / hw, fr.h / 2 / (hd * Math.sin(pitch))) * d, fov = clamp(2 * Math.atan(r.h / 2 / F) * 180 / Math.PI, 8, 74), D = r.des; r.setOffset(); D.x = x; D.y = y; D.z = z + OZ; D.pitch = pitch; D.yaw = yaw; D.d = d; D.fov = fov; D.near = 0; }
   /** Vista de um ponto para outro (câmera baixa, atrás do gol, arquibancada). */
   look(px, py, pz, x, y, z, hw) { const r = this.rig, fx = x - px, fy = y - py, fz = z - pz, l = Math.sqrt(fx * fx + fy * fy + fz * fz) || 1, fr = r.free(), F = Math.min(fr.w, fr.h * 1.5) / 2 / hw * l, D = r.des; r.setOffset(); let yaw = Math.atan2(-fx, -fz); yaw = r.cur.yaw + Math.atan2(Math.sin(yaw - r.cur.yaw), Math.cos(yaw - r.cur.yaw)); D.x = x; D.y = y; D.z = z + OZ; D.pitch = Math.asin(clamp(-fy / l, -1, 1)); D.yaw = yaw; D.d = l; D.fov = clamp(2 * Math.atan(r.h / 2 / F) * 180 / Math.PI, 10, 80); D.near = 0; }
-  /** Ponto a ponto, com meia-largura w e meia-altura t garantidas na área livre. `clip` afasta o plano de corte sem comer o gramado. */
+  /** Ponto a ponto, com meia-largura w e meia-altura t garantidas na área livre. `clip` afasta o plano de corte sem comer o gramado.
+   *  Com a área livre bem em pé (celular com o painel recolhido) o plano fecha até 26% na largura e olha um pouco mais para baixo: o
+   *  assunto cresce e a sobra de altura vira gramado, não céu. */
   aim(q) {
-    const r = this.rig, D = r.des, fx = q.x - q.px, fy = q.y - q.py, fz = q.z - q.pz, l = Math.sqrt(fx * fx + fy * fy + fz * fz) || 1, fr = r.free(), F = Math.min(fr.w / 2 / q.w, fr.h / 2 / q.t) * l; if (fr.h > fr.w) q.y += 0.1 * (fr.h - fr.w) / 2 * l / F; r.setOffset(); D.x = q.x; D.y = q.y; D.z = q.z + OZ; D.pitch = Math.asin(clamp(-fy / l, -1, 1)); D.yaw = Math.atan2(-fx, -fz); D.d = l; D.fov = clamp(2 * Math.atan(r.h / 2 / F) * 180 / Math.PI, 4, 84);
+    const r = this.rig, D = r.des, fx = q.x - q.px, fy = q.y - q.py, fz = q.z - q.pz, l = Math.sqrt(fx * fx + fy * fy + fz * fz) || 1, fr = r.free(), tl = smooth(0.9, 0.62, fr.w / fr.h), F = Math.min(fr.w / 2 / (q.w * (1 - 0.26 * tl)), fr.h / 2 / q.t) * l; if (fr.h > fr.w) q.y += lerp(0.1, -0.14, tl) * (fr.h - fr.w) / 2 * l / F; r.setOffset(); D.x = q.x; D.y = q.y; D.z = q.z + OZ; D.pitch = Math.asin(clamp(-fy / l, -1, 1)); D.yaw = Math.atan2(-fx, -fz); D.d = l; D.fov = clamp(2 * Math.atan(r.h / 2 / F) * 180 / Math.PI, 4, 84);
     const G = r.h / 2 / Math.tan(D.fov * Math.PI / 360), dn = D.pitch + Math.atan((r.h - fr.cy) / G), g = dn > 0.02 ? q.py / Math.sin(dn) * Math.cos(dn - D.pitch) * 0.92 : 1e3; D.near = clamp(Math.min(q.clip * l, g), 0.3, 60); this.guard(l, true);
   }
-  shot(dt, s, first) { this.gdt = first ? 0 : dt; this.who = null; if (first) { this.gu = false; this.gp = this.go.x = this.go.z = 0; } if (first && !s.keep) { s.time = 0; s.k = null; } if (s.view) this.eye(solveView(s, first ? 0 : dt, this.rig.free(), this.rig.h, this.calm, this.q1 || (this.q1 = {}))); else this.aim(resolve(s, first ? 0 : dt, this.q0, this.calm)); this.cut(); }
+  shot(dt, s, first) { this.gdt = first ? 0 : dt; this.who = null; if (first) { this.gu = false; this.gp = this.go.x = this.go.z = 0; } if (first && !s.keep) { s.time = 0; s.k = null; } if (s.view) this.eye(this.tall(s, solveView(s, first ? 0 : dt, this.rig.free(), this.rig.h, this.calm, this.q1 || (this.q1 = {})))); else this.aim(resolve(s, first ? 0 : dt, this.q0, this.calm)); this.cut(); }
+  /** Área livre bem em pé (celular com o painel recolhido): o plano `view` já resolvido se ajeita ao quadro alto, que não tem lugar para céu.
+   *  Quando o conjunto que tem de caber (`see`) ocupa pouco da altura, a câmera sobe (até 3,2, no máximo a 6,5 do chão) o quanto precisa
+   *  para o horizonte ficar no alto do quadro, ou para o conjunto encher mais (conjunto fundo: batedor, barreira e gol); a lente fecha
+   *  enquanto o conjunto ainda cabe com as margens dele; e a sobra de altura vai para o gramado de baixo: o conjunto fica a 16% do alto.
+   *  Plano fechado em alguém (ocupa mais de 62% da altura) fica como a cena pediu. Deitado, não mexe. */
+  tall(s, q) {
+    const r = this.rig, fr = r.free(), t = smooth(0.9, 0.62, fr.w / fr.h); if (t <= 0 || typeof s.see !== 'function') return q; const L = s.see(s.time, s); if (!L || !L.length) return q;
+    const sn = Math.sin(q.yaw), c = Math.cos(q.yaw), B = this.tb || (this.tb = {}), m = s.m || [0.05, 0.05], G = r.h / 2 / Math.tan(q.fov * Math.PI / 360), tw = fr.w / 2 / G * (1 - 2 * m[0]), th = fr.h / 2 / G;
+    // o conjunto visto da altura py com a inclinação dada: centro, alto e meia-altura na vertical, o zoom que ainda cabe e quanto da altura ocupa
+    const box = (py, pitch) => {
+      const sp = Math.sin(pitch), cp = Math.cos(pitch); let hx = 0, y0 = 9, y1 = -9; for (const p of L) { const X = p[0] - q.px, Y = p[1] - py, Z = p[2] - q.pz, f = Math.max(0.35, -sn * cp * X - sp * Y - c * cp * Z), u = Math.abs((c * X - sn * Z) / f), v = (-sn * sp * X + cp * Y - c * sp * Z) / f; if (u > hx) hx = u; if (v < y0) y0 = v; if (v > y1) y1 = v; }
+      B.cy = (y0 + y1) / 2; B.y1 = y1; B.z = clamp(Math.min(tw / Math.max(1e-3, hx), th * 0.84 / Math.max(1e-3, (y1 - y0) / 2)), 1, 1.6); B.u = (y1 - y0) / 2 * B.z / th; return B;
+    };
+    // a inclinação que a altura py pede: conjunto centrado e, sobrando altura, encostado a 16% do alto do quadro
+    const tilt = (py) => { let p = q.pitch; for (let i = 0; i < 2; i++) p -= Math.atan(box(py, p).cy); const b = box(py, p), cy = b.y1 - th / (1 + (b.z - 1) * t) * 0.68; return cy < 0 ? p - Math.atan(cy) : p; };
+    const u1 = box(q.py, q.pitch).u, need = smooth(0.62, 0.42, u1), top = Math.min(q.py + 3.2, Math.max(q.py, 6.5)), want = 0.76 * Math.atan(th) * need; let py = q.py;
+    if (need > 0 && top - q.py > 0.05) {
+      // sobe até o horizonte ficar a 12% do alto do quadro (olhando 76% da meia-abertura para baixo)...
+      let lo = q.py, hi = top; if (tilt(lo) < want) { if (tilt(hi) < want) lo = hi; else for (let i = 0; i < 7; i++) { const mid = (lo + hi) / 2; if (tilt(mid) < want) lo = mid; else hi = mid; } }
+      // ...ou até 90% a mais, se subir enche mais o quadro
+      const up = Math.min(q.py * (1 + 0.9 * smooth(0.78, 0.45, u1)), top), g = up - q.py > 0.05 ? smooth(0.01, 0.1, box(up, tilt(up)).u - u1) : 0; py = q.py + Math.max(lo - q.py, (up - q.py) * g) * t;
+    }
+    const pitch = q.pitch + (tilt(py) - q.pitch) * t, zt = 1 + (box(py, pitch).z - 1) * t;
+    q.py = py; q.pitch = pitch; q.fov = clamp(2 * Math.atan(Math.tan(q.fov * Math.PI / 360) / zt) * 180 / Math.PI, 4, 88); return q;
+  }
   /** Olho no gramado (planos `view`): posição, rumo e abertura já resolvidos. */
   eye(q) { const r = this.rig, D = r.des, d = 6, sp = Math.sin(q.pitch), cp = Math.cos(q.pitch); r.setOffset(); D.x = q.px - Math.sin(q.yaw) * cp * d; D.y = q.py - sp * d; D.z = q.pz - Math.cos(q.yaw) * cp * d + OZ; D.pitch = q.pitch; D.yaw = q.yaw; D.d = d; D.fov = q.fov; D.near = q.near; this.guard(8, false); }
   cut() { this.rig.snap(); }
@@ -123,12 +152,12 @@ export class TV {
   live(dt, fr, L, fresh) {
     const { D, f, fz, V, V1, V2, rule, bs, rc, o, calm } = this, B = D.ball, K = this.kind === 'play' ? D.restart : null;
     // ---- nível 1: alto e aberto. Segue a bola com antecipação para o lado do ataque, zona morta (passe curto não mexe a câmera) e mola amortecida
-    if (D.poss !== this.pp) { this.pp = D.poss; this.pt = 0; } else this.pt += dt; const want = D.poss >= 0 && !K ? D.dir(D.poss) * (fresh ? 1 : smooth(1, 3.5, this.pt)) : 0; this.dir = fresh ? want : this.dir + (want - this.dir) * ease(1.6, dt); // só posse firme adianta o quadro: dividida no meio não balança
+    if (D.poss !== this.pp) { this.pp = D.poss; this.pt = 0; } else this.pt += dt; const want = D.poss >= 0 && !K ? D.dir(D.poss) * (fresh ? 1 : smooth(1.8, 4.2, this.pt)) : 0; this.dir = fresh ? want : this.dir + (want - this.dir) * ease(want * this.dir > 0 && Math.abs(want) > Math.abs(this.dir) ? 1.6 : 1.1, dt); // só posse firme adianta o quadro (dividida no meio não balança); perdida a bola, o quadro volta ao centro devagar
     // contra-ataque nascendo: bola recuperada há pouco e já indo para a frente, ainda longe do gol. O quadro abre e adianta, para mostrar o espaço
     const fw = D.poss >= 0 && !K ? D.dir(D.poss) : 0, go = fw && this.pt < 5 && B.x * fw < 5 && (B.owner ? B.owner.vx : B.fl ? (B.fl.x - B.x) * 0.8 : B.vx) * fw > 4; this.ca = fresh ? 0 : this.ca + ((go ? 1 : 0) - this.ca) * ease(go ? 2.2 : 0.9, dt);
     const W = L.W1 * (K ? 1.16 : 1 + 0.13 * this.ca); this.w1 = fresh ? W : this.w1 + (W - this.w1) * ease(1.8, dt); const w1 = this.w1;
     // alvo: a bola mais 0,9 s do embalo de quem a conduz (paga o atraso da mola e do rig e ainda sobra frente) e um passo para o lado do ataque
-    let ax, az; if (K) { ax = lerp(B.x, K.x, 0.6); az = lerp(B.z, K.z, 0.5); } else { ax = B.x + lerp(this.vx, B.owner ? clamp(B.owner.vx, -7, 7) : this.vx, this.ca) * 0.9 + this.dir * w1 * 0.075 + fw * w1 * 0.12 * this.ca; az = B.z; if (B.fl) { const far = smooth(5, 14, hyp(B.fl.x - B.x, B.fl.z - B.z)); ax = lerp(ax, B.fl.x, 0.3 + 0.25 * far); az = lerp(az, B.fl.z, 0.3); } }
+    let ax, az; if (K) { ax = lerp(B.x, K.x, 0.6); az = lerp(B.z, K.z, 0.5); } else { ax = B.x + lerp(this.vx, B.owner ? clamp(B.owner.vx, -7, 7) : this.vx, this.ca) * 0.9 + this.dir * w1 * 0.115 + fw * w1 * 0.12 * this.ca; az = B.z; if (B.fl) { const far = smooth(5, 14, hyp(B.fl.x - B.x, B.fl.z - B.z)); ax = lerp(ax, B.fl.x, 0.3 + 0.25 * far); az = lerp(az, B.fl.z, 0.3); } }
     V1.s = fr.w / w1; V1.pitch = L.pitch1; V1.d = L.d1; const lim = Math.max(0, GX + L.past - w1 / 2); ax = clamp(ax, -lim, lim);
     // zona morta: 8,5% da largura para cada lado (uma troca de passes curtos cabe dentro); no contra-ataque ela encolhe e a câmera vai junto
     const dz = K ? 0.3 : w1 * 0.085 * (1 - 0.8 * this.ca);
@@ -179,11 +208,18 @@ export class TV {
   samples(R, n = 12) { const L = R.L, S = []; let j = 0; for (let i = 0; i < n; i++) { const t = lerp(L[0].t, R.end, i / (n - 1)); while (j < L.length - 1 && L[j + 1].t <= t) j++; S.push({ x: L[j].x, y: L[j].y, z: L[j].z, after: t > R.k, P: this.people(t) }); } return S; }
   /** Gol que pesa: clássico ou decisão, gol que deixa o placar apertado dos 75 em diante, ou qualquer gol dos 88 em diante. */
   big() { const ev = this.D.play?.ev, st = this.D.cuts?.M?.state?.match?.stakes, q = ev?.score, min = ev?.minute || 0; return !!ev && (!!st?.derby || !!st?.decisive || min >= 88 || (min >= 75 && !!q && Math.abs(q[0] - q[1]) <= 1)); }
+  /** A arquibancada de trás do gol do lado d, pelo que a torcida informa às cenas (`stage` dos ganchos da partida): onde fica a primeira fila,
+   *  a altura da última e as faixas em z com bandeira e bateria (setor da organizada, canto visitante). Sem torcida ou sem ganchos, null. */
+  stand(d) {
+    const M = this.D.cuts?.M; if (!M?.stage) return null; let b = null; const secs = [];
+    try { b = M.stage('behind', { goal: d }); for (const side of ['home', 'away']) { const q = M.stage('front', { side }); if (q && !q.empty && q.x * d > GX) secs.push([q.z - (q.width || 9) / 2, q.z + (q.width || 9) / 2]); } } catch (e) { return null; }
+    return b ? { x: Math.abs(b.x), top: b.top || 0, secs } : null;
+  }
   /** Ângulos de replay: atrás do gol (alta e recuada), beira do campo (cinejornal) e rasteira perto da linha de fundo. O ângulo é sorteado;
-   *  o ponto da câmera é o que deixa a lente livre de trave, rede e gente no trecho inteiro (tv-replay.js). O olhar não passa da linha do gol.
+   *  o ponto da câmera é o que deixa a lente livre de trave, rede, gente e bandeira no trecho inteiro (tv-replay.js). O olhar não passa da linha do gol.
    *  Em gol que pesa o replay encadeia dois ângulos: no instante do chute corta para o segundo (mesma duração, um corte só). */
   replay(dt, R, start) {
-    const B = R.ball; if (start || this.rl !== R.L || !this.rp) { const d = Math.sign(this.D.goalX || B.x || 1), n = Math.floor(this.D.rand() * 3), s = R.L[0].z > 0 ? 1 : -1; const S = this.samples(R), late = S.filter((q) => q.after); this.rl = R.L; this.rp = pick(d, s, S, n); this.rp2 = this.big() && late.length > 2 ? pick(d, s, late, n ? 0 : 2) : null; if (this.rp2 && this.rp2.n === this.rp.n) this.rp2 = null; this.q = { x: B.x, y: 0.9, z: B.z }; this.d = d; start = true; }
+    const B = R.ball; if (start || this.rl !== R.L || !this.rp) { const d = Math.sign(this.D.goalX || B.x || 1), n = Math.floor(this.D.rand() * 3), s = R.L[0].z > 0 ? 1 : -1; const S = this.samples(R), late = S.filter((q) => q.after); const st = this.stand(d), fr = this.rig.free(), a = fr.w / fr.h, below = (this.rig.h - fr.cy) / (fr.h / 2); this.rl = R.L; this.rp = pick(d, s, S, n, st, a, below); this.rp2 = this.big() && late.length > 2 ? pick(d, s, late, n ? 0 : 2, st, a, below) : null; if (this.rp2 && this.rp2.n === this.rp.n) this.rp2 = null; this.q = { x: B.x, y: 0.9, z: B.z }; this.d = d; start = true; }
     if (this.rp2 && R.t > R.k - 0.12) { this.rp = this.rp2; this.rp2 = null; this.q.x = B.x; this.q.z = B.z; start = true; }   // gol que pesa: no chute, corta para o segundo ângulo
     const q = this.q, p = this.rp, d = this.d, k = start ? 1 : ease(5, dt), after = R.t > R.k, tx = d * Math.min(d * lerp(B.x, after ? d * GX : B.x, 0.35), p.stop), l = hyp(B.x - p.x, B.z - p.z); q.x += (tx - q.x) * k; q.y += (Math.max(0.9, B.y * 0.7) - q.y) * k; q.z += (B.z * 0.9 - q.z) * k;
     const Q = this.q0; Q.px = p.x; Q.py = p.y; Q.pz = p.z; Q.x = q.x; Q.y = q.y; Q.z = q.z; Q.w = Math.max(p.w * 0.78, l * p.far); Q.t = Q.w * 0.75; Q.clip = p.clip; this.gdt = start ? 0 : dt; this.who = this.people(R.t); if (start) { this.gu = false; this.gp = this.go.x = this.go.z = 0; } this.aim(Q); this.who = null; this.cut();

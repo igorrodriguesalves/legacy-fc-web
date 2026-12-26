@@ -30,19 +30,19 @@ export const BALANCE = {
   // Forma da liga (balanço final, docs/CONTRATO.md 10.4). O pelotão vai do favorito ao último; onde há queda, alguns
   // clubes chegam em crise, abaixo do pelotão. Quem sobe encontra rivais do seu tamanho no fundo e o acesso longe, no topo.
   rivalEdge: [-1.5, 0, 0, 0.5, 1.5, 2.5],        // centro do pelotão acima da força de mercado: a Várzea acolhe, o aperto cresce aos poucos
-  firstSeason: -1,                               // os sete rivais da estreia (lista fixa de names.js) jogam isto abaixo do que está lá: a primeira temporada é a mais branda
-  rankTop: [4, 6, 7, 7.5, 7.5, 8],               // favorito: pontos acima do centro. É a distância até o topo que segura o ritmo de subida
+  firstSeason: -2,                               // os sete rivais da estreia (lista fixa de names.js) jogam isto abaixo do que está lá. O seu time começa em 31: com -2 a média deles fica em 32,8 e o básico vence 42% na 1ª temporada (com -1 vencia 37%, menos que nas seguintes)
+  rankTop: [4, 6, 7.5, 8.5, 8, 8],               // favorito: pontos acima do centro. É a distância até o topo que segura o ritmo de subida
   rankLow: [4, 5, 3.5, 3.5, 3.5, 3.5],           // último do pelotão: pontos abaixo do centro. No Estadual o fundo é fundo: time de cidade pequena
   crisisClubs: [0, 3, 3, 4, 4, 4],               // clubes em crise por temporada: um a mais do que os que caem
-  favorites: [0, 2, 2, 3, 3, 5],                 // favoritos por temporada: os rivais mais fortes nunca ficam abaixo do topo do pelotão
-  favoriteStep: 1.2,                             // do primeiro favorito para o segundo, e assim por diante
+  favorites: [0, 2, 2, 3, 3, 6],                 // favoritos por temporada: os rivais mais fortes nunca ficam abaixo do topo do pelotão
+  favoriteStep: [0, 1.2, 1.2, 1.2, 1.2, 0.6],    // do primeiro favorito para o segundo, e assim por diante. Na Série A os seis ficam colados: o título tem vários candidatos
   crisisDrop: [0, 3, 2.5, 2.5, 2, 2],            // o primeiro deles fica isto abaixo do último do pelotão; os seguintes, 1 ponto a menos cada
   comeUp: 1,                                     // quem sobe junto com você chega isto abaixo do último do pelotão
   comeDown: 0.9,                                 // quem cai junto chega a esta fração do favorito: vira candidato ao acesso
-  titleChase: { step: 1.5, cool: 1, cap: 6.5 },  // Série A: cada título seu faz os cinco favoritos investirem; temporada sem título esfria. A conta se equilibra perto de dois títulos em cinco; no teto, o primeiro favorito chega a 99
+  titleChase: { step: 2, cool: 1, cap: 6.5 },    // Série A: cada título seu faz os favoritos investirem; temporada sem título esfria. A conta se equilibra perto de um título em três; no teto, o primeiro favorito chega a 99
   marketFame: { slope: 0.35, low: -1, high: 1 }, // quanto a reputação do clube mexe na força de quem aparece no mercado
   squadFill: [17, 20],                           // elenco que o auxiliar completa com jogadores sem clube: na virada comum e depois de um acesso
-  freeAgent: -1.2,                               // força de quem está sem clube, em relação à de mercado: um degrau abaixo de quem se compra. Dá ao clube parado um time do tamanho do fundo do pelotão, não do meio da tabela
+  freeAgent: -0.7,                               // força de quem está sem clube, em relação à de mercado: um degrau abaixo de quem se compra. Dá ao clube parado um time do tamanho do fundo do pelotão, não do meio da tabela
   quota: [0, 60000, 250000, 1500000, 15000000, 70000000],   // cota de TV da divisão, paga na abertura da temporada: banca uns quatro reforços do nível da liga
   refPrice: [10, 16, 26, 45, 75, 100],           // ingresso de referência
   casual: [90, 400, 1400, 4000, 7000, 9000],     // público que não é torcedor fiel
@@ -149,8 +149,8 @@ export const LIFE = {
   talksPerWeek: 3,
   // Conversa individual que acerta a tecla do jogador (elogio para o vaidoso, cobrança para o profissional, paciência
   // para o fiel…) rende em campo; a que erra, tira. Vale pouco por jogador: três conversas certas por semana pesam, uma só não decide.
-  talkLift: 1.2,        // pontos de força a mais
-  talkSlip: 0.8,        // pontos a menos
+  talkLift: 1,          // pontos de força a mais
+  talkSlip: 0.7,        // pontos a menos
   talkGames: 2,         // por quantos jogos
 };
 

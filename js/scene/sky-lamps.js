@@ -9,7 +9,7 @@ import { car } from './props.js';
 const HALO_V = 'attribute vec2 aS; varying float vW; void main(){ vW = aS.y; vec4 p = modelViewMatrix*vec4(position,1.); p.xyz *= .985; gl_Position = projectionMatrix*p; gl_PointSize = clamp(aS.x*projectionMatrix[1][1]*420./-p.z, 2., 200.); }';
 const HALO_F = 'uniform float uK; varying float vW; void main(){ vec2 q = gl_PointCoord*2.-1.; float r = length(q), a = exp(-r*r*5.)*.5+exp(-r*r*42.)*.95; gl_FragColor = vec4(mix(vec3(1.,.86,.58), vec3(.96,.98,1.), vW)*a*uK*smoothstep(1.,.7,r), 1.); }';
 const POOL_V = 'attribute vec3 aQ; varying vec3 vQ; void main(){ vQ = aQ; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }';
-const POOL_F = 'uniform float uK; varying vec3 vQ; void main(){ float r = dot(vQ.xy, vQ.xy), a = exp(-r*3.4)*smoothstep(1.,.55,r); gl_FragColor = vec4(mix(vec3(.50,.36,.16), vec3(.20,.26,.17), vQ.z)*a*uK, 1.); }';
+const POOL_F = 'uniform float uK; varying vec3 vQ; void main(){ float r = dot(vQ.xy, vQ.xy), a = (exp(-r*2.6)+.5*exp(-r*14.))*smoothstep(1.,.5,r); gl_FragColor = vec4(mix(vec3(.66,.47,.2), vec3(.22,.28,.18), vQ.z)*a*uK, 1.); }';
 const glowMat = (U, v, f) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: U, vertexShader: v, fragmentShader: f, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
 /** Janela acesa: o vidro dos prédios (mats.glass) ganha luz própria por cômodo, conforme a noite (mats.sky.glow). Uma recompilação só, na chegada. */
@@ -39,7 +39,7 @@ export class Lamps {
     const L = this.collect(stadium), key = JSON.stringify(L.map((q) => q.map((n) => Math.round(n * 10)))) + raiz; this.dirty = false; if (key === this.key) return; this.key = key;
     for (const k of ['halo', 'pool']) if (this[k]) { this[k].geometry.dispose(); this[k].removeFromParent(); this[k] = null; }
     const hp = [], hs = [], pp = [], pq = [], quad = (x, z, rx, rz, y, tone) => { for (const [u, w] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) { pp.push(x + u * rx, y, z + w * rz); pq.push(u, w, tone); } };
-    for (const [x, y, z, kind, cx, cz] of L) { hp.push(x, y, z); hs.push(kind ? 2.1 : 1.25, kind ? 1 : 0); if (kind) { const dx = cx - x, dz = cz - z, l = Math.hypot(dx, dz) || 1, r = Math.min(9.5, l * 0.82); quad(x + dx / l * r * 0.72, z + dz / l * r * 0.72, r, r, 0.2, 1); } else quad(x, z, 5.4, 5.4, 0.13, 0); }
+    for (const [x, y, z, kind, cx, cz] of L) { hp.push(x, y, z); hs.push(kind ? 2.1 : 1.25, kind ? 1 : 0); if (kind) { const dx = cx - x, dz = cz - z, l = Math.hypot(dx, dz) || 1, r = Math.min(9.5, l * 0.82); quad(x + dx / l * r * 0.72, z + dz / l * r * 0.72, r, r, 0.3, 1); } else quad(x, z, 6.4, 6.4, 0.18, 0); }
     if (raiz >= 0) this.wires(raiz, hp, hs, quad); else this.unwire();
     if (!hp.length) return;
     const F = (a, n) => new THREE.Float32BufferAttribute(a, n), H = new THREE.BufferGeometry(); H.setAttribute('position', F(hp, 3)); H.setAttribute('aS', F(hs, 2)); this.halo = new THREE.Points(H, this.hm ||= glowMat(this.U, HALO_V, HALO_F)); this.halo.name = 'halos-do-lote'; this.halo.frustumCulled = false; this.halo.renderOrder = 5;
@@ -55,8 +55,8 @@ export class Lamps {
       const cars = this.cars = lv ? [[X + 5.2, -4.6, Math.PI - 0.25, '#b9482e'], [X + 5.6, 4.2, Math.PI + 0.3, '#d8d2c4']] : [[X + 4.6, -5.2, Math.PI - 0.3, '#8fb0bb'], [X + 5.2, 4.8, Math.PI + 0.35, '#c9a13a']]; for (const [x, z, ry, col] of cars) car(b, x, z, ry, col, 'matte');
       this.raiz = b.build(this.mats, { merge: true }); this.raiz.name = 'gambiarra'; this.raiz.position.set(STADIUM.x, 0, STADIUM.z); this.world.add(this.raiz); this.raiz.visible = this.k > 0.02;
     }
-    const ox = STADIUM.x, oz = STADIUM.z; for (const [x, y, z] of this.bulbs) { hp.push(ox + x, y, oz + z); hs.push(0.42, 0); } for (let i = 0; i < this.bulbs.length; i += 2) { const [x, , z] = this.bulbs[i]; quad(ox + x * 0.9, oz + z * 0.86, 5.6, 5, 0.19, 0); }
-    for (const [x, z, ry] of this.cars) { const c = Math.cos(ry), s = -Math.sin(ry); for (const w of [-0.5, 0.5]) { hp.push(ox + x + c * 1.6 - s * w, 0.62, oz + z + s * 1.6 + c * w); hs.push(0.8, 0.7); } quad(ox + x + c * 8.5, oz + z + s * 8.5, 8, 5.2, 0.19, 0.5); }
+    const ox = STADIUM.x, oz = STADIUM.z; for (const [x, y, z] of this.bulbs) { hp.push(ox + x, y, oz + z); hs.push(0.42, 0); } for (let i = 0; i < this.bulbs.length; i += 2) { const [x, , z] = this.bulbs[i]; quad(ox + x * 0.9, oz + z * 0.86, 6.2, 5.6, 0.36, 0.12); }      // acima do terrão, que tem relevo
+    for (const [x, z, ry] of this.cars) { const c = Math.cos(ry), s = -Math.sin(ry); for (const w of [-0.5, 0.5]) { hp.push(ox + x + c * 1.6 - s * w, 0.62, oz + z + s * 1.6 + c * w); hs.push(0.8, 0.7); } quad(ox + x + c * 8.5, oz + z + s * 8.5, 8, 5.2, 0.36, 0.5); }
   }
   unwire() { if (this.raiz) { this.raiz.traverse((o) => o.geometry?.dispose()); this.raiz.removeFromParent(); this.raiz = null; } this.raizKey = ''; this.bulbs = []; this.cars = []; }
   /** k: quanto as luzes estão acesas (0 a 1). raiz: porte do campo sem refletor em cena, ou -1. Devolve true quando montou algo novo (a sombra precisa refazer). */

@@ -1,0 +1,72 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Legacy FC: mascote e beira do campo</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;font:12px system-ui,sans-serif;background:#cfe0e6}#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;left:8px;right:8px;bottom:8px;max-height:34%;overflow:auto;display:flex;flex-wrap:wrap;gap:4px;padding:8px;border-radius:16px;background:#101a24b8;color:#fff}body.clean #ui{display:none}
+#ui button{border:0;border-radius:9px;padding:7px 9px;background:#ffffff2b;color:#fff;font:inherit}#log{width:100%}</style></head>
+<body><canvas id="c"></canvas><div id="ui"><div id="log">carregando…</div></div>
+<script type="module">
+// Bancada do mascote e da beira do campo (frente MASCOTE-BEIRA). Duas bancadas numa página:
+//   dev/beira.html            só atores, num gramado de teste: fantasias e comportamentos do mascote, gente da beira de perto. Leve.
+//   dev/beira.html?cena       a cena inteira (estádio, partida, diretor): a beira viva com o jogo rolando. Pesada: use com tools/shot.py.
+// Aqui (sem ?cena): foto('galo')   folha(['galo', 'bode'], { w, h, cols })   mascotes(n, { w, h, cols })   tira('danca', { T, w, h, cols })   conta('galo')
+// Tudo anda em passos fixos e desenha só os quadros pedidos (?manual não anima sozinho).
+const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s), log = (t) => { $('#log').textContent = t; };
+if (Q.has('cena')) await import('./beira-cena.js').catch((e) => { log('cena: ' + (e?.message || e)); throw e; });
+else {
+const THREE = await import('../js/scene/three.js'), { Actors } = await import('../js/scene/actors.js'), { Ball } = await import('../js/scene/ball.js');
+const { mascotLook, COSTUMES } = await import('../js/scene/mascot-costumes.js'), { mascotOf, mascotOfSpecies } = await import('../js/sim/mascot.js'), { CLUBS } = await import('../js/sim/names.js');
+const { Mascot, MASCOT_ACTS } = await import('../js/scene/mascot.js').catch((e) => { console.warn('sem comportamentos ainda:', e?.message || e); return {}; });
+const canvas = $('#c'), renderer = window.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); renderer.toneMapping = THREE.NeutralToneMapping; renderer.info.autoReset = true;
+const world = new THREE.Scene(); world.background = new THREE.Color('#bcd6e2'); const hemi = new THREE.HemisphereLight('#dcebff', '#a58a5e', 1.85); world.add(hemi); const sun = new THREE.DirectionalLight('#ffdcae', 3.1); sun.position.set(-68, 84, 74); world.add(sun); const rim = new THREE.DirectionalLight('#dcd0e6', 0.8); rim.position.set(60, 40, -30); world.add(rim);
+const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 672; { const g = cv.getContext('2d'); for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? '#5aa845' : '#4c9a3b'; g.fillRect(i * 64, 0, 64, 672); } g.strokeStyle = '#f7faf0'; g.lineWidth = 4; g.strokeRect(6, 6, 1012, 660); g.beginPath(); g.moveTo(512, 0); g.lineTo(512, 672); g.stroke(); g.beginPath(); g.arc(512, 336, 90, 0, 7); g.stroke(); }
+const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const grass = new THREE.Mesh(new THREE.PlaneGeometry(32, 21), new THREE.MeshLambertMaterial({ map: tex })); grass.rotation.x = -Math.PI / 2; const land = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshLambertMaterial({ color: '#6f9450' })); land.rotation.x = -Math.PI / 2; land.position.y = -0.03; world.add(grass, land);
+const N = 16, time = { value: 0 }, actors = window.actors = new Actors({ count: N, height: 1.9, time }), ball = new Ball({ radius: 0.2 }); world.add(actors.group, ball.group); ball.setVisible(false);
+const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 400); let W = 1, H = 1, frame = null, hook = null, auto = !Q.has('manual');
+function size(w = innerWidth, h = innerHeight, pr = Math.min(2, devicePixelRatio)) { W = w; H = h; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); cam.aspect = w / h; }
+const aim = (x, y, z, px, py, pz, w, t) => { const l = Math.hypot(x - px, y - py, z - pz) || 1, F = Math.min(W / 2 / w, H / 2 / t) * l; cam.position.set(px, py, pz); cam.lookAt(x, y, z); cam.fov = 2 * Math.atan(H / 2 / F) * 180 / Math.PI; cam.near = Math.max(0.2, l * 0.3); cam.updateProjectionMatrix(); };
+const orbit = (i, az, o = {}) => () => { const a = actors.get(i), y = o.y ?? 1.1, x = (o.fix ? o.fix[0] : a.x) + (o.dx || 0), z = (o.fix ? o.fix[1] : a.z) + (o.dz || 0); aim(x, y, z, x + Math.sin(az) * o.d, o.h, z + Math.cos(az) * o.d, o.w, o.t); };
+const close = (i, az, o = {}) => orbit(i, az, { d: 7, h: 1.15, w: 0.95, t: 1.25, y: 1.08, ...o }), low = (i, az, o = {}) => orbit(i, az, { d: 10, h: 1.3, w: 2.3, t: 1.7, y: 1.1, ...o });
+function tick(dt) { time.value += dt; hook?.(dt); actors.update(dt); }
+function run(s) { const n = Math.max(1, Math.round(s * 60)); for (let i = 0; i < n; i++) tick(s / n); }
+function draw() { frame?.(); renderer.render(world, cam); }
+function limpa() { hook = null; frame = null; for (let i = 0; i < N; i++) { actors.setActive(i, false); actors.setProp(i, 'none'); actors.setStance(i, 'play'); actors.setBase?.(i, null); } }
+const poe = (i, look, x = 0, z = 0, f = 0, st = 'play') => { actors.setLook(i, look); actors.setActive(i, true); actors.place(i, x, z, f); actors.setStance(i, st); };
+const PI = Math.PI, SK = ['#f1c7a3', '#d9a077', '#b97a50', '#8d5836', '#5f3a25', '#e6b48c'], HR = ['#17110e', '#231812', '#0f0c0b', '#3a2416', '#5b3a1e', '#1b1512'];
+const CASA = { primary: '#0b7a80', secondary: '#f2c14e' }, FORA = { primary: '#b3262e', secondary: '#f5f1e6' };
+const jog = (k = 0, c = CASA) => ({ outfit: 'kit', shirt: c.primary, shorts: '#f4f4ef', socks: c.primary, trim: c.secondary, number: 7 + k, name: ['Tião', 'Neco', 'Biro', 'Dadá'][k % 4], id: `j${k}`, skin: SK[(k * 5 + 2) % 6], hair: HR[k % 6] });
+const crianca = (k = 0, c = CASA) => ({ outfit: 'kid', shirt: c.primary, shorts: '#f4f4ef', socks: c.primary, trim: c.secondary, skin: SK[(k * 3 + 1) % 6], hair: HR[(k + 2) % 6], id: `k${k}` });
+// Doze clubes do catálogo com doze bichos diferentes, na ordem em que aparecem.
+const TODOS = CLUBS.flat(3).filter((t) => t && t.name && t.colors), semente = { sim: { seed: Q.get('semente') || 'beira' } };
+window.elenco = (n = 12) => { const L = [], seen = new Set(); for (const t of TODOS) { const m = mascotOf(t, semente); if (seen.has(m.species)) continue; seen.add(m.species); L.push({ club: t, m }); if (L.length >= n) break; } return L; };
+const bicho = (id, c = CASA, k = 0) => mascotOfSpecies(id, c, k);
+
+// ---- Fotos ----
+const F = window.FOTOS = {};
+for (const id of COSTUMES) F[id] = () => { poe(0, mascotLook(bicho(id)), 0, 0, 0.35); run(0.5); frame = close(0, 0); };
+Object.assign(F, {
+  costas() { COSTUMES.slice(0, 7).forEach((id, k) => poe(k, mascotLook(bicho(id, k % 2 ? FORA : CASA)), (k - 3) * 0.95, 0, PI - 0.4)); run(0.5); frame = () => aim(0, 1.05, 0, 0.5, 1.5, 15, 3.6, 1.25); },
+  costas2() { COSTUMES.slice(7).forEach((id, k) => poe(k, mascotLook(bicho(id, k % 2 ? FORA : CASA)), (k - 3) * 0.95, 0, PI - 0.4)); run(0.5); frame = () => aim(0, 1.05, 0, 0.5, 1.5, 15, 3.6, 1.25); },
+  lado() { COSTUMES.slice(0, 7).forEach((id, k) => poe(k, mascotLook(bicho(id, k % 2 ? FORA : CASA)), (k - 3) * 1.15, 0, PI / 2)); run(0.5); frame = () => aim(0, 1.05, 0, 0.5, 1.5, 15, 4.3, 1.25); },
+  lado2() { COSTUMES.slice(7).forEach((id, k) => poe(k, mascotLook(bicho(id, k % 2 ? FORA : CASA)), (k - 3) * 1.15, 0, PI / 2)); run(0.5); frame = () => aim(0, 1.05, 0, 0.5, 1.5, 15, 4.3, 1.25); },
+  escala() { poe(0, mascotLook(bicho('galo')), -0.9, 0, 0.2); poe(1, jog(0), 0, 0, 0); poe(2, crianca(0), 0.8, 0, -0.2); poe(3, mascotLook(bicho('boi', FORA)), 1.8, 0, -0.3); run(0.5); frame = () => aim(0.4, 1.0, 0, 1.2, 1.4, 11, 2.2, 1.25); },
+  cima() { COSTUMES.forEach((id, k) => { poe(k, mascotLook(bicho(id, k % 2 ? FORA : CASA)), (k % 7 - 3) * 2.2, k < 7 ? -3 : 3, 0); actors.goTo(k, (k % 7 - 3) * 2.2 + 2, k < 7 ? -2 : 4, { speed: 2 }); }); run(0.7); frame = () => { const d = 52, p = W / H < 1.3 ? 0.72 : 0.66; aim(0, 0.4, 0, 0, 0.4 + Math.sin(p) * d, Math.cos(p) * d, W / H < 1.3 ? 7.1 : 11.5, 4.5); }; },
+});
+window.foto = (n) => { auto = false; limpa(); F[n](); draw(); log(n); };
+const sheet = document.createElement('canvas'), tag = (g, text, x, y, s = 14) => { g.font = `600 ${s}px system-ui, sans-serif`; const w = g.measureText(text).width + 12; g.fillStyle = '#0d1820c8'; g.fillRect(x, y, w, s + 10); g.fillStyle = '#fff'; g.fillText(text, x + 6, y + s + 2); };
+window.folha = (names, { w = 416, h = 537, cols = 4, pr = 1, q = 0.9 } = {}) => { auto = false; size(w, h, pr); const X = w * pr, Y = h * pr; sheet.width = X * cols; sheet.height = Y * Math.ceil(names.length / cols); const g = sheet.getContext('2d'); names.forEach((n, i) => { limpa(); F[n](); draw(); g.drawImage(canvas, (i % cols) * X, Math.floor(i / cols) * Y); tag(g, n, (i % cols) * X + 6, Math.floor(i / cols) * Y + 6); }); size(); return sheet.toDataURL('image/jpeg', q).split(',')[1]; };
+/** A folha do relato: n mascotes de clubes diferentes do catálogo, cada um com o nome e o clube. */
+window.mascotes = (n = 12, { w = 300, h = 380, cols = 4, pr = 1, az = 0.0, q = 0.9 } = {}) => { auto = false; size(w, h, pr); const L = elenco(n), X = w * pr, Y = h * pr; sheet.width = X * cols; sheet.height = Y * Math.ceil(L.length / cols); const g = sheet.getContext('2d');
+  L.forEach(({ club, m }, i) => { limpa(); poe(0, mascotLook(m), 0, 0, 0.4); run(0.5); if (i % 3 === 1) { actors.act(0, 'wave-fans'); run(0.9); } else if (i % 3 === 2) { actors.act(0, 'celebrate', { style: 'arms' }); run(0.5); } close(0, az)(); renderer.render(world, cam); const x = (i % cols) * X, y = Math.floor(i / cols) * Y; g.drawImage(canvas, x, y); tag(g, `${m.name}, ${m.article} ${m.label}`, x + 6, y + 6, 15 * pr); tag(g, club.name, x + 6, y + Y - 30 * pr, 12 * pr); }); size(); return sheet.toDataURL('image/jpeg', q).split(',')[1]; };
+window.lista = (n = 12) => elenco(n).map(({ club, m }) => `${m.full}`);
+/** Tira de um comportamento do mascote (js/scene/mascot.js) ou de um gesto solto. */
+window.tira = (name, { T = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5], az = 0.5, w = 260, h = 330, cols = 8, pr = 1, id = 'galo', c = CASA, cam: C = {}, wide = false, q = 0.88 } = {}) => {
+  auto = false; size(w, h, pr); const X = w * pr, Y = h * pr; sheet.width = X * cols; sheet.height = Y * Math.ceil(T.length / cols); const g = sheet.getContext('2d'); limpa(); const m = bicho(id, c); poe(0, mascotLook(m), 0, 0, 0); let mk = null;
+  if (Mascot && MASCOT_ACTS?.[name]) { for (let k = 0; k < 4; k++) poe(1 + k, crianca(k, c), 6 + k, 6, 0); for (let k = 0; k < 2; k++) poe(5 + k, jog(k, c), 8 + k, 6, 0); for (let k = 1; k < 7; k++) actors.setActive(k, false); mk = new Mascot({ actors, i: 0, kids: [1, 2, 3, 4], mates: [5, 6], home: { x: 0, z: 0, f: 0 }, crowd: { x: 0, z: -6 }, seed: 7 }); mk.dress(m); run(0.3); mk.play(name); hook = (dt) => mk.update(dt); }
+  else { run(0.4); actors.act(0, name, {}); }
+  let t = 0; T.forEach((s, i) => { if (s > t) run(s - t); t = s; (wide ? low(0, az, { fix: [0, 0], d: 14, w: 4.2, t: 2.2, h: 2.6, ...C }) : low(0, az, { d: 9, w: 1.7, t: 1.45, h: 1.5, ...C }))(); renderer.render(world, cam); g.drawImage(canvas, (i % cols) * X, Math.floor(i / cols) * Y); tag(g, `${name} ${s.toFixed(1)}s`, (i % cols) * X + 5, Math.floor(i / cols) * Y + 5, 12); }); size(); return sheet.toDataURL('image/jpeg', q).split(',')[1]; };
+/** Custo só dos atores: esconde o gramado. */
+window.conta = (n, w = 416, h = 537) => { auto = false; size(w, h, 1); limpa(); F[n](); grass.visible = land.visible = false; draw(); const r = { foto: n, chamadas: renderer.info.render.calls, triangulos: renderer.info.render.triangles }; grass.visible = land.visible = true; size(); return r; };
+const ui = $('#ui'); for (const n of Object.keys(F)) { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { foto(n); auto = true; }; ui.append(b); }
+if (MASCOT_ACTS) for (const n of Object.keys(MASCOT_ACTS)) { const b = document.createElement('button'); b.textContent = n; b.style.opacity = 0.75; b.onclick = () => { tira(n, { T: [0] }); auto = true; }; ui.append(b); }
+addEventListener('resize', () => size()); size(); foto(Q.get('foto') || 'galo'); auto = !Q.has('manual'); let last = 0; const loop = (n) => { if (auto) { tick(Math.min(0.1, (n - last) / 1000 || 0.016)); draw(); } last = n; requestAnimationFrame(loop); }; if (auto) requestAnimationFrame(loop); if (Q.has('limpo')) document.body.classList.add('clean'); log('pronto'); window.ready = true;
+}
+</script></body></html>

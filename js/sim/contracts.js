@@ -50,6 +50,8 @@ export function contractInfo(state, id) {
       : `Mais ${plural(seasons)}, contando esta. Para renovar, pede ${brl(demand.wage)} por semana.`);
   // Clube endividado (DEBT.embargo): a federação só registra renovação sem aumento.
   const embargo = demand.wage > p.wage && debtWeeks(state) >= DEBT.embargo;
+  // Chegou sem clube para completar o elenco: nesta temporada, sair não rende nada ao clube (sellPrice).
+  if (p.freeAgent) return { seasons, wage: p.wage, demand, willing: !long && !no, embargo, freeAgent: true, text: `${text} Chegou sem clube: se sair nesta temporada, o clube não recebe nada.` };
   return { seasons, wage: p.wage, demand, willing: !long && !no, embargo, text };
 }
 
@@ -99,7 +101,7 @@ export function weeklyOffers(state, lines) {
   const level = BALANCE.strength[season.division];
   // Só chama atenção quem está jogando e se destaca.
   const pool = realSquad(state)
-    .filter((p) => !p.loan && p.apps >= 3 && p.injuredWeeks <= 0 && p.ovr >= level - 5 && !state.offers.some((o) => o.playerId === p.id) && p.offerSeason !== season.number)
+    .filter((p) => !p.loan && !p.freeAgent && p.apps >= 3 && p.injuredWeeks <= 0 && p.ovr >= level - 5 && !state.offers.some((o) => o.playerId === p.id) && p.offerSeason !== season.number)
     .sort((a, b) => b.ovr + b.pot * 0.3 - a.ovr - a.pot * 0.3).slice(0, 6);
   if (!pool.length) return;
   // Quem está na vitrine da imprensa costuma ser o primeiro da lista, com o clube do boato.

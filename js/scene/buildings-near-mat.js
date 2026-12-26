@@ -12,7 +12,7 @@ export const WALLS = new Set([KIND.REBOCO, KIND.TIJOLO, KIND.BLOCO, KIND.AZULEJO
 
 const PARS = `
 varying vec4 vC; varying vec2 vG; varying vec3 vWp; varying vec3 vWn;
-uniform sampler2D uArt; uniform float uTime;
+uniform sampler2D uArt; uniform float uTime; uniform float uGlow;
 float gh(vec2 p){ p = fract(p*vec2(.1031,.1030)); p += dot(p, p.yx+33.33); return fract((p.x+p.y)*p.x*1.7); }
 float gn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y); }
 float vis(float px, float s){ return 1.-smoothstep(s*.28, s*.75, px); }                         // 1 de perto; 0 quando o desenho de tamanho s já não cabe no pixel
@@ -52,6 +52,7 @@ else if (K < 15.5) { c *= 1.+(gn(g*.7)-.5)*.05; vec2 f = vec2(fract(g.x/1.9),fra
 else if (K < 19.5) {
   if (K > 16.5 && K < 17.5) { float a = sin(g.x*34.+sin(g.x*9.)*1.6); c *= .86+.16*a*vis(px,.09); } else if (K > 17.5 && K < 18.5) { float f = fract(g.y/.085); c *= mix(.86, .62+.42*smoothstep(0.,.35,f)*(1.-smoothstep(.8,1.,f)), vis(px,.06)); }
   float s = g.x*.8+g.y*.62+dot(cameraPosition.xz,vec2(.035,-.02)), st = fract(s/3.7), k = smoothstep(.10,.14,st)*(1.-smoothstep(.27,.31,st))+.6*smoothstep(.36,.375,st)*(1.-smoothstep(.41,.425,st)); gloss = .9; raw = K > 18.5 ? .86 : 0.; c = mix(c, vec3(.78,.90,.94), k*(K > 18.5 ? .10 : .17)); c = mix(c, vec3(.62,.78,.82), (gn(g*.45+2.)-.4)*.22);
+  if (uGlow > .003 && K < 18.5) { vec3 q = floor(vWp*vec3(.31,.4,.31)+.5); float h = fract(sin(dot(q, vec3(12.9898,78.233,37.719)))*43758.5453); if (h > .4) { raw = max(raw, uGlow*.9); c = mix(c, vec3(1.,.76,.4)*(.55+.5*fract(h*7.3)), uGlow); } }      // noite: janela acesa por cômodo (sky.js)
 } else if (K < 20.5) raw = 1.;
 else if (K < 21.5) { c = textureGrad(uArt, vC.rg*2., du, dv).rgb*vC.b*2.; c *= 1.+(gn(g*19.)-.5)*.04; gloss = .10; }
 else if (K < 22.5) gloss = 1.;
@@ -84,7 +85,7 @@ export function fineMats(mats) {
   let M = made.get(mats.time); if (M) return M; const art = { value: blank() };
   const make = (tone) => {
     const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }); m.color.setScalar(tone); m.onBeforeCompile = (s) => {
-      s.uniforms.uArt = art; s.uniforms.uTime = mats.time;
+      s.uniforms.uArt = art; s.uniforms.uTime = mats.time; s.uniforms.uGlow = mats.sky?.glow || { value: 0 };
       s.vertexShader = 'attribute vec4 aC; varying vec4 vC; varying vec2 vG; varying vec3 vWp; varying vec3 vWn;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       { vec3 n = normalize(normal), T = abs(n.y) > .98 ? vec3(1.,0.,0.) : normalize(vec3(n.z,0.,-n.x)); vC = aC; vG = vec2(dot(position,T), dot(position,cross(n,T))); vWn = n; vWp = (modelMatrix*vec4(position,1.)).xyz; }`).replace('#include <shadowmap_vertex>', facing);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + PARS).replace('#include <color_fragment>', BODY).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + BUMP).replace('#include <opaque_fragment>', SHINE + '\n#include <opaque_fragment>');

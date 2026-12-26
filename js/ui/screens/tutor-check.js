@@ -46,7 +46,7 @@ function selling(c, p, act) {
 }
 
 const RULES = {
-  sell: (c, d) => selling(c, c.byId(d.playerId), 'Vender mesmo assim'),
+  sell: (c, d) => selling(c, c.byId(d.playerId), c.ask('sellPrice', d.playerId) === 0 ? 'Dispensar mesmo assim' : 'Vender mesmo assim'),      // quem chegou sem clube sai por zero: é dispensa
   'accept-bid': (c, d) => { const o = (c.state.offers || []).find((x) => x.id === d.offerId); return selling(c, o && c.byId(o.playerId), 'Aceitar mesmo assim'); },
   'refuse-bid': (c, d) => {
     const o = (c.state.offers || []).find((x) => x.id === d.offerId), p = o && c.byId(o.playerId);

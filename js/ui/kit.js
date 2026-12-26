@@ -143,13 +143,14 @@ export const duo = (a, b) => h('div', { class: 'duo' }, h('div', { class: 'stack
 // ---------- folhas ----------
 const sheets = [];
 let uid = 0;
+const DOUBLE_TAP = 450;      // ms: toque no fundo logo depois de a folha abrir é resto do toque que a abriu
 
 /**
  * Folha modal de vidro. Tocar numa ação chama onClick e fecha a folha, a menos que onClick devolva false.
  * Extras: onClose (depois de fechar, por qualquer caminho), dismissible (false = só fecha por ação), variant 'alert'.
  */
 export function openSheet({ title, content, actions = [], onClose, dismissible = true, variant }) {
-  const id = 'sheet-' + (++uid);
+  const id = 'sheet-' + (++uid), born = performance.now();
   const before = document.activeElement;
   let closed = false;
 
@@ -162,7 +163,7 @@ export function openSheet({ title, content, actions = [], onClose, dismissible =
   const foot = h('div', { class: 'sheet__actions' });
   const panel = h('section', { class: 'sheet glass glass--strong', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': id, tabindex: '-1' }, top, body, foot);
   const layer = h('div', { class: ['sheet-layer', variant && 'sheet-layer--' + variant] },
-    h('div', { class: 'sheet-layer__scrim', onClick: () => dismissible && api.close() }), panel);
+    h('div', { class: 'sheet-layer__scrim', onClick: () => dismissible && performance.now() - born > DOUBLE_TAP && api.close() }), panel);      // o segundo toque de um toque duplo não vale como "fora da folha"
 
   const api = {
     el: panel,

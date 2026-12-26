@@ -30,23 +30,33 @@
 //   3b  o centro do quadro anda no máximo 1,3 largura livre por segundo, e 0,5 em 95% do tempo
 //   3c  a câmera gira no máximo 30°/s, e 12°/s em 95% do tempo (a viagem 1 → 2 leva mais de 1 s); aceleração do giro de no máximo 160°/s²
 //   3d  troca de passes curtos no meio-campo (2,4 de distância): depois do primeiro ajuste o quadro não anda (menos de 2% da largura por segundo);
-//       com a posse trocando a cada 2,4 s, menos de 8%
+//       com a posse trocando a cada 2,4 s (bola dividida), o quadro reajusta uma vez, quando a antecipação se desfaz (menos de 12% da
+//       largura por segundo), e depois não anda (menos de 2%)
 //   3e  bola parada no meio-campo: giro zero
 //   3f  nível 2 sem pisca-pisca: nenhuma permanência menor que 0,9 s e nenhuma volta em menos de 0,6 s depois de sair
 //   3h  antecipação: com posse firme (3 s ou mais) no nível 1, o centro do quadro fica, em média, de 2% a 12% da largura adiante da bola, para o lado do ataque
 //   3g  nos lances de ataque narrados, a câmera já está no nível 2 (60% ou mais) quando sai a finalização, em 90% dos lances
 // Replay do gol (cada ângulo, cada tipo de gol, cada formato), quadro a quadro:
 //   4a  nenhuma trave nem travessão dentro do quadro a menos de 3,2 da lente, nem a menos de 40% da distância da bola; o ferro mais grosso
-//       ocupa no máximo 7% da largura livre (na distância da bola são 3,6%: nunca a menos de metade do caminho)
+//       ocupa no máximo 10% da largura livre (deitado dá até 7%; em pé o quadro é mais fechado e o mesmo ferro, à mesma distância, pesa mais)
 //   4b  a câmera nunca dentro da rede nem olhando através dela a menos de 3,2
 //   4c  depois do chute, trave na frente da bola em no máximo 12% dos quadros; gente na frente da bola em no máximo 15%
 //   4d  ninguém dentro do quadro a menos de 2,6 da lente em mais de 1% dos quadros
 //   4e  bola dentro da área livre em 97% dos quadros
 //   4f  gol que pesa (clássico, decisão, placar apertado no fim): o replay corta uma vez para um segundo ângulo, no chute; gol comum, nenhum corte
+//   4h  primeiro plano: jogador grande na frente do lance (mais perto que 62% da distância da bola e tomando mais de 10% da área livre)
+//       em no máximo 3% dos quadros de cada ângulo
+//   4g  arquibancada com setor de bandeiras atrás do gol (portes 3 a 6): a câmera de trás do gol nunca fica dentro da faixa do setor, da
+//       primeira fila para trás, e nenhuma bandeira (o volume que elas ocupam: da primeira fila para trás, até 4,2 acima do degrau) aparece
+//       na área livre a menos de 9 da lente e de 80% da distância da bola; continuam valendo trave longe da lente e bola no quadro
 // Proteção de lente nos planos de dentro do campo (cenas de corte e lances decisivos, 3 formatos), quadro a quadro:
 //   5a  nenhum ator dentro do quadro cortado ao meio pelo plano de corte próximo (o plano a menos de 0,25 do eixo do corpo: aparece oco)
 //   5b  a lente nunca dentro de um ator visível (a menos de 0,3 do eixo dele, abaixo da cabeça, sem que o plano de corte passe do corpo)
 // A câmera como personagem (todos os formatos):
+//   7a  área livre bem em pé (390×670, celular com o painel recolhido), planos de falta (barreira e atrás do batedor) e de escanteio:
+//       a sobra acima de gente, bola e gol fica em 20% ou menos da altura livre e o horizonte a 20% ou menos do alto do quadro (acima dele
+//       é arquibancada e céu); atrás do batedor e no escanteio, gente, bola e gol ocupam em média 50% ou mais da altura
+//   7b  no mesmo formato, nos outros planos de dentro do campo com 100 quadros ou mais: céu de 30% ou menos, em média
 //   6a  câmera tática: os quatro cantos do gramado dentro da área livre; com a área livre em pé o campo fica em pé, com o time do jogador
 //       atacando para cima, e cada unidade de campo ocupa mais pixels do que deitado
 //   6b  respiração no nível 2: o rumo oscila entre 0,1° e 0,7° de ponta a ponta, a menos de 1°/s; zero com movimento reduzido e no nível 1
@@ -58,7 +68,7 @@ import { register } from 'node:module'; import { pathToFileURL, fileURLToPath } 
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))), three = pathToFileURL(path.join(ROOT, 'tools/node_modules/three/build/three.module.min.js')).href, DIR = pathToFileURL(path.join(ROOT, 'js/scene/director/')).href;
 const args = process.argv.slice(2), flag = (k, d) => { const q = args.find((x) => x.startsWith('--' + k)); return q ? (q.includes('=') ? q.slice(q.indexOf('=') + 1) : true) : d; };
-const other = flag('tv', ''), otherURL = other ? pathToFileURL(path.resolve(other)).href : '', only = String(flag('so', 'nivel1,nivel2,jogo,lances,replay,lente,vida')).split(','), verbose = !!flag('verboso', false);
+const other = flag('tv', ''), otherURL = other ? pathToFileURL(path.resolve(other)).href : '', only = String(flag('so', 'nivel1,nivel2,jogo,lances,replay,lente,vida,retrato')).split(','), verbose = !!flag('verboso', false);
 // O Three vem da cópia local; uma câmera de fora do projeto (--tv) enxerga os vizinhos como se morasse em js/scene/director/.
 register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s,c,n){ if(s.includes('cdn.jsdelivr.net/npm/three@')) return {url:${JSON.stringify(three)},shortCircuit:true}; if(${JSON.stringify(otherURL)}&&c.parentURL===${JSON.stringify(otherURL)}&&s.startsWith('.')) return n(new URL(s,${JSON.stringify(DIR)}).href,c); return n(s,c); } export async function load(u,c,n){ if(u.startsWith('file:')&&u.endsWith('.js')&&(u.includes('/js/')||u===${JSON.stringify(otherURL)})) return n(u,{...c,format:'module'}); return n(u,c); }`), import.meta.url);
 const THREE = await import(three), { Rig } = await import(ROOT + '/js/scene/camera.js'), { TV } = await import(otherURL || ROOT + '/js/scene/director/tv.js'), { makeTest } = await import(ROOT + '/js/scene/director/selftest.js'), K = await import(ROOT + '/js/scene/director/const.js');
@@ -165,12 +175,13 @@ function live() {
     const st = g.stays.length ? Math.min(...g.stays) : 9, gp = g.gaps.slice(1).length ? Math.min(...g.gaps.slice(1)) : 9; need(st >= 0.9 && gp >= 0.6, '3f', id, `permanência ${f2(st)} s, volta ${f2(gp)} s`); if (w.lead.n > 30) need(w.lead.mean >= 0.02 && w.lead.mean <= 0.12, '3h', id, `centro do quadro ${pc(w.lead.mean)} da largura adiante da bola com posse firme`);
     console.log(`${id.padEnd(26)} ${pc(w.in / w.n).padStart(6)}      ${pc(w.safe / w.n).padStart(6)}     ${f2(w.flow.p(0.95))} / ${f2(w.flow.max)}                     ${f1(w.ang.p(0.95)).padStart(4)} / ${f1(w.ang.max).padEnd(5)}         ${f1(w.angAcc.max).padStart(6)}                 ${f1(w.zoom.max * 100).padStart(5)}           ${f1(g.stays.length / 1.5)}/min, ${pc(g.time / g.total)}, ${f2(st)} s, ${f2(gp)} s; adiante da bola ${pc(w.lead.mean)}`); });
   // passes curtos no meio-campo: dois do mesmo time a 2,4 de distância tocam de primeira e seguram a bola meio segundo; depois, dividida (a posse troca a cada 2,4 s)
-  const T2 = fresh(3), D2 = T2.D, M = FORMATS.map((F) => makeCam(F, D2)), jit = new Stat(), sway = new Stat(), yawRate = new Stat(), man = { t: 0, x: 0, z: 0, vx: 0, vz: 0 };
-  const passes = (secs, W2, flip) => { let t = 0; for (let i = 0; i < secs / DT; i++) { t += DT; const B = D2.ball, ph = t % 1.7, a = Math.floor(t / 1.7) % 2 ? 1 : -1, fly = ph < 0.35; B.x = fly ? -a * 1.2 + a * 2.4 * ph / 0.35 : a * 1.2; B.z = 0.6 * a; B.vx = fly ? a * 2.4 / 0.35 : 0; B.fl = fly ? { x: a * 1.2, z: 0.6 * a, t: ph, T: 0.35 } : null; man.x = B.x; man.z = B.z; B.owner = fly ? null : man; D2.poss = flip && Math.floor(t / 2.4) % 2 ? 1 : 0; man.t = D2.poss; M.forEach((c, k) => { tick(c, DT); W2[k].step(D2, DT); }); } };
+  const T2 = fresh(3), D2 = T2.D, M = FORMATS.map((F) => makeCam(F, D2)), jit = new Stat(), sway = new Stat(), sway2 = new Stat(), yawRate = new Stat(), man = { t: 0, x: 0, z: 0, vx: 0, vz: 0 };
+  const passes = (secs, W2, flip, t0 = 0) => { let t = t0; for (let i = 0; i < secs / DT; i++) { t += DT; const B = D2.ball, ph = t % 1.7, a = Math.floor(t / 1.7) % 2 ? 1 : -1, fly = ph < 0.35; B.x = fly ? -a * 1.2 + a * 2.4 * ph / 0.35 : a * 1.2; B.z = 0.6 * a; B.vx = fly ? a * 2.4 / 0.35 : 0; B.fl = fly ? { x: a * 1.2, z: 0.6 * a, t: ph, T: 0.35 } : null; man.x = B.x; man.z = B.z; B.owner = fly ? null : man; D2.poss = flip && Math.floor(t / 2.4) % 2 ? 1 : 0; man.t = D2.poss; M.forEach((c, k) => { tick(c, DT); W2[k].step(D2, DT); }); } };
   still(D2, 0, 0, 0); settle(M, 5); let W2 = M.map(watch); passes(3, W2, false); W2 = M.map(watch); passes(8, W2, false); M.forEach((c, k) => { jit.push(W2[k].flow.max); need(W2[k].flow.max < 0.02, '3d', c.F.id, `quadro anda ${f2(W2[k].flow.max * 100)}% da largura por segundo com passes curtos`); });
-  W2 = M.map(watch); passes(12, W2, true); M.forEach((c, k) => { sway.push(W2[k].flow.max); need(W2[k].flow.max < 0.08, '3d', c.F.id, `quadro anda ${f2(W2[k].flow.max * 100)}% da largura por segundo com a posse trocando no meio`); }); D2.ball.fl = null; D2.ball.owner = null;
+  // posse trocando: o reajuste começa quando a bola volta (uns 3,6 s) e leva 2 s; a calmaria se mede depois dele
+  W2 = M.map(watch); passes(6, W2, true); const W3 = M.map(watch); passes(8, W3, true, 6); M.forEach((c, k) => { sway.push(W2[k].flow.max); sway2.push(W3[k].flow.max); need(W2[k].flow.max < 0.12 && W3[k].flow.max < 0.02, '3d', c.F.id, `com a posse trocando no meio, o quadro reajusta a ${f2(W2[k].flow.max * 100)}% da largura por segundo e depois anda ${f2(W3[k].flow.max * 100)}%`); }); D2.ball.fl = null; D2.ball.owner = null;
   still(D2, 0.6, -2, 0); settle(M, 5); const y0 = M.map((c) => c.rig.cur.yaw); for (let i = 0; i < 5 / DT; i++) M.forEach((c) => tick(c, DT)); M.forEach((c, k) => { const r = Math.abs(c.rig.cur.yaw - y0[k]) / 5; yawRate.push(r); need(r < 1e-4, '3e', c.F.id, `giro de ${r} rad/s com a bola parada`); });
-  console.log(`passes curtos no meio-campo: o centro do quadro anda no máximo ${f2(jit.max * 100)}% da largura por segundo; com a posse trocando a cada 2,4 s, ${f2(sway.max * 100)}%; bola parada no meio: giro ${yawRate.max.toExponential(1)} rad/s`);
+  console.log(`passes curtos no meio-campo: o centro do quadro anda no máximo ${f2(jit.max * 100)}% da largura por segundo; com a posse trocando a cada 2,4 s, um reajuste a ${f2(sway.max * 100)}% e depois ${f2(sway2.max * 100)}%; bola parada no meio: giro ${yawRate.max.toExponential(1)} rad/s`);
 }
 
 const GOALS = ['area-finish', 'header', 'long-shot', 'rebound', 'round-keeper', 'counter', 'cross-volley', 'free-kick', 'penalty'], SAVES = ['power-shot', 'header', 'one-on-one', 'placed-corner', 'lob', 'penalty'], MISSES = ['mishit-wide', 'long-shot-wide', 'post', 'header-over', 'blocked', 'side-net', 'over'];
@@ -199,7 +210,7 @@ function gap(a, b, p, q) { const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v 
 function replays() {
   console.log('\n== REPLAY DO GOL: cada ângulo forçado, 9 tipos de gol × 2 lados × 2 sementes, 5 formatos ==');
   console.log('ângulo           quadros  trave colada  ferro mais grosso  rede colada  trave tapa a bola  gente tapa a bola  gente colada  bola no quadro  câmera (exemplos)');
-  const F3 = [FORMATS[0], FORMATS[3], FORMATS[4], FORMATS[5], FORMATS[7]], S = [0, 1, 2].map(() => ({ n: 0, after: 0, glued: 0, thick: 0, net: 0, bar: 0, people: 0, crowd: 0, in: 0, inside: 0, pos: new Set(), bad: [] })); let runs = 0;
+  const F3 = [FORMATS[0], FORMATS[3], FORMATS[4], FORMATS[5], FORMATS[7]], S = [0, 1, 2].map(() => ({ n: 0, after: 0, glued: 0, thick: 0, ratio: 0, net: 0, bar: 0, people: 0, crowd: 0, giant: 0, in: 0, inside: 0, pos: new Set(), bad: [] })); let runs = 0;
   let cutsBig = [0, 0, 0], cutsPlain = 0, bigRuns = 0, plainRuns = 0;
   for (const seed of [31, 32]) for (const kind of GOALS) for (const side of ['home', 'away']) {
     const big = seed === 32 && side === 'away', T = makeTest(seed), D = T.D, L = F3.map((F) => makeCam(F, D)); D.begin(side === 'home' ? 1 : 2); for (let i = 0; i < 120; i++) { D.step(DT); L.forEach((c) => tick(c, DT)); }
@@ -212,10 +223,10 @@ function replays() {
       for (;;) { R.t += DT * (R.t < R.k - 0.3 ? 0.8 : 0.36); if (R.t >= R.end) break; while (j < frames.length - 2 && frames[j + 1].t < R.t) j++; const A = frames[j], B = frames[j + 1], u = clamp((R.t - A.t) / Math.max(1e-4, B.t - A.t), 0, 1); R.ball.x = A.x + (B.x - A.x) * u; R.ball.y = A.y + (B.y - A.y) * u; R.ball.z = A.z + (B.z - A.z) * u;
         for (const c of L) {
           tick(c, DT, R); const e = eye(c), ci = L.indexOf(c), w0 = was[ci]; if (w0 && Math.hypot(e[0] - w0[0], e[1] - w0[1], e[2] - w0[2]) > 2.5) { jumps++; if (Math.abs(R.t - R.k) > 0.35) fails.push(`4f ${kind} ${side}: corte de ângulo fora do chute (t ${f2(R.t - R.k)})`); } was[ci] = e; const fr = c.rig.free(), ball = [R.ball.x, R.ball.y, R.ball.z], after = R.t > R.k, near = c.rig.camera.near, f = focal(c), where = `${ANG[n]} ${kind} ${side} s${seed} ${c.F.id} t+${f2(R.t - R.k)}`; s.n++; if (after) s.after++; s.pos.add(`(${f1(e[0] * d)}, ${f1(e[1])}, ${f1(e[2])})`);
-          let glued = false; for (const [p, q] of bars) for (let i = 0; i <= 8; i++) { const P = [0, 1, 2].map((m) => p[m] + (q[m] - p[m]) * i / 8), o = px(c, P[0], P[1], P[2]), dist = Math.hypot(P[0] - e[0], P[1] - e[1], P[2] - e[2]); if (o.in && o.depth > near) { s.thick = Math.max(s.thick, 0.2 / o.depth * f / fr.w); if (dist < 3.2 || dist < 0.4 * Math.hypot(ball[0] - e[0], ball[1] - e[1], ball[2] - e[2])) glued = true; } } if (glued) { s.glued++; if (s.bad.length < 4) s.bad.push('trave colada: ' + where); }
+          let glued = false; for (const [p, q] of bars) for (let i = 0; i <= 8; i++) { const P = [0, 1, 2].map((m) => p[m] + (q[m] - p[m]) * i / 8), o = px(c, P[0], P[1], P[2]), dist = Math.hypot(P[0] - e[0], P[1] - e[1], P[2] - e[2]); if (o.in && o.depth > near) { const bl = Math.hypot(ball[0] - e[0], ball[1] - e[1], ball[2] - e[2]); s.thick = Math.max(s.thick, 0.2 / o.depth * f / fr.w); s.ratio = Math.max(s.ratio, bl / dist); if (dist < 3.2 || dist < 0.4 * bl) glued = true; } } if (glued) { s.glued++; if (s.bad.length < 4) s.bad.push('trave colada: ' + where); }
           const inNet = e[0] * d > GX && e[0] * d < GX + 1.5 && Math.abs(e[2]) < GW && e[1] < GH; if (inNet) { s.inside++; }
           if (after) { if (bars.some(([p, q]) => { const [g2, fr2] = gap(e, ball, p, q); return g2 < 0.3 && fr2 < 0.97; })) s.bar++; }
-          let hid = false, crowd = false; for (const p of A.P) { if (!p) continue; const lx = ball[0] - e[0], lz = ball[2] - e[2], l2 = lx * lx + lz * lz || 1, fq = ((p[0] - e[0]) * lx + (p[1] - e[2]) * lz) / l2, o = px(c, p[0], 1, p[1]); if (o.depth <= near) continue; if (fq > 0.03 && fq < 0.9 && Math.hypot(p[0] - e[0] - lx * fq, p[1] - e[2] - lz * fq) < 0.45 && e[1] + (ball[1] - e[1]) * fq < 2) hid = true; if (o.in && Math.hypot(p[0] - e[0], 1 - e[1], p[1] - e[2]) < 2.6) crowd = true; } if (hid && after) s.people++; if (crowd) { s.crowd++; if (s.bad.length < 4) s.bad.push('gente colada: ' + where); }
+          let hid = false, crowd = false, giant = false; const bd = px(c, ball[0], ball[1], ball[2]).depth; for (const p of A.P) { if (!p) continue; const lx = ball[0] - e[0], lz = ball[2] - e[2], l2 = lx * lx + lz * lz || 1, fq = ((p[0] - e[0]) * lx + (p[1] - e[2]) * lz) / l2, o = px(c, p[0], 1, p[1]); if (o.depth <= near) continue; if (o.depth > near + 0.45 && o.depth < 0.62 * bd && o.x > fr.cx - fr.w / 2 && o.x < fr.cx + fr.w / 2 && Math.min(fr.h, 1.9 / o.depth * f) * (0.6 / o.depth * f) > 0.1 * fr.w * fr.h) giant = true; if (fq > 0.03 && fq < 0.9 && Math.hypot(p[0] - e[0] - lx * fq, p[1] - e[2] - lz * fq) < 0.45 && e[1] + (ball[1] - e[1]) * fq < 2) hid = true; if (o.in && Math.hypot(p[0] - e[0], 1 - e[1], p[1] - e[2]) < 2.6) crowd = true; } if (hid && after) s.people++; if (giant) { s.giant++; s.gw = s.gw || {}; const gk = `${kind} ${side} s${seed} ${c.F.id} olho (${f1(e[0] * d)}, ${f1(e[1])}, ${f1(e[2])}) near ${f1(near)}`; s.gw[gk] = (s.gw[gk] || 0) + 1; } if (crowd) { s.crowd++; if (s.bad.length < 4) s.bad.push('gente colada: ' + where); }
           if (px(c, ball[0], ball[1], ball[2]).in) s.in++;
         } }
       if (big) cutsBig[n] += jumps / L.length; else cutsPlain += jumps;
@@ -224,9 +235,30 @@ function replays() {
   }
   need(cutsPlain === 0, '4f', 'gols comuns', `${cutsPlain} corte(s) de ângulo`); cutsBig.forEach((q, n) => need(bigRuns && Math.abs(q / bigRuns - 1) < 0.34, '4f', `gols que pesam, ${ANG[n]}`, `${f2(q / (bigRuns || 1))} corte(s) por replay (esperado 1)`));
   console.log(`gols comuns (${plainRuns}): ${cutsPlain} corte de ângulo; gols que pesam (${bigRuns}): ${cutsBig.map((q) => f2(q / (bigRuns || 1))).join(', ')} corte por replay (um por ângulo de partida)`);
-  S.forEach((s, n) => { const id = ANG[n]; need(s.glued === 0 && s.thick <= 0.07, '4a', id, `trave colada em ${s.glued} quadro(s); ferro de ${pc(s.thick)} da largura`); need(s.inside === 0, '4b', id, `câmera dentro da rede em ${s.inside} quadro(s)`); need(s.bar / s.after <= 0.12 && s.people / s.after <= 0.15, '4c', id, `trave tapa a bola em ${pc(s.bar / s.after)}, gente em ${pc(s.people / s.after)}`); need(s.crowd / s.n <= 0.01, '4d', id, `gente colada em ${pc(s.crowd / s.n)}`); need(s.in / s.n >= 0.97, '4e', id, `bola no quadro em ${pc(s.in / s.n)}`);
-    console.log(`${id.padEnd(16)} ${String(s.n).padStart(6)}   ${pc(s.glued / s.n).padStart(6)}        ${pc(s.thick).padStart(5)} da largura  ${pc(s.inside / s.n).padStart(5)}        ${pc(s.bar / s.after).padStart(6)}            ${pc(s.people / s.after).padStart(6)}           ${pc(s.crowd / s.n).padStart(6)}       ${pc(s.in / s.n).padStart(6)}        ${[...s.pos].slice(0, 5).join(' ')}${s.pos.size > 5 ? ` e mais ${s.pos.size - 5}` : ''}`); if (verbose) s.bad.forEach((b) => console.log('   ' + b)); });
+  S.forEach((s, n) => { const id = ANG[n]; need(s.glued === 0 && s.ratio <= 2.5 && s.thick <= 0.1, '4a', id, `trave colada em ${s.glued} quadro(s); ferro até ${f2(s.ratio)}× mais perto que a bola, ${pc(s.thick)} da largura`); need(s.inside === 0, '4b', id, `câmera dentro da rede em ${s.inside} quadro(s)`); need(s.bar / s.after <= 0.12 && s.people / s.after <= 0.15, '4c', id, `trave tapa a bola em ${pc(s.bar / s.after)}, gente em ${pc(s.people / s.after)}`); need(s.crowd / s.n <= 0.01, '4d', id, `gente colada em ${pc(s.crowd / s.n)}`); need(s.in / s.n >= 0.97, '4e', id, `bola no quadro em ${pc(s.in / s.n)}`); need(s.giant / s.n <= 0.03, '4h', id, `jogador grande no primeiro plano em ${pc(s.giant / s.n)} dos quadros`);
+    console.log(`${id.padEnd(16)} ${String(s.n).padStart(6)}   ${pc(s.glued / s.n).padStart(6)}        ${pc(s.thick).padStart(5)} da largura  ${pc(s.inside / s.n).padStart(5)}        ${pc(s.bar / s.after).padStart(6)}            ${pc(s.people / s.after).padStart(6)}           ${pc(s.crowd / s.n).padStart(6)}       ${pc(s.in / s.n).padStart(6)}   gigante ${pc(s.giant / s.n)}   ${[...s.pos].slice(0, 3).join(' ')}${s.pos.size > 5 ? ` e mais ${s.pos.size - 5}` : ''}`); if (verbose) { s.bad.forEach((b) => console.log('   ' + b)); Object.entries(s.gw || {}).sort((x, y) => y[1] - x[1]).slice(0, 14).forEach(([k, v]) => console.log(`   grande no primeiro plano, ${v} quadro(s): ${k}`)); } });
   console.log(`(${runs} gols reexibidos; a posição da câmera está em coordenadas de ataque: x além de 16 é atrás da linha do gol)`);
+  // 4g: a arquibancada de trás do gol informada pela torcida (aqui, de mentira, pelos ganchos das cenas), com o setor de bandeiras em três lugares
+  const STANDS = [['setor atrás do gol inteiro (porte 3)', { x: 19.9, top: 3.5, sec: [-4.5, 4.5] }], ['setor de um lado (porte 6)', { x: 19, top: 10.1, sec: [-12.3, -3.3] }], ['setor do outro lado (porte 5)', { x: 19, top: 9, sec: [3.3, 12.3] }], ['sem setor atrás do gol (porte 4)', { x: 19.8, top: 8.9, sec: null }]];
+  for (const [name, st] of STANDS) {
+    const q = { n: 0, inside: 0, seen: 0, glued: 0, in: 0, pole: 0, pos: new Set(), bad: [], out: [] }, surf = (x) => Math.min(st.top, Math.max(0, (x - st.x) * 0.7));
+    for (const kind of GOALS.slice(0, 6)) for (const side of ['home', 'away']) {
+      const T = makeTest(33), D = T.D, L = F3.map((F) => makeCam(F, D)); let gd = 1;
+      D.cuts = { want: () => false, close() {}, M: { level: 6, pace: 1, stage: (c, o) => { if (c === 'behind') { gd = o.goal; return { x: gd * st.x, y: 0, top: st.top, rows: 12 }; } if (c === 'front') return o.side === 'away' && st.sec ? { x: gd * st.x, y: 0, z: (st.sec[0] + st.sec[1]) / 2, facing: 0, width: st.sec[1] - st.sec[0], empty: false } : { x: 0, y: 0, z: -12.6, facing: 0, width: 13, empty: false }; return null; } } };
+      D.begin(side === 'home' ? 1 : 2); for (let i = 0; i < 120; i++) { D.step(DT); L.forEach((c) => tick(c, DT)); }
+      const tape = []; let done = false, t = 0, seenGoal = T.cues.length; D.replay = { want: false }; D.goalX = 0; D.start({ type: 'goal', kind, side, minute: 30, score: [1, 0], text: '' }, null, () => { done = true; });
+      while (!done && !D.replay.want && t < 30) { D.step(DT); t += DT; for (; seenGoal < T.cues.length; seenGoal++) if (T.cues[seenGoal].type === 'goal') D.goalX = D.ball.x; if (!(D.scene === 'goal' && D.t > D.goalAt + 0.7)) tape.push({ t: D.t, x: D.ball.x, y: D.ball.y, z: D.ball.z }); L.forEach((c) => tick(c, DT)); }
+      if (!D.replay.want) continue; const k = D.shot?.t ?? D.goalAt - 0.5, frames = tape.filter((f) => f.t >= k - 1.1 && f.t <= D.goalAt + 0.65), d = Math.sign(D.goalX || 1), gx = d * GX, bars = [[[gx, 0, -GW], [gx, GH, -GW]], [[gx, 0, GW], [gx, GH, GW]], [[gx, GH, -GW], [gx, GH, GW]]];
+      const R = { on: true, L: frames.map((f) => ({ ...f })), t: frames[0].t, k, end: frames.at(-1).t, ball: { x: frames[0].x, y: frames[0].y, z: frames[0].z } }; let j = 0; D.rand = () => 0.5 / 3; L.forEach((c) => { c.tv.kind = 'x'; });
+      for (;;) { R.t += DT * (R.t < R.k - 0.3 ? 0.8 : 0.36); if (R.t >= R.end) break; while (j < frames.length - 2 && frames[j + 1].t < R.t) j++; const A = frames[j], B = frames[j + 1], u = clamp((R.t - A.t) / Math.max(1e-4, B.t - A.t), 0, 1); R.ball.x = A.x + (B.x - A.x) * u; R.ball.y = A.y + (B.y - A.y) * u; R.ball.z = A.z + (B.z - A.z) * u;
+        for (const c of L) { tick(c, DT, R); const e = eye(c), near = c.rig.camera.near, ball = px(c, R.ball.x, R.ball.y, R.ball.z); q.n++; q.pos.add(`(${f1(e[0] * d)}, ${f1(e[1])}, ${f1(e[2])})`); if (c.tv.rp?.pole) q.pole++; if (ball.in) q.in++; else if (q.out.length < 5) q.out.push(`${kind} ${side} ${c.F.id} t+${f2(R.t - R.k)} olho (${f1(e[0] * d)}, ${f1(e[1])}, ${f1(e[2])}) bola (${f1(R.ball.x * d)}, ${f1(R.ball.y)}, ${f1(R.ball.z)})`);
+          if (st.sec && e[0] * d >= st.x - 0.3 && e[2] > st.sec[0] - 1 && e[2] < st.sec[1] + 1) q.inside++;
+          let seen = false; if (st.sec) for (let x = st.x; x <= st.x + 7 && !seen; x += 1) for (let z = st.sec[0]; z <= st.sec[1] && !seen; z += 0.75) for (const h of [1.2, 2.6, 4.2]) { const o = px(c, d * x, surf(x) + h, z), far = Math.hypot(d * x - e[0], surf(x) + h - e[1], z - e[2]); if (o.in && o.depth > near && far < 9 && far < 0.8 * Math.hypot(R.ball.x - e[0], R.ball.y - e[1], R.ball.z - e[2])) { seen = true; if (q.bad.length < 6) q.bad.push(`${kind} ${side} ${c.F.id} t+${f2(R.t - R.k)} olho (${f1(e[0] * d)}, ${f1(e[1])}, ${f1(e[2])}) bola (${f1(R.ball.x * d)}, ${f1(R.ball.z)}) ponto (${f1(x)}, ${f1(surf(x) + h)}, ${f1(z)})`); break; } } if (seen) q.seen++;
+          let glued = false; for (const [p, r] of bars) for (let i = 0; i <= 8 && !glued; i++) { const P = [0, 1, 2].map((m) => p[m] + (r[m] - p[m]) * i / 8), o = px(c, P[0], P[1], P[2]); if (o.in && o.depth > near && Math.hypot(P[0] - e[0], P[1] - e[1], P[2] - e[2]) < 3.2) glued = true; } if (glued) q.glued++; } }
+    }
+    need(q.n > 0 && q.inside === 0 && q.seen === 0 && q.glued === 0 && q.in / q.n >= 0.97, '4g', name, `câmera dentro do setor em ${q.inside} quadro(s), bandeira na frente da lente em ${q.seen}, trave colada em ${q.glued}, bola no quadro em ${pc(q.in / (q.n || 1))}`);
+    console.log(`atrás do gol, ${name}: ${q.n} quadros, câmera no setor em ${q.inside}, bandeira na frente em ${q.seen}, trave colada em ${q.glued}, bola no quadro ${pc(q.in / (q.n || 1))}, câmera do poste em ${pc(q.pole / (q.n || 1))}; ${[...q.pos].slice(0, 4).join(' ')}${q.pos.size > 4 ? ` e mais ${q.pos.size - 4}` : ''}`); if (verbose) { q.bad.forEach((b) => console.log('   bandeira: ' + b)); q.out.forEach((b) => console.log('   bola fora: ' + b)); }
+  }
 }
 const ANG = ['atrás do gol', 'beira do campo', 'rasteira'];
 
@@ -241,7 +273,8 @@ function lensFrame(c, D) {
 }
 async function lens() {
   console.log('\n== PROTEÇÃO DE LENTE: cenas de corte e lances decisivos, quadro a quadro nos planos de dentro do campo ==');
-  const { Cuts } = await import(ROOT + '/js/scene/cutscenes.js'), F3 = [FORMATS[1], FORMATS[4], FORMATS[5]], R = { n: 0, cut: 0, inside: 0, worst: new Map() };
+  // (os formatos incluem o celular em pé com o painel recolhido, onde os planos de dentro do campo sobem e fecham)
+  const { Cuts } = await import(ROOT + '/js/scene/cutscenes.js'), F3 = [FORMATS[1], FORMATS[3], FORMATS[4], FORMATS[5]], R = { n: 0, cut: 0, inside: 0, worst: new Map() };
   const run = (id, D, L, done, max = 45) => { let t = 0; while (!done() && t < max) { D.step(DT * (D.slow || 1)); t += DT; for (const c of L) { tick(c, DT); if (c.tv.kind !== 'shot') continue; const [a, b] = lensFrame(c, D); R.n++; if (a) R.cut++; if (b) R.inside++; if (a || b) { R.worst.set(id, (R.worst.get(id) || 0) + 1); if (verbose && a) console.log(`   ${id} ${c.F.id} t ${f2(t)}: ${lensFrame.last}`); } } } };
   // cenas de corte (as mesmas do autoteste do diretor)
   const PL = { goal: 'header', card: 'slide', injury: 'ankle', entrance: null, halftime: null }, EV = { goal: 'goal', card: 'yellow', red: 'red', injury: 'injury', entrance: 'kickoff', halftime: 'halftime' };
@@ -265,6 +298,23 @@ async function lens() {
 }
 
 // ---------- a câmera como personagem ----------
+// ---------- planos de dentro do campo com a área livre em pé ----------
+async function portrait() {
+  console.log('\n== EM PÉ: planos de dentro do campo dos lances decisivos em 390×670 (quanto da altura livre tem gente, bola e gol) ==');
+  const { Cuts } = await import(ROOT + '/js/scene/cutscenes.js'), F = FORMATS[3], S = {}; let errs = 0;
+  for (const seed of [1, 2, 3]) for (const [type, kind] of [['goal', 'free-kick'], ['goal', 'header'], ['save', 'header'], ['goal', 'cross-volley'], ['goal', 'penalty']]) for (const half of [1, 2]) {
+    const T = makeTest(seed * 13 + half), D = T.D, c = makeCam(F, D), rig = c.rig, f0 = rig.free(), C = new Cuts(D, { pace: 1, reduced: false, level: 2, aspect: f0.w / f0.h }); let done = false, t = 0; D.keyLog = []; D.begin(half); for (let k = 0; k < 90; k++) { D.step(DT); tick(c, DT); }
+    try { D.start({ type, kind, side: seed % 2 ? 'home' : 'away', minute: 89, score: type === 'goal' ? [1, 1] : [1, 0], text: '' }, null, () => { done = true; });
+      while (!done && t < 60) { D.step(DT * (D.slow || 1)); t += DT; tick(c, DT); const sh = D.cam.shot; if (c.tv.kind !== 'shot' || !sh) continue; const id = sh.kind + (sh.view ? '' : ' (aim)'), fr = rig.free(), x0 = fr.cx - fr.w / 2, x1 = fr.cx + fr.w / 2, y0 = fr.cy - fr.h / 2, y1 = fr.cy + fr.h / 2, near = rig.camera.near; let top = 1e9, bot = -1e9, n = 0;
+        const add = (x, ya, yb, z) => { const a = px(c, x, ya, z, {}), b = px(c, x, yb, z, {}); if (a.depth <= near + 0.2 || a.x < x0 || a.x > x1 || Math.max(a.y, b.y) < y0 || Math.min(a.y, b.y) > y1) return; top = Math.min(top, a.y, b.y); bot = Math.max(bot, a.y, b.y); n++; };
+        const A = D.actors, N = A.count ?? A.a.length; for (let i = 0; i < N; i++) { const g = A.get(i); if (g && g.active !== false) add(g.x, 0, 1.9, g.z); } const B = D.ball, d = Math.sign(D.goalX || (D.play ? D.dir(D.play.t) : 1)); add(B.x, B.y, B.y + 0.3, B.z); add(d * GX, 0, GH, -GW); add(d * GX, 0, GH, GW);
+        const q = S[id] || (S[id] = { n: 0, fill: 0, sky: 0, grass: 0, hor: 0 }), vh = Math.atan(fr.h / 2 / focal(c)); q.n++; q.hor += clamp((vh - rig.cur.pitch) / (2 * vh), 0, 1); if (!n) { q.sky += 0.5; q.grass += 0.5; continue; } top = Math.max(top, y0); bot = Math.min(bot, y1); q.fill += (bot - top) / fr.h; q.sky += (top - y0) / fr.h; q.grass += (y1 - bot) / fr.h; }
+    } catch (e) { errs++; }
+  }
+  for (const [id, q] of Object.entries(S).sort((a, b) => b[1].n - a[1].n)) { const fill = q.fill / q.n, sky = q.sky / q.n; const hor = q.hor / q.n; if (id === 'batedor' || id === 'escanteio' || id === 'barreira') need((id === 'barreira' || fill >= 0.5) && sky <= 0.2 && hor <= 0.2, '7a', id, `ocupa ${pc(fill)} da altura, céu ${pc(sky)}, horizonte a ${pc(hor)} do alto`); else if (q.n >= 100 && !id.startsWith('fans')) need(sky <= 0.3, '7b', id, `céu ${pc(sky)}`); console.log(`  ${id.padEnd(16)} ${String(q.n).padStart(5)} quadros: ocupa ${pc(fill).padStart(6)} da altura, céu ${pc(sky).padStart(6)}, gramado ${pc(q.grass / q.n).padStart(6)}, horizonte a ${pc(hor).padStart(6)} do alto`); }
+  need(!!S.batedor && !!S.escanteio, '7a', 'planos', 'os planos de falta e de escanteio não apareceram no teste'); if (errs) console.log(`  (${errs} lance(s) pararam por erro de roteiro de outra frente)`);
+}
+
 function life() {
   console.log('\n== A CÂMERA COMO PERSONAGEM: tática, respiração, chegadas e contra-ataque ==');
   const T = fresh(9), D = T.D, corners = [[-GX, -BZ], [GX, -BZ], [-GX, BZ], [GX, BZ]];
@@ -296,7 +346,7 @@ function life() {
 
 // ---------- roda ----------
 const t0 = Date.now(); console.log(`Câmera: ${other || 'js/scene/director/tv.js'}`);
-if (only.includes('nivel1')) level1(); if (only.includes('nivel2')) level2(); if (only.includes('jogo')) live(); if (only.includes('lances')) plays(); if (only.includes('replay')) replays(); if (only.includes('lente')) await lens(); if (only.includes('vida')) life();
+if (only.includes('nivel1')) level1(); if (only.includes('nivel2')) level2(); if (only.includes('jogo')) live(); if (only.includes('lances')) plays(); if (only.includes('replay')) replays(); if (only.includes('lente')) await lens(); if (only.includes('vida')) life(); if (only.includes('retrato')) await portrait();
 const by = {}; for (const f of fails) { const id = f.split(' ')[0]; (by[id] ||= []).push(f); }
 console.log(`\n${checks} conferências em ${((Date.now() - t0) / 1000).toFixed(1)} s; ${fails.length} reprovada(s)${fails.length ? ': ' + Object.entries(by).map(([k, v]) => `${k} ×${v.length}`).join(', ') : ''}`);
 for (const k in by) { const L = by[k]; for (const f of verbose ? L : L.slice(0, 3)) console.log('  ' + f); if (!verbose && L.length > 3) console.log(`  … e mais ${L.length - 3} de ${k} (--verboso mostra todas)`); }

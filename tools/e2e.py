@@ -7,6 +7,16 @@ Uso:
   python3 tools/e2e.py --size 416x537 --gl      # um tamanho, com a cena 3D
   python3 tools/e2e.py clube financas --encadear    # na mesma página, um depois do outro
   python3 tools/e2e.py --lista                  # o que cada cenário faz
+  python3 tools/e2e.py preso --temporadas 3 --passos --sem-repetir   # rodada longa: cada passo aparece na hora em que termina
+  python3 tools/e2e.py lances clima --gl --size 416x537              # o que só existe com a cena 3D
+  python3 tools/e2e.py novo --juntar            # soma ao relatório do disco (várias rodadas ao mesmo tempo podem usar)
+
+A bateria pega vaga na fila de navegadores da máquina (tools/fila.py) antes de abrir o Chrome.
+
+O tutorial faz parte do jogo. Cada cenário joga de um dos dois jeitos (Jogo.tutor_modo): "pular", como quem já sabe (toca em
+"Já sei jogar" ou na pausa do cartão), ou "seguir", como jogador novo (toca no que o auxiliar aponta, em Entendi ou em Me mostra).
+Aviso do auxiliar antes de decisão cara, dilema, decisão do mundo, cena de corte e página do caderno do pai são respondidos por
+Jogo.frente() sempre que um toque esbarra neles. Pergunta de sim ou não só é respondida onde o roteiro pede (Jogo.efeito).
 
 Saída em out/e2e/: relatorio.json, uma folha de contato por cenário e tamanho, prints das falhas em falhas/.
 Termina com código 1 se houver falha confirmada, 2 se o próprio roteiro não rodou. Guia: docs/TESTES.md.
@@ -102,6 +112,7 @@ AUDIT = r"""() => {
   if (!cine) for (const el of taps) {
     if (!visible(el)) continue;
     if (peek && el.closest('.panel__scroll')) continue;           // painel recolhido de propósito
+    if (el.closest('[inert]')) continue;                          // "só o jogo": o painel está fora de alcance de propósito
     let r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) continue;
     if (!tour) bring(el);
@@ -174,6 +185,8 @@ STATE = r"""() => {
   const E = window.__e2e, s = E && E.state && E.state();
   if (!s) return { bad: [], warn: [] };
   const r = E.varrer(s), json = JSON.stringify(s);
+  // a varredura (tools/fixtures/varredura.mjs) ainda conhece o estádio só até o nível 5; vale o teto que a simulação informa
+  r.bad = r.bad.filter((t) => { const m = /obra (\w+) fora da faixa 0 a \d+: (\d+)/.exec(t); if (!m) return true; let b = null; try { b = E.sim.listBuildings(s).find((x) => x.id === m[1]); } catch { /* fica null */ } return !(b && +m[2] <= b.maxLevel); });
   let saved = null, disk = true;
   try { disk = !!window.localStorage; } catch { disk = false; }      // o teste sem armazenamento
   if (!disk) return r;
@@ -301,6 +314,7 @@ class Jogo:
         self.dilemas = 0
         self.corrente = None
         self.flagras = []
+        self.caderno = True            # página nova do caderno do pai: frente() abre e guarda
         self.tutor_modo = "pular"      # "pular": dispensa o auxiliar como quem já sabe jogar; "seguir": faz o que ele pede, como jogador novo
         self.tutor_visto = {}
         self.trilha = []               # passos do tutorial que apareceram, na ordem
@@ -308,7 +322,7 @@ class Jogo:
         self.respostas = []            # tudo o que o jogo perguntou e foi respondido (dilema, aviso, coletiva…)
 
     # ---------- página ----------
-    def abrir(self, estado=None, continuar=True, sem_disco=False, sem_som=False):
+    def abrir(self, estado=None, continuar=True, sem_disco=False, sem_som=False, titulo=True):
         """Abre o jogo numa página nova. estado: tipo de preparar.mjs, pacote pronto (str JSON) ou None para começar sem save."""
         if self.ctx:
             self.ctx.close()
@@ -332,7 +346,8 @@ class Jogo:
         p.on("response", lambda r: r.status >= 400 and "favicon.ico" not in r.url and self.log.append(("erro", "arquivo não carregou", f"{self.limpa(r.url)} HTTP {r.status}")))
         p.on("crash", lambda: self.log.append(("erro", "página", "a aba caiu")))
         p.goto(self.base + ("index.html" if self.base == self.run.base else ""))
-        self.titulo(bool(estado) and continuar)
+        if titulo:      # titulo=False: o roteiro espera outra tela (save que não abre)
+            self.titulo(bool(estado) and continuar)
 
     def titulo(self, continuar):
         self.espera("() => document.querySelector('#btn-new')", 40, "a tela de título não apareceu")
@@ -543,7 +558,12 @@ class Jogo:
         except PWError as e:
             if n > 6:
                 raise Falha(f"tutorial: não deu para tocar no cartão \"{nome}\": {str(e).splitlines()[0][:160]}")
-        self.page.wait_for_timeout(int(380 * min(self.k, 2)))
+        fim = time.time() + 1.6 * min(self.k, 3)      # uma pessoa espera o cartão mudar antes de tocar de novo
+        while time.time() < fim:
+            self.page.wait_for_timeout(120)
+            d = self.js("() => { const l = document.querySelector('.tt-layer'); return !l || l.classList.contains('is-away') ? '' : (l.querySelector('.tt-card__w')?.textContent || '') + ': ' + (l.querySelector('h2')?.textContent || ''); }")
+            if d != nome:
+                break
         return True
 
     def problema(self, tipo, texto):
@@ -572,9 +592,9 @@ class Jogo:
         else:
             self.respostas.append(f'pergunta: {a["titulo"]}')
             qual = len(a["botoes"]) - 1 if confirmar else 0
-        antes = self.js("() => document.querySelectorAll('.sheet-layer:not(.is-closing)').length")
-        self.page.locator(".sheet-layer--alert:not(.is-closing) .sheet__actions .btn:not([disabled])").nth(qual).click(timeout=5000 * self.k)
-        self.espera("(n) => document.querySelectorAll('.sheet-layer:not(.is-closing)').length < n", 8, f'o aviso "{a["titulo"]}" não fechou', antes)
+        self.js("() => { const l = [...document.querySelectorAll('.sheet-layer--alert:not(.is-closing)')].pop(); if (l) l.dataset.e2eAviso = '1'; }")      # outra folha pode abrir assim que esta fechar
+        self.page.locator('.sheet-layer--alert[data-e2e-aviso="1"]:not(.is-closing) .sheet__actions .btn:not([disabled])').nth(qual).click(timeout=5000 * self.k)
+        self.espera("() => !document.querySelector('.sheet-layer--alert[data-e2e-aviso=\"1\"]:not(.is-closing)')", 8, f'o aviso "{a["titulo"]}" não fechou')
         self.page.wait_for_timeout(int(300 * min(self.k, 2)))
         return True
 
@@ -597,11 +617,32 @@ class Jogo:
             return False
         if self.dilema():
             return True
+        if self.pagina():
+            return True
         return bool(self.tem(".cine:not(.is-out)") and self.pular())
+
+    def pagina(self):
+        """Página nova do caderno do pai (js/ui/screens/legacy.js): abre o envelope e guarda a página. Uma etapa por chamada."""
+        if not self.caderno:
+            return False
+        for act in ("page-open", "page-keep"):
+            b = self.page.locator(f'.sheet-layer--legado:not(.is-closing) [data-act="{act}"]').locator("visible=true")
+            if b.count():
+                if self.corrente is not None:
+                    self.assentar(); self.vistoria("caderno do pai: " + ("página lacrada" if act == "page-open" else "página aberta"))
+                try:
+                    b.first.click(timeout=3000 * self.k)
+                except PWError:
+                    return False
+                self.page.wait_for_timeout(350)
+                if act == "page-keep":
+                    self.respostas.append("caderno do pai: página guardada"); self.nota("caderno do pai: página nova aberta e guardada")
+                return True
+        return False
 
     def dilema(self, qual=None):
         """Responde a decisão aberta (dilema da história ou do mundo), se houver. Alterna as opções; a travada pelo caixa não conta."""
-        if not self.page.locator("#event-option-0").locator("visible=true").count():
+        if not self.page.locator(".sheet-layer:not(.is-closing) #event-option-0").locator("visible=true").count():
             return False
         titulo = self.folha()
         eid = self.S("s.pendingEvent ? String(s.pendingEvent.id) : ''")
@@ -636,7 +677,7 @@ class Jogo:
             aviso = self.js("() => [...document.querySelectorAll('.toast')].pop()?.innerText || ''")
             self.nota(f'dilema "{titulo}": a opção "{o[2]}" foi recusada ({aviso.strip()}) e a pergunta sumiu da tela sem resposta')
             self.js("() => __e2e.ctx.askPending ? __e2e.ctx.askPending() : __e2e.ctx.commit()")
-            self.espera("() => document.querySelector('#event-option-0')", 8, f'o dilema "{titulo}" ficou pendente e não voltou à tela')
+            self.espera("() => document.querySelector('.sheet-layer:not(.is-closing) #event-option-0')", 8, f'o dilema "{titulo}" ficou pendente e não voltou à tela')
             return True
         if self.tem('.sheet-layer:not(.is-closing) .sheet__actions .btn:has-text("Continuar")'):
             self.vistoria(f'resultado de "{titulo}"', estado=False)      # a escolha só é gravada quando esta folha fecha
@@ -650,7 +691,7 @@ class Jogo:
         for _ in range(12):
             if self.S("!!s.pendingEvent") and not self.tem(".is-immersive") and not getattr(self, "adiados", 0):
                 try:
-                    self.espera("() => document.querySelector('#event-option-0') || document.querySelector('.tt-layer:not(.is-away)')", 4)
+                    self.espera("() => document.querySelector('.sheet-layer:not(.is-closing) #event-option-0') || document.querySelector('.tt-layer:not(.is-away)')", 4)
                 except Falha:
                     pass
             if not self.frente():
@@ -695,6 +736,9 @@ class Jogo:
         for t in a["pequeno"][:4]:
             st["avisos"].append({"tipo": "alvo pequeno", "texto": pre + t})
         e = self.js(STATE) if estado else {"bad": [], "warn": []}
+        if any("não foi salva" in t or "a barra mostra" in t for t in e["bad"]):      # a tela pode estar no meio de uma reação (a conversa grava 1,2 s depois da fala): só vale se continuar assim
+            self.page.wait_for_timeout(1900); self.assentar(2500)
+            e = self.js(STATE)
         for t in e["bad"][:8]:
             st["falhas"].append({"tipo": "estado", "texto": pre + t})
         for t in e["warn"][:4]:
@@ -1051,6 +1095,15 @@ def c_ajustes(j):
         for i in range(faixas.count()):
             faixas.nth(i).fill("50")
         j.nota(f"{chaves.count()} chaves e {faixas.count()} volumes em Ajustes")
+    with j.passo("qualidade gráfica"):
+        if j.folha() != "Ajustes":
+            j.livre(); j.tap("#hud-settings"); j.abre_folha("Ajustes")
+        for q in ("alta", "media", "baixa", "auto"):
+            if not j.tem("#gfx-" + q):
+                j.problema("passo", f"Ajustes > Qualidade gráfica não tem a opção {q} (#gfx-{q})"); continue
+            j.tap("#gfx-" + q, "qualidade " + q)
+            j.igual(j.page.locator("#gfx-" + q).get_attribute("aria-pressed"), "true", "qualidade " + q)
+        j.vistoria("Ajustes, qualidade gráfica")
     for modo in ("celular", "duplo", "mesa", "auto"):
         with j.passo(f"tela no modo {modo}"):
             if j.folha() != "Ajustes":
@@ -1182,6 +1235,38 @@ def c_financas(j):
         else:
             j.nota("nenhum negócio liberado neste estado")
         j.livre()
+    if not j.run.a.encadear:
+        troca_de_marca(j)
+
+
+def troca_de_marca(j):
+    """Proposta que troca de marca com multa maior que o caixa: o botão tem que vir travado, com o motivo (docs/UX.md)."""
+    with j.passo("troca de marca com multa e sem caixa"):
+        j.abrir("trocamarca"); j.livre()
+        o = j.S("(sim.sponsorOffers(s) || []).filter((x) => x.replaces && x.penalty > s.club.money).map((x) => [x.id, x.penalty, x.blocked || '', x.brand.name])[0]")
+        j.confere(o, "o estado preparado não tem proposta com multa maior que o caixa")
+        j.tap("#hud-money", "caixa"); j.abre_folha("Finanças")
+        j.tap('.com-seg [data-seg="patrocinios"]', "Patrocínios"); j.assentar()
+        b = j.page.locator(f'.sheet [data-k="ok-{o[0]}"]')
+        j.confere(b.count() == 1, f"a proposta de {o[3]} não aparece em Patrocínios")
+        b.scroll_into_view_if_needed(); j.assentar(); j.foto("troca de marca sem caixa para a multa")
+        cartao = j.js("(id) => document.querySelector(`.sheet [data-offer=\"${id}\"]`)?.innerText.replace(/\\s+/g, ' ') || ''", o[0])
+        if b.is_disabled():
+            j.confere("Falta caixa" in cartao, f"o botão Assinar está travado, mas o cartão não diz por quê: \"{cartao[-160:]}\"")
+            j.nota(f"troca de marca com multa de {o[1]} e caixa {j.S('s.club.money')}: Assinar travado, com o motivo no cartão")
+        else:
+            antes = j.S("JSON.stringify(s.sponsors.slots)")
+            b.click(); j.page.wait_for_timeout(400)
+            pediu = bool(j.js(AVISO))
+            for _ in range(3):
+                if not j.aviso(confirmar=True):
+                    break
+                j.page.wait_for_timeout(300)
+            disse = j.js("() => [...document.querySelectorAll('.toast')].map((t) => t.innerText.trim()).join(' | ')")
+            j.igual(j.S("JSON.stringify(s.sponsors.slots)"), antes, "contratos depois de tentar assinar sem caixa para a multa")
+            j.problema("regra de UX", f"troca de marca com multa de {o[1]} e caixa {j.S('s.club.money')}: o botão Assinar aceita o toque{', pede confirmação' if pediu else ''} e só depois recusa (\"{disse[:120]}\")")
+        j.vistoria("patrocínios com multa sem caixa")
+        j.fecha_folha()
 
 
 @cenario("elenco", "melhor time, trocar titular, formação, tática, capitão, treino, ficha, conversa, status e renovação; resolver um desfalque")
@@ -1343,6 +1428,11 @@ def c_partida(j):
     with j.passo("apito inicial", essencial=True):
         j.jogar()
         j.confere(not j.tem(".tabbar"), "a barra de abas continua na partida")
+        alvo = j.js("""() => { const el = document.querySelector('[data-act="round"]'); if (!el || !el.checkVisibility()) return null; const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+          const mine = (a, b) => { const e = document.elementFromPoint(a, b); return e && (e === el || el.contains(e)); }, reach = (dx, dy) => { let n = 0; while (n < 40 && mine(x + dx * (n + 1), y + dy * (n + 1))) n++; return n; };
+          return [Math.max(Math.round(r.width), reach(-1, 0) + reach(1, 0) + 1), reach(0, -1) + reach(0, 1) + 1]; }""")
+        if alvo:      # item 5b do arquivo de defeitos: docs/UX.md pede 44 x 44
+            j.nota(f'faixa "Ver a rodada": o toque pega {alvo[0]}×{alvo[1]} px' + (" (abaixo dos 44 de docs/UX.md, item 5b)" if min(alvo) < 44 else " (item 5b em ordem)"))
     if j.run.gl:
         with j.passo("a cena aparece"):
             j.page.wait_for_timeout(6000); viva(j)
@@ -1427,6 +1517,12 @@ def c_temporada(j):
             sm = j.S("s.season.summary")
             quer = "Campeão" if sm["champion"] else "Subiu" if sm["promoted"] else "Caiu" if sm["relegated"] else "Fim de temporada"
             j.confere(quer in j.texto(".finale"), f'o cartão final diz "{j.texto(".finale")}" e o resumo pede "{quer}"')
+            cob = j.js("() => { const h = document.querySelector('.finale h2'), b = document.querySelector('[data-act=\"next\"]'); if (!h || !b) return null; const r = h.getBoundingClientRect(), q = b.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), Math.round(q.top), Math.round(q.bottom), r.bottom > q.top + 2 && r.top < q.bottom - 2 && r.right > q.left && r.left < q.right]; }")
+            if cob and cob[4]:      # item 5a do arquivo de defeitos
+                st_ = j.corrente; st_["avisos"].append({"tipo": "estético", "texto": f'fim de temporada: o botão "Começar a próxima temporada" ({cob[2]} a {cob[3]} px) cobre o título "{quer}" ({cob[0]} a {cob[1]} px)'})
+                j.nota(f"{rotulo}: o botão fixo cobre o título do fim de temporada (item 5a)")
+            elif cob:
+                j.nota(f"{rotulo}: título do fim de temporada livre do botão (item 5a)")
             passo["antes"] = [j.S("s.season.division"), j.S("s.season.number"), sm, j.S("s.club.money")]
             j.nota(f"{rotulo}: {sm['position']}º, {quer.lower()}")
         with j.passo(f"{rotulo}: temporada nova"):
@@ -1635,6 +1731,27 @@ const KINDS = {
   portoes: () => hunt('portoes', (seed) => { const s = start(seed); for (let i = 0; i < 13 && !s.season.over; i++) { week(s, 0); answer(s, 0); if (sim.disciplineInfo(s)?.closedDoors > 0 && !s.pendingEvent && !s.season.over) return s; } return null; }, 150),
   // decisão do mundo (torcida, juiz, tribunal, política) esperando resposta
   mundo: () => hunt('mundo', (seed) => { const s = start(seed); for (let i = 0; i < 13 && !s.season.over; i++) { week(s); if (s.pendingEvent && String(s.pendingEvent.id).includes(':')) return s; answer(s); } return null; }, 120),
+  // time muito forte na estreia: a primeira vitória (e a página do caderno do pai) vem no primeiro jogo
+  estreia: () => hunt('estreia', (seed) => { const s = start(seed); for (const p of s.squad) { p.ovr = 80; p.pot = Math.max(p.pot || 0, 80); p.energy = 96; } sim.autoLineup(s);
+    const t = JSON.parse(JSON.stringify(s)), r = sim.quickSim(t); return r.ok && sim.recentForm(t, sim.playerTeam(t).id, 1)[0] === 'W' && !t.pendingEvent ? s : null; }, 40),
+  // proposta que troca de marca com multa, e o caixa abaixo da multa
+  trocamarca: () => hunt('trocamarca', (seed) => { const s = start(seed);
+    for (let i = 0; i < 13 && !s.season.over; i++) { week(s); answer(s);
+      for (const o of sim.sponsorOffers(s).filter((o) => !o.blocked && !o.replaces)) sim.acceptSponsor(s, o.id);
+      const o = sim.sponsorOffers(s).find((o) => o.replaces && o.penalty > 0 && !o.blocked);
+      if (o && !s.pendingEvent) { s.club.money = Math.max(0, o.penalty - 100); return s; } }
+    return null; }, 60),
+  // próximo jogo à noite e com chuva (aceita a TV de horário noturno quando aparece)
+  noitechuva: () => hunt('noitechuva', (seed) => { if (!sim.matchSky) return start(seed); const s = start(seed);
+    for (let i = 0; i < 13 && !s.season.over; i++) { week(s); answer(s); if (s.season.over) break;
+      const tv = sim.tvOffer(s); if (tv && /(19|20|21|22)h/.test(tv.kickoff)) sim.respondTv(s, true);
+      const q = sim.matchSky(s); if (q && q.night && q.raining && !s.pendingEvent) { s.club.money = Math.max(s.club.money, 50000); return s; } }
+    return null; }, 80),
+  // partida em que um jogador nosso se machuca no segundo tempo (sem nenhuma troca antes): a folha de troca abre sozinha
+  lesao2t: () => hunt('lesao2t', (seed) => { const s = start(seed); week(s); week(s); answer(s); if (s.pendingEvent) return null; sim.autoLineup(s);
+    const t = JSON.parse(JSON.stringify(s)); if (!sim.startMatch(t).ok) return null; const mine = t.match.isHome ? 'home' : 'away'; let first = null;
+    for (let e = sim.stepMatch(t); e; e = sim.stepMatch(t)) if (e.type === 'injury' && e.side === mine && !first) first = [e.minute, t.match.onPitch.includes(e.playerId) && t.match.subsLeft > 0 && t.match.bench.length > 0];
+    return first && first[0] >= 52 && first[0] <= 84 && first[1] ? s : null; }, 120),
   // vestiário: três insatisfeitos, quatro titulares no bagaço, caixa folgado
   vestiario: () => { const s = start('e2e-vestiario'); for (let i = 0; i < 4; i++) week(s); answer(s); sim.autoLineup(s); s.club.money = 200000;
     const out = s.squad.filter((p) => !p.temp && !s.lineup.starters.includes(p.id)).slice(0, 3); out.forEach((p, i) => { p.morale = 22 + i * 6; });
@@ -1672,7 +1789,7 @@ def conduzir(j, pronto, limite, que):
     """Segue o que o jogo põe na frente (auxiliar, avisos, perguntas de sim ou não, dilemas) até `pronto` (JS) dar verdadeiro."""
     fim, parado = time.time() + limite * j.run.a.devagar, time.time()
     while not j.js(pronto):
-        if j.aviso(confirmar=True) or j.tutor_passo() or j.dilema():
+        if j.aviso(confirmar=True) or j.tutor_passo() or j.dilema() or j.pagina():
             parado = time.time(); continue
         j.page.wait_for_timeout(150)
         ocupado = j.js("() => !!(__e2e.tutor && __e2e.tutor.tutorBusy())")
@@ -2002,7 +2119,7 @@ def c_preso(j):
 
     def atalhos():
         aba("club")
-        for sel in ("#open-goal", "#open-works", "#open-sponsors", "#open-press", "#open-supporters", "#open-world", "#open-court", "#more-news"):
+        for sel in ("#open-goal", "#open-works", "#open-sponsors", "#open-press", "#open-supporters", "#open-world", "#open-court", "#open-staff", "#open-legacy", "#more-news"):
             if not j.tem(sel):
                 continue
             j.tap(sel, sel); j.page.wait_for_timeout(500); j.assentar()
@@ -2011,6 +2128,9 @@ def c_preso(j):
             if t and sel == "#open-press":
                 for a in j.js("() => [...document.querySelectorAll('.sheet-layer:not(.is-closing) button[data-aba]')].map((b) => b.dataset.aba)"):      # a própria folha também leva data-aba
                     j.tap(f'.sheet-layer:not(.is-closing) button[data-aba="{a}"]', "aba " + a); j.assentar(); j.vistoria(f"imprensa > {a}")
+            if t and sel == "#open-legacy" and not j.tem(".sheet-layer--legado:not(.is-closing)"):
+                for a in j.js("() => [...document.querySelectorAll('.sheet-layer:not(.is-closing) button[data-aba]')].map((b) => b.dataset.aba)"):
+                    j.tap(f'.sheet-layer:not(.is-closing) button[data-aba="{a}"]', "aba " + a); j.assentar(); j.vistoria(f"memória > {a}")
             if t and sel == "#open-supporters":
                 for a in j.js("() => [...document.querySelectorAll('.sheet-layer:not(.is-closing) button[data-seg]')].map((b) => b.dataset.seg)"):
                     j.tap(f'.sheet-layer:not(.is-closing) button[data-seg="{a}"]', "seção " + a); j.assentar(); j.vistoria(f"torcida > {a}")
@@ -2025,7 +2145,24 @@ def c_preso(j):
         j.livre(); j.tap("#hud-money", "caixa"); j.abre_folha("Finanças")
         j.tap('.com-seg [data-seg="patrocinios"]', "Patrocínios"); j.assentar(); j.vistoria("patrocínios")
         oid = ofs[0]
-        if alterna():
+        multa = j.page.evaluate("(id) => { const o = __e2e.sim.sponsorOffers(__e2e.state()).find((x) => x.id === id); return o && o.replaces ? o.penalty || 0 : 0; }", oid)
+        if multa > j.S("s.club.money"):      # troca de marca com multa que o caixa não paga: a simulação recusa; o jogo tem que dizer por quê
+            travado = j.page.locator(f'.sheet [data-k="ok-{oid}"]').is_disabled()
+            if travado:
+                motivo = j.js("(id) => document.querySelector(`.sheet [data-offer=\"${id}\"]`)?.innerText.replace(/\\s+/g, ' ') || ''", oid)
+                j.confere("Falta caixa" in motivo, "patrocínio com multa que o caixa não paga: o botão Assinar está travado, mas o cartão não diz por quê")
+                conta("patrocínio com multa sem caixa: botão travado com o motivo")
+            else:
+                j.tap(f'.sheet [data-k="ok-{oid}"]', "Assinar")
+                disse, fim = False, time.time() + 8 * j.k
+                while time.time() < fim and not disse:
+                    j.aviso(confirmar=True)
+                    disse = j.js("() => [...document.querySelectorAll('.toast')].some((t) => /Falta caixa/.test(t.innerText))")
+                    j.page.wait_for_timeout(150)
+                j.confere(disse, "assinar um patrocínio com multa que o caixa não paga não fez nada e não disse por quê")
+                j.corrente["avisos"].append({"tipo": "regra de UX", "texto": f"patrocínio que troca de marca com multa de {multa} e caixa {j.S('s.club.money')}: o botão Assinar aceita o toque, pede confirmação e só então recusa (\"Falta caixa para a multa\")"})
+                conta("patrocínio com multa sem caixa: recusado depois do toque e da confirmação")
+        elif alterna():
             j.tap(f'.sheet [data-k="ok-{oid}"]', "Assinar")
             some("(id) => !(__e2e.sim.sponsorOffers(__e2e.state()) || []).some((o) => o.id === id)", oid, que="assinar o patrocínio não tirou a proposta da mesa")
             conta("patrocínio assinado")
@@ -2174,6 +2311,20 @@ def c_preso(j):
         if j.S("s.club.money") < 0:
             conta("rodada fechada no vermelho")
         coletiva("depois do jogo")
+        if j.tem(".panel .mw-choice #event-option-0"):      # decisão do árbitro dentro do relatório: responde aqui ou deixa para o diálogo da saída
+            if alterna():
+                ops = j.js("() => [...document.querySelectorAll('.panel .mw-choice [id^=\"event-option-\"]')].filter((b) => !b.disabled).map((b) => b.id)")
+                if ops:
+                    j.tap(".panel .mw-choice #" + ops[vez["n"] % len(ops)], "decisão do árbitro no relatório")
+                    j.efeito("() => !document.querySelector('.panel .mw-choice #event-option-0')", None, 10, "a decisão do árbitro respondida no relatório continua na tela")
+                    j.confere(not j.S("/^juiz:/.test(s.pendingEvent?.id || '')"), "a decisão do árbitro respondida no relatório continua pendente")
+                    conta("decisão do árbitro respondida no relatório"); j.assentar(); j.vistoria("relatório depois da decisão do árbitro")
+                elif j.tem('.panel .mw-choice [data-act="event-later"]'):
+                    j.tap('.panel .mw-choice [data-act="event-later"]', "Decidir depois")
+                else:
+                    j.problema("coberto", "decisão do árbitro no relatório com todas as opções travadas e sem Decidir depois")
+            else:
+                conta("decisão do árbitro deixada para a saída do relatório")
         t2 = time.time()
         j.tap('[data-act="continue"]', "Continuar")
         j.espera("() => !document.querySelector('.is-immersive')", 12, "PRESO: a tela não voltou do relatório")
@@ -2329,12 +2480,12 @@ def c_imprensa(j):
         w = j.S("s.finance.history[0]")
         j.igual(w["income"].get("tv"), tv["fee"], "cota de TV no extrato da semana")
         t = j.texto(".panel__root")
-        valor = j.js("(v) => __e2e.kit.signed ? __e2e.kit.signed(v) : String(v)", tv["fee"])
+        valor = re.sub(r"\s+", " ", j.js("(v) => __e2e.kit.signed ? __e2e.kit.signed(v) : String(v)", tv["fee"]))      # o dinheiro vem com espaço que não quebra
         j.confere(valor in t, f"o relatório da semana não mostra a cota de TV ({valor})")
         linha = j.js("(v) => [...document.querySelectorAll('.fins .fin')].map((f) => f.innerText.replace(/\\s+/g, ' ')).find((x) => x.includes(v)) || ''", valor)
         j.nota(f'cota de TV no relatório: "{linha}"')
         if "TV" not in linha and "ransmiss" not in linha:
-            j.corrente["avisos"].append({"tipo": "texto", "texto": f'a cota de TV entra no relatório da semana como "{linha}", sem dizer que é da TV'})
+            j.problema("texto", f'a cota de TV entra no relatório da semana como "{linha}", sem dizer que é da TV')
         j.vistoria("relatório com TV"); j.foto("relatório com a cota de TV")
         j.tap('[data-act="continue"]', "Continuar"); j.livre()
     if j.run.a.encadear:
@@ -2438,29 +2589,620 @@ def c_lances(j):
         meio = img.crop((0, int(h * 0.15), w, int(h * 0.8)))
         return sum(ImageStat.Stat(meio).stddev) / 3, sum(ImageStat.Stat(meio).mean) / 3, img
 
+    # WebGL por software dá poucos quadros por segundo: o tempo do lance anda pela lógica (sem desenhar) e só os quadros olhados são pintados
+    j.js("""() => { window.__lance = {
+      comeca(t, k, casa) { setup({ home: casa }); scene.step(0.5); this.fim = false; this.erro = null; this.n = 0; this.i0 = -1;
+        fire(t, k, { mine: true, seed: 5 }).then(() => { this.fim = true; }, (e) => { this.erro = String(e && e.message || e); this.fim = true; }); },
+      async anda(quadros, ateEntrar) { const m = scene.match;
+        for (let i = 0; i < quadros && !this.fim; i++) { m.update(1 / 30); m.atmo?.update(1 / 30); this.n++;
+          if (window.on === 'lance' && this.i0 < 0) { this.i0 = this.n; if (ateEntrar) break; }
+          if (i % 6 === 5) await new Promise((r) => setTimeout(r, 0)); }
+        await new Promise((r) => setTimeout(r, 0));
+        return { fim: this.fim, erro: this.erro, n: this.n, i0: this.i0, on: window.on }; },
+      pinta() { drawNow(); return true; } }; }""")
     for casa in (True, False):
         for tipo, kind, nome in lances:
             with j.passo(f"{nome}, {'em casa' if casa else 'fora'}", vistoria=False, foto=False):
-                j.js("(c) => { setup({ home: c }); scene.step(0.5); }", casa)
-                j.js("([t, k]) => { window.__fim = false; window.__erro = null; fire(t, k, { mine: true, seed: 5 }).then(() => { window.__fim = true; }, (e) => { window.__erro = String(e && e.message || e); window.__fim = true; }); }", [tipo, kind])
-                entrou, pior, visto = False, 999.0, 0
-                fim = time.time() + 300 * j.run.a.devagar
-                while not j.js("() => window.__fim === true"):
-                    if j.js("() => window.on === 'lance'"):
-                        entrou = True
-                        if visto < 3:
-                            dev, luz, img = cor(); visto += 1; pior = min(pior, dev)
-                            if visto == 2:
-                                j.fotos.append((f"{nome}, {'em casa' if casa else 'fora'}", dev > 6 and luz > 8, img.convert("RGB")))
-                            j.confere(dev > 6 and luz > 8, f"tela preta ou vazia no meio do lance (variação de cor {dev:.1f}, brilho {luz:.0f})")
-                    if time.time() > fim:
-                        j.js("() => scene.skipCutscene()")
-                        raise Falha("o lance não terminou dentro do limite: a cena de corte não devolveu o controle")
-                    j.page.wait_for_timeout(700)
-                j.confere(not j.js("() => window.__erro"), f"o lance terminou com erro: {j.js('() => window.__erro')}")
-                j.confere(entrou, "o lance não entrou na sequência dentro do campo (a câmera não desceu)")
+                j.js("([t, k, c]) => window.__lance.comeca(t, k, c)", [tipo, kind, casa])
+                st = j.js("() => window.__lance.anda(1200, true)")
+                j.confere(st["i0"] > 0, f"o lance não entrou na sequência dentro do campo em {st['n'] / 30:.0f} s de jogo (a câmera não desceu); cena de corte: {st['on']}")
+                pior, visto = 999.0, 0
+                for quadros in (20, 70, 110):
+                    st = j.js("(q) => window.__lance.anda(q, false)", quadros)
+                    if st["fim"] or st["on"] != "lance":
+                        break
+                    j.js("() => window.__lance.pinta()")
+                    dev, luz, img = cor(); visto += 1; pior = min(pior, dev)
+                    if visto == 1:
+                        j.fotos.append((f"{nome}, {'em casa' if casa else 'fora'}", dev > 6 and luz > 8, img))
+                    j.confere(dev > 6 and luz > 8, f"tela preta ou vazia no meio do lance, {st['n'] / 30:.1f} s depois do começo (variação de cor {dev:.1f}, brilho {luz:.0f})")
+                st = j.js("() => window.__lance.anda(3000, false)")
+                j.confere(st["fim"], f"o lance não terminou em {st['n'] / 30:.0f} s de jogo: a cena de corte não devolveu o controle (cena: {st['on']})")
+                j.confere(not st["erro"], f"o lance terminou com erro: {st['erro']}")
                 j.confere(j.js("() => window.on === false"), "o lance acabou e a cena de corte continua ligada")
-                j.nota(f"{nome} {'em casa' if casa else 'fora'}: variação de cor mínima {pior:.0f}")
+                j.confere(visto > 0, "o lance acabou antes de dar para olhar um quadro")
+                j.nota(f"{nome} {'em casa' if casa else 'fora'}: {st['n'] / 30:.0f} s de jogo, entrou aos {st['i0'] / 30:.1f} s, {visto} quadros olhados, variação de cor mínima {pior:.0f}")
+
+
+@cenario("trilhas", "as trilhas do tutorial, uma a uma, pela lista Aprender jogando: cada uma é seguida até o fim (tocando no que o auxiliar aponta) e não pode deixar cartão, parede ou folha presa na tela")
+def c_trilhas(j):
+    comeca(j, "patrocinio")
+    with j.passo("abrir a lista Aprender jogando", essencial=True):
+        j.aba("club")
+        j.tap("#ask-assistant", "rosto do auxiliar"); j.abre_folha("Pergunte")
+        j.tap("#ask-trails", "Aprender jogando"); j.abre_folha("Aprender"); j.vistoria("lista de trilhas"); j.foto("lista de trilhas")
+        ids = j.js("() => [...document.querySelectorAll('.tt-trails [data-trail]')].map((b) => [b.dataset.trail, b.disabled, b.querySelector('.row__title')?.textContent || ''])")
+        j.confere(len(ids) >= 10, f"a lista Aprender jogando só tem {len(ids)} trilhas")
+        j.nota(f"{len(ids)} trilhas na lista: " + ", ".join(i[0] for i in ids))
+        j.fecha_folha(); j.fecha_folha()
+    feitas, paradas = [], []
+    for tid, off, titulo in ids:
+        if tid == "semana":      # leva ao primeiro jogo e emenda na trilha da partida: é o cenário "primeira" inteiro
+            j.nota('trilha semana ("Sua primeira semana") e a da partida: seguidas até o fim no cenário primeira, não aqui'); continue
+        with j.passo(f"trilha {tid}: {titulo}", foto=False):
+            j.tutor_modo = "pular"; j.livre()
+            for _ in range(3):
+                if j.folha() is None:
+                    break
+                j.fecha_folha()
+            if j.js("() => __e2e.screen") != "club":
+                j.aba("club")
+            j.tutor_modo = "seguir"; j.trilha = []; j.tutor_visto = {}
+            j.tap("#ask-assistant", "rosto do auxiliar"); j.abre_folha("Pergunte")
+            j.tap("#ask-trails", "Aprender jogando"); j.abre_folha("Aprender")
+            if j.page.locator(f'.tt-trails [data-trail="{tid}"]').is_disabled():
+                j.nota(f"trilha {tid}: desabilitada na lista agora"); j.fecha_folha(); j.fecha_folha(); continue
+            j.tap(f'.tt-trails [data-trail="{tid}"]', titulo)
+            try:
+                j.espera("() => document.querySelector('.tt-layer:not(.is-away)')", 8, f'a trilha "{titulo}" não mostrou nenhum cartão depois de escolhida na lista')
+            except Falha:
+                if not j.js("() => __e2e.tutor.tutorBusy()"):
+                    raise
+            j.foto(f"trilha {tid}: primeiro cartão")
+            conduzir(j, "() => !__e2e.tutor.tutorBusy() || !!__e2e.state().match", 150, f'trilha "{titulo}"')
+            if j.S("!!s.match"):      # a trilha levou a uma partida: joga até o fim e fecha a rodada, para as próximas poderem começar
+                j.nota(f"trilha {tid}: terminou dentro de uma partida; joguei até o fim")
+                j.jogar_ate("fim", limite=400)
+                conduzir(j, "() => !document.querySelector('.is-immersive') && !__e2e.state().match && !__e2e.tutor.tutorBusy()", 60, "fechar a rodada depois da trilha")
+                if j.tem('[data-act="close"]'):
+                    j.tap('[data-act="close"]', "Fechar a rodada")
+                if j.S("!!s.match") or j.tem(".is-immersive"):
+                    j.espera("() => document.querySelector('[data-act=\"continue\"]')", 12, "o relatório não abriu"); j.tap('[data-act="continue"]', "Continuar")
+                    conduzir(j, "() => !document.querySelector('.is-immersive') && !__e2e.tutor.tutorBusy()", 60, "voltar do relatório")
+            m = j.js("() => __e2e.memo()") or {}
+            if m.get("done", {}).get(tid):
+                feitas.append(tid)
+            else:
+                paradas.append(tid)
+                j.problema("passo", f'a trilha "{titulo}" saiu da tela sem ficar marcada como feita (ativa: {m.get("active")}, cartões vistos: {" | ".join(j.trilha)[-300:]})')
+            j.confere(not j.js("() => !!document.querySelector('.tt-layer')"), f'a trilha "{titulo}" acabou e a camada do tutorial continua na página')
+            j.nota(f"trilha {tid}: {len(j.trilha)} cartões")
+            j.tutor_modo = "pular"
+            for _ in range(4):
+                if j.folha() is None:
+                    break
+                if not j.frente() and not j.aviso(confirmar=False):
+                    j.fecha_folha()
+            if j.tem("#watch-back"):
+                j.tap("#watch-back", "Voltar")
+            j.assentar(); j.vistoria(f"depois da trilha {tid}")
+    with j.passo("depois de todas as trilhas, o jogo segue"):
+        j.tutor_modo = "pular"; j.livre(); j.aba("match"); j.simular()
+    j.nota(f"trilhas seguidas até o fim: {len(feitas)} de {len(ids)} ({', '.join(feitas)})" + (f"; não terminaram: {', '.join(paradas)}" if paradas else ""))
+
+
+MEDE_ABA = r"""async (id) => { const b = document.querySelector('#tab-' + id), t0 = performance.now(); b.click();
+  const pronto = () => b.getAttribute('aria-current') === 'page' && __e2e.screen === id && document.querySelector('.panel__root > *') && !document.querySelector('.panel__root > .skel');
+  while (!pronto() && performance.now() - t0 < 15000) await new Promise((r) => requestAnimationFrame(r));
+  const t1 = performance.now(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  return [Math.round(t1 - t0), Math.round(performance.now() - t0)]; }"""
+MEDE_FOLHA = r"""async ([sel, titulo]) => { const b = document.querySelector(sel), t0 = performance.now(); b.click();
+  const pronto = () => { const s = [...document.querySelectorAll('.sheet-layer:not(.is-closing) .sheet')].pop(); return s && (!titulo || (s.querySelector('.sheet__title')?.textContent || '').includes(titulo)) && s.querySelector('.sheet__body > *'); };
+  while (!pronto() && performance.now() - t0 < 15000) await new Promise((r) => requestAnimationFrame(r));
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  return Math.round(performance.now() - t0); }"""
+MEDE_RODADA = r"""async () => { const quadro = () => new Promise((r) => requestAnimationFrame(r)), t0 = performance.now(); let avisos = 0;
+  document.querySelector('[data-act="sim"]').click();
+  while (!document.querySelector('[data-act="continue"]') && performance.now() - t0 < 30000) {
+    const g = document.querySelector('.sheet-layer--alert:not(.is-closing) .tt-gate');
+    if (g) { avisos++; g.closest('.sheet-layer').querySelector('.sheet__actions .btn').click(); }
+    await quadro(); }
+  if (!document.querySelector('[data-act="continue"]')) return null;
+  await quadro(); await quadro();
+  const t1 = performance.now(); document.querySelector('[data-act="continue"]').click();
+  while (document.querySelector('.is-immersive') && performance.now() - t1 < 30000) await quadro();
+  await quadro(); await quadro();
+  return [Math.round(t1 - t0), Math.round(performance.now() - t1), avisos]; }"""
+
+
+@cenario("ritmo", "tempo de menu medido dentro da página (sem a espera do roteiro): troca de aba, abrir Finanças e a ficha de um jogador, Simular até o relatório e Continuar até o pré-jogo")
+def c_ritmo(j):
+    med = lambda v: sorted(v)[len(v) // 2] if v else 0
+    comeca(j, "rico")
+    with j.passo("troca de aba", vistoria=False):
+        j.livre()
+        t = {}
+        for volta in range(4):
+            for id_ in ("squad", "match", "league", "market", "club"):
+                a, b = j.js(MEDE_ABA, id_)
+                if volta:      # a primeira volta carrega o módulo da tela: conta à parte
+                    t.setdefault(id_, []).append(b)
+                else:
+                    t.setdefault("primeira vez", []).append(b)
+                j.page.wait_for_timeout(450)
+        nomes = {"squad": "Elenco", "match": "Jogo", "league": "Liga", "market": "Mercado", "club": "Clube"}
+        tudo = [x for k, v in t.items() if k != "primeira vez" for x in v]
+        j.nota("TROCA DE ABA (do toque à tela desenhada, dois quadros depois): mediana " + f"{med(tudo)} ms, pior {max(tudo)} ms; por aba: " + ", ".join(f"{nomes[k]} {med(v)}" for k, v in t.items() if k in nomes) + f"; primeira abertura de cada aba: {sorted(t['primeira vez'])} ms; carga da máquina {os.getloadavg()[0]:.1f}")
+        j.confere(max(tudo) < 4000 * j.k, f"trocar de aba levou {max(tudo)} ms")
+    with j.passo("abrir folhas", vistoria=False):
+        f = {"Finanças": [], "Ajustes": [], "ficha do jogador": []}
+        for _ in range(3):
+            f["Finanças"].append(j.js(MEDE_FOLHA, ["#hud-money", "Finanças"])); j.fecha_folha(); j.page.wait_for_timeout(400)
+            f["Ajustes"].append(j.js(MEDE_FOLHA, ["#hud-settings", "Ajustes"])); j.fecha_folha(); j.page.wait_for_timeout(400)
+        j.aba("squad"); j.tap('.segwrap [data-seg="list"]', "lista"); j.assentar()
+        for i in range(3):
+            f["ficha do jogador"].append(j.js(MEDE_FOLHA, [f".panel .prow:nth-child({i + 2})", ""])); j.fecha_folha(); j.page.wait_for_timeout(400)
+        j.nota("ABRIR FOLHA (do toque ao conteúdo na tela; a subida da folha, de uns 300 ms, não entra): " + ", ".join(f"{k} mediana {med(v)} ms (pior {max(v)})" for k, v in f.items()))
+    with j.passo("rodada no modo mais rápido", vistoria=False):
+        sim_, volta, avisos = [], [], 0
+        for _ in range(6):
+            if j.S("s.season.over"):
+                break
+            j.livre(); j.aba("match"); j.escalar(); j.assentar()
+            r0 = j.S("s.season.round")
+            m = j.js(MEDE_RODADA)
+            j.confere(m, "Simular não chegou ao relatório em 30 s")
+            j.igual(j.S("s.season.round"), r0 + 1, "rodada depois de Simular")
+            sim_.append(m[0]); volta.append(m[1]); avisos += m[2]
+        j.livre()
+        j.nota(f"RODADA NO MODO MAIS RÁPIDO (Simular): {med(sim_)} ms do toque em Simular até o relatório na tela (pior {max(sim_)}), {med(volta)} ms do toque em Continuar até o pré-jogo (pior {max(volta)}); {len(sim_)} rodadas, {avisos} com aviso do auxiliar respondido na hora; carga da máquina {os.getloadavg()[0]:.1f}")
+        mudo = j.js("async () => { try { const { audio } = await import(new URL('js/audio/index.js', location.href).href); audio.setMuted(true); return !!audio.muted; } catch (e) { return String(e); } }")
+        if mudo is True:      # o rufo de tambor antes do resultado segura o Simular; sem som, o jogo diz que segue na hora
+            sem = []
+            for _ in range(3):
+                if j.S("s.season.over"):
+                    break
+                j.livre(); j.aba("match"); j.escalar(); j.assentar()
+                m = j.js(MEDE_RODADA)
+                if m:
+                    sem.append(m[0])
+            if sem:
+                j.nota(f"RODADA COM O SOM DESLIGADO: {med(sem)} ms do toque em Simular até o relatório (pior {max(sem)}), em {len(sem)} rodadas. A diferença para o som ligado é o rufo de tambor que o jogo espera antes de mostrar o resultado (audio.roll, js/audio/index.js)")
+            j.livre()
+        else:
+            j.nota(f"não deu para desligar o som pela página para comparar ({mudo})")
+        if j.run.gl:
+            j.nota("medido com a cena 3D por software: no aparelho a cena usa a placa de vídeo, e estes números não valem como fluidez")
+
+
+@cenario("memoria", "memória do clube (só onde a tela está ligada): a página lacrada do caderno do pai chega depois da primeira vitória, abre e é guardada; \"Depois\" deixa a página no cartão do Clube; a tela Memória abre, troca de aba e fecha")
+def c_memoria(j):
+    lacre = ".sheet-layer--legado:not(.is-closing)"
+    with j.passo("abrir na estreia", essencial=True):
+        j.caderno = False      # aqui a página é o assunto: o roteiro abre, não o frente()
+        j.abrir("estreia"); j.livre(); j.aba("club")
+    if not j.js("() => !!document.querySelector('#open-legacy')"):
+        j.nota("PULADO: esta versão não tem a Memória ligada na tela (o Clube não mostra #open-legacy)"); return
+    with j.passo("primeira vitória: a página chega lacrada", essencial=True):
+        p0 = j.S("sim.legacyInfo(s).pages")
+        j.aba("match"); j.escalar()
+        j.tap('[data-act="sim"]', "Simular")
+        j.efeito("() => !!document.querySelector('[data-act=\"continue\"]')", None, 20, "o relatório não abriu")
+        j.confere(j.S("sim.recentForm(s, sim.playerTeam(s).id, 1)[0]") == "W", "o estado preparado não venceu a estreia")
+        j.confere(not j.tem(lacre), "a página do caderno abriu por cima do relatório da rodada")
+        j.tap('[data-act="continue"]', "Continuar")
+        j.espera("() => !document.querySelector('.is-immersive')", 10, "a tela não voltou do relatório")
+        fim = time.time() + 12 * j.k
+        while not j.tem(lacre):      # dilema ou aviso vêm antes; a página espera a tela livre
+            if not (j.aviso() or j.tutor_passo() or j.dilema()) and time.time() > fim:
+                raise Falha("a página nova do caderno não apareceu depois da primeira vitória, com a tela livre")
+            j.page.wait_for_timeout(150)
+        j.assentar()
+        j.igual(j.js("() => document.querySelector('.sheet-layer--legado:not(.is-closing) .sheet').dataset.state"), "sealed", "estado da página ao chegar")
+        j.confere(j.tem(f'{lacre} [data-act="page-later"]') and j.tem(f'{lacre} [data-act="page-open"]'), 'a página lacrada não oferece "Depois" e "Abrir a página"')
+        j.vistoria("página lacrada"); j.foto("caderno: página lacrada")
+    with j.passo("Depois: a página fica no cartão do Clube"):
+        j.tap(f'{lacre} [data-act="page-later"]', "Depois")
+        j.espera("() => !document.querySelector('.sheet-layer--legado:not(.is-closing)')", 6, '"Depois" não fechou a página')
+        j.page.wait_for_timeout(2500)
+        j.confere(not j.tem(lacre), 'depois de "Depois", a página voltou sozinha na mesma rodada')
+        j.aba("squad"); j.aba("club"); j.assentar()
+        j.confere(not j.tem(lacre), 'depois de "Depois", a página voltou sozinha ao trocar de aba')
+        j.confere(j.tem("#open-legacy"), "o cartão da Memória sumiu do Clube")
+        j.vistoria("clube com página nova"); j.foto("clube: página nova no cartão")
+        j.tap("#open-legacy", "cartão da Memória")
+        j.espera("() => document.querySelector('.sheet-layer--legado:not(.is-closing)')", 8, "o cartão do Clube não trouxe a página de volta")
+    with j.passo("abrir e guardar a página", essencial=True):
+        j.tap(f'{lacre} [data-act="page-open"]', "Abrir a página")
+        j.espera("() => document.querySelector('.sheet-layer--legado:not(.is-closing) .sheet').dataset.state === 'open' && document.querySelector('.sheet-layer--legado .lg-paper')", 6, "Abrir a página não mostrou o papel")
+        j.assentar(2500)
+        j.confere(len(j.texto(f"{lacre} .lg-paper")) > 60, "a página aberta está em branco")
+        j.vistoria("página aberta"); j.foto("caderno: página aberta")
+        j.tap(f'{lacre} [data-act="page-keep"]', "Guardar no caderno")
+        j.espera("() => !document.querySelector('.sheet-layer--legado:not(.is-closing)')", 6, "Guardar no caderno não fechou a página")
+        p1 = j.S("sim.legacyInfo(s).pages")
+        j.confere(p1["found"] >= p0["found"] and not j.S("!!sim.legacyInfo(s).page"), f"guardar não tirou a página da fila (antes {p0}, depois {p1})")
+        j.nota(f"caderno do pai: páginas {p0} para {p1}")
+        j.page.wait_for_timeout(2200)
+        if j.tem(lacre):
+            j.nota("outra página chegou logo depois de guardar a primeira"); j.caderno = True; j.pagina(); j.pagina(); j.caderno = False
+    with j.passo("tela Memória"):
+        j.livre(); j.aba("club")
+        j.tap("#open-legacy", "Memória"); j.abre_folha("Memória"); j.vistoria("Memória"); j.foto("Memória")
+        abas = j.js("() => [...document.querySelectorAll('.sheet-layer:not(.is-closing) button[data-aba]')].map((b) => b.dataset.aba)")
+        j.confere(abas, "a tela Memória abriu sem abas")
+        for a in abas:
+            j.tap(f'.sheet-layer:not(.is-closing) button[data-aba="{a}"]', "aba " + a); j.assentar(); j.vistoria("Memória > " + a)
+        j.nota("abas da Memória: " + ", ".join(abas))
+        j.fecha_folha()
+        j.confere(j.folha() is None, "a tela Memória não fechou")
+    with j.passo("o jogo segue"):
+        j.caderno = True; j.aba("match"); j.simular()
+        j.igual(j.S("s.season.round"), 2, "rodada depois da Memória")
+
+
+def viva_noite(j, onde):
+    """A cena à noite: não pode estar preta nem chapada. Limites mais baixos que os do dia."""
+    img = Image.open(io.BytesIO(j.page.screenshot(timeout=180000))).convert("RGB")
+    w, h = img.size
+    meio = img.crop((0, int(h * 0.14), w, int(h * 0.55)))
+    dev, luz = sum(ImageStat.Stat(meio).stddev) / 3, sum(ImageStat.Stat(meio).mean) / 3
+    j.fotos.append((onde, dev > 3.5 and luz > 5, img))
+    j.nota(f"{onde}: variação de cor {dev:.1f}, brilho médio {luz:.0f}")
+    j.confere(dev > 3.5 and luz > 5, f"{onde}: a cena parece preta ou vazia (variação de cor {dev:.1f}, brilho {luz:.0f})")
+
+
+@cenario("clima", "hora e clima (onde estiver ligado): selo no pré-jogo, no placar e no relatório igual ao da simulação; partida à noite e na chuva até o fim (com --gl: cena viva e sem erro de console); hora do dia em Ajustes > Tela")
+def c_clima(j):
+    with j.passo("pré-jogo com o selo de hora e tempo", essencial=True):
+        j.abrir("noitechuva"); j.livre(); j.aba("match")
+        q = j.S("typeof sim.matchSky === 'function' ? sim.matchSky(s) : null")
+        if q:
+            j.confere(q["night"] and q["raining"], f"o estado preparado não é de noite com chuva: {q['label']}")
+            j.confere(j.tem(".prematch .hero__a"), f'o pré-jogo não mostra o selo de hora e tempo ("{q["label"]}")')
+            j.igual(j.texto(".prematch .hero__a"), q["label"], "selo do pré-jogo contra a simulação")
+            j.vistoria("pré-jogo com selo"); j.foto("pré-jogo: " + q["label"])
+    if not q:
+        j.nota("PULADO: esta versão não tem hora e clima ligados (sim.matchSky não existe)"); return
+    with j.passo("placar com o selo", essencial=True):
+        j.escalar(); j.jogar()
+        j.espera("() => { const e = document.querySelector('.board__sky'); return e && !e.hidden && e.textContent.trim(); }", 10, "o placar da partida não mostra o selo de hora e tempo")
+        vivo = j.S("sim.matchSky(s)")
+        j.igual(j.js("() => document.querySelector('.board__sky').getAttribute('aria-label')"), vivo["label"], "selo do placar contra a simulação")
+        j.confere(q["kickoff"]["label"].split(", ")[1] in j.texto(".board__sky"), f'o selo do placar não mostra a hora do jogo ({q["kickoff"]["label"]}): "{j.texto(".board__sky")}"')
+        j.vistoria("placar com selo"); j.foto("placar: " + vivo["label"])
+        if j.run.gl:
+            j.page.wait_for_timeout(8000); viva_noite(j, "partida à noite com chuva, começo")
+    with j.passo("partida à noite e na chuva até o fim", essencial=True):
+        j.ritmo(2 if j.run.gl else 4)
+        j.jogar_ate("intervalo")
+        if j.run.gl:
+            viva_noite(j, "partida à noite com chuva, intervalo")
+        j.acao("Começar o 2º tempo"); j.jogar_ate("fim")
+        j.confere(j.S("s.match.finished"), "a partida à noite não terminou")
+    with j.passo("relatório com o selo"):
+        j.tap('[data-act="close"]', "Fechar a rodada"); j.espera("() => document.querySelector('[data-act=\"continue\"]')", 12, "o relatório não abriu")
+        selos = j.js("() => [...document.querySelectorAll('.hero .hero__a')].map((e) => e.innerText.trim().replace(/\\s+/g, ' '))")
+        dia = q["kickoff"]["label"][0].upper() + q["kickoff"]["label"][1:]
+        j.confere(any(dia in t for t in selos), f'o relatório não mostra o selo do jogo ("{dia} · …"); linhas do cartão: {selos}')
+        j.vistoria("relatório com selo"); j.foto("relatório com o selo")
+        j.nota("selo no relatório: " + next((t for t in selos if dia in t), "não achei"))
+        j.tap('[data-act="continue"]', "Continuar"); j.livre()
+    with j.passo("hora do dia em Ajustes > Tela"):
+        j.aba("club"); j.tap("#hud-settings", "Ajustes"); j.abre_folha("Ajustes")
+        if not j.tem("#sky-auto"):
+            j.problema("passo", "Ajustes > Tela não tem a escolha da hora do dia (#sky-auto, #sky-manha, #sky-tarde, #sky-noite)")
+        else:
+            for k in ("manha", "tarde", "noite", "auto"):
+                j.tap("#sky-" + k, "hora " + k)
+                j.igual(j.page.locator("#sky-" + k).get_attribute("aria-pressed"), "true", "hora do dia " + k)
+                j.vistoria("Ajustes, hora " + k)
+                if j.run.gl:
+                    j.fecha_folha(); j.page.wait_for_timeout(5000)
+                    (viva_noite(j, "clube com a hora " + k) if k == "noite" else viva(j))
+                    j.tap("#hud-settings", "Ajustes"); j.abre_folha("Ajustes")
+            j.recarregar(); j.livre(); j.tap("#hud-settings", "Ajustes"); j.abre_folha("Ajustes")
+            j.igual(j.page.locator("#sky-auto").get_attribute("aria-pressed"), "true", "hora do dia depois de recarregar")
+        j.fecha_folha()
+
+
+@cenario("semsave", "sem armazenamento e sem nuvem: a faixa nova de aviso não tapa nada, recolhe no X e vira o ponto vermelho na engrenagem, Exportar agora abre o texto, Ajustes diz que não está salvando; e o jogo segue")
+def c_semsave(j):
+    with j.passo("fundar sem armazenamento", essencial=True):
+        j.abrir(None, sem_disco=True)
+        j.tap("#btn-new", "Novo jogo"); j.tap("#btn-letter-next", "Aceitar o terreno")
+        j.page.locator("#club-name").fill("Clube Sem Gaveta"); j.tap("#btn-found", "Fundar o clube"); j.no_clube(); j.livre()
+        j.espera("() => document.querySelector('#save-warning') || document.querySelector('#save-seal')", 12, "sem armazenamento, o jogo não avisou que não está salvando (nem faixa, nem ponto na engrenagem)")
+    novo = j.js("() => !!document.querySelector('#save-seal') || !!document.querySelector('#save-warning-close')")
+    if not novo:
+        j.nota("esta versão tem a faixa antiga (sem X e sem ponto na engrenagem): defeito 1 do arquivo de defeitos")
+    with j.passo("a faixa não tapa nada em nenhuma aba"):
+        for aba in ("club", "squad", "league", "market", "match"):
+            j.aba(aba); j.assentar(); j.vistoria("aba " + aba + (" com a faixa" if j.tem("#save-warning") else " sem a faixa"))
+        j.foto("sem armazenamento: aba Jogo")
+    if not novo:
+        return
+    with j.passo("recolher no X e ponto vermelho na engrenagem"):
+        j.aba("club")
+        if not j.tem("#save-warning"):      # a faixa volta a cada rodada fechada
+            j.aba("match"); j.simular(); j.aba("club")
+            j.espera("() => document.querySelector('#save-warning')", 8, "a faixa não voltou depois de fechar uma rodada")
+        j.assentar(); j.vistoria("faixa no Clube"); j.foto("faixa de aviso no Clube")
+        j.confere("Não consegui salvar" in j.texto("#save-warning"), "a faixa não diz que não conseguiu salvar")
+        j.tap("#save-warning-close", "recolher o aviso")
+        j.espera("() => !document.querySelector('#save-warning')", 5, "o X não recolheu a faixa")
+        j.confere(j.tem("#save-seal"), "com a faixa recolhida, a engrenagem não ficou com o ponto vermelho")
+        j.confere("não está salvando" in (j.page.locator("#hud-settings").get_attribute("aria-label") or ""), "o rótulo da engrenagem não diz que o navegador não está salvando")
+        j.vistoria("faixa recolhida"); j.foto("ponto vermelho na engrenagem")
+    with j.passo("Ajustes diz e exporta"):
+        j.tap("#hud-settings", "Ajustes"); j.abre_folha("Ajustes")
+        j.confere("não está salvando" in j.texto("#save-status"), f'Ajustes não diz que o navegador não está salvando: "{j.texto("#save-status")}"')
+        j.vistoria("Ajustes sem save")
+        j.tap("#save-status", "linha do save"); j.abre_folha("Exportar")
+        j.confere(j.page.locator("#backup-text").input_value().startswith("LEGACYFC"), "o texto exportado não começa com LEGACYFC")
+        j.vistoria("exportar"); j.fecha_folha()
+        for _ in range(2):
+            if j.folha() is None:
+                break
+            j.fecha_folha()
+    with j.passo("a faixa volta na rodada seguinte, e Exportar agora abre o texto"):
+        j.aba("match"); j.simular()
+        j.espera("() => document.querySelector('#save-warning')", 10, "a faixa não voltou depois de fechar a rodada")
+        j.assentar(); j.vistoria("faixa depois da rodada")
+        j.tap("#save-warning-export", "Exportar agora"); j.abre_folha("Exportar")
+        j.confere(j.page.locator("#backup-text").input_value().startswith("LEGACYFC"), "Exportar agora não trouxe o texto do progresso")
+        j.fecha_folha()
+        j.confere(j.tem("#save-seal"), "depois de exportar, o ponto vermelho sumiu sem o jogo ter salvado")
+        for aba in ("squad", "club"):
+            j.aba(aba); j.vistoria("aba " + aba)
+
+
+@cenario("gente", "gente do clube (onde estiver ligada): cartão na aba Clube, folha com cada pessoa, recados com rosto")
+def c_gente(j):
+    comeca(j, "vestiario")
+    with j.passo("cartão e folha Gente do clube", essencial=True):
+        j.aba("club")
+        tem = j.tem("#open-staff")
+        if tem:
+            j.tap("#open-staff", "Gente do clube"); j.abre_folha("Gente do clube"); j.vistoria("Gente do clube"); j.foto("Gente do clube")
+            n, quer = j.page.locator(".sheet .rf-who[data-staff]").count(), j.S("(sim.staffInfo(s)?.people || []).length")
+            j.igual(n, quer, "pessoas na folha Gente do clube")
+            vazios = j.js("() => [...document.querySelectorAll('.sheet .rf-who')].filter((a) => a.innerText.trim().length < 20).length")
+            j.confere(not vazios, f"{vazios} cartões de gente do clube sem texto")
+            j.nota(f"Gente do clube: {n} pessoas")
+            j.fecha_folha(); j.confere(j.folha() is None, "a folha Gente do clube não fechou")
+    if not tem:
+        j.nota("PULADO: esta versão não mostra o cartão Gente do clube (#open-staff) na aba Clube"); return
+    with j.passo("recados com rosto"):
+        j.aba("squad")
+        achou = 0
+        for s_ in ("locker", "lineup", "list", "training"):
+            j.tap(f'.segwrap [data-seg="{s_}"]', "seção " + s_); j.assentar()
+            achou += j.page.locator(".panel .alert__i--who").count()
+            j.vistoria("Elenco > " + s_)
+        j.aba("club"); achou += j.page.locator(".panel .alert__i--who").count()
+        j.nota(f"recados com rosto de alguém do clube: {achou} (Elenco e Clube)")
+        j.confere(achou > 0, "com três insatisfeitos e quatro titulares no bagaço, nenhum recado veio com o rosto de quem avisa")
+
+
+@cenario("estadio", "estádio no último nível (o de 100 mil, se a obra do nível 6 estiver liberada), na divisão mais alta: ficha da obra, construir, obra pronta, jogo em casa; com --gl a maquete aparece")
+def c_estadio(j):
+    avanca = """() => { const { sim, ctx } = __e2e, s = ctx.state; let n = 0;
+      const ans = () => { for (let g = 0; g < 6 && s.pendingEvent; g++) if (!s.pendingEvent.options.some((_, i) => sim.resolveEvent(s, i).ok)) break; };
+      while (s.buildings.stadium.buildWeeksLeft > 0 && n < 40) { ans(); if (s.season.over) { const r = sim.startNextSeason(s); if (!r.ok) return 'virada: ' + r.reason; ans(); }
+        sim.autoLineup(s); const r = sim.quickSim(s); if (!r.ok) return r.reason; n++; }
+      ans(); if (s.season.over) { const r = sim.startNextSeason(s); if (!r.ok) return 'virada: ' + r.reason; ans(); } ctx.commit(); return n; }"""
+    comeca(j, "titulo")
+    with j.passo("preparo: divisão mais alta, estádio no penúltimo nível", essencial=True):
+        topo = j.S("sim.listBuildings(s).find((b) => b.id === 'stadium').maxLevel")
+        j.S(f"(s.buildings.stadium.level = {topo - 1}, s.buildings.stadium.buildWeeksLeft = 0, s.club.money = 9e8, ctx.commit(), 1)"); j.livre()
+        b = j.S("sim.listBuildings(s).find((b) => b.id === 'stadium')")
+        j.nota(f"nível máximo do estádio nesta versão: {topo}" + ("" if topo >= 6 else " (a obra do nível 6, de 100 mil, NÃO está liberada: o teste vai até o nível 5)"))
+        j.nota(f"divisão {j.S('sim.DIVISIONS[s.season.division].name')}; penúltimo nível: {b['levelName']} ({b['effectText']}); próximo: {b['next']['levelName']} ({b['next']['effectText']}), custo {b['next']['cost']}, {b['next']['weeks']} semanas; liberado: {b['canUpgrade']}")
+    with j.passo("ficha da obra oferece o último nível"):
+        j.aba("club"); j.tap("#work-stadium", "Estádio"); j.abre_folha(); j.vistoria("ficha do estádio"); j.foto("ficha do estádio, último nível")
+        t = j.texto(".sheet-layer:not(.is-closing) .sheet")
+        j.confere(b["next"]["levelName"] in t, f'a ficha não oferece o nível "{b["next"]["levelName"]}"')
+        if not b["canUpgrade"]["ok"]:
+            j.confere(b["canUpgrade"]["reason"][:20] in t, f'a obra está travada ({b["canUpgrade"]["reason"]}) e a ficha não diz por quê')
+            j.nota(f'NÃO TESTADO: construir o último nível. A obra está travada neste estado: {b["canUpgrade"]["reason"]}'); j.fecha_folha(); return
+        j.tap(".sheet-layer:not(.is-closing) .sheet__actions .btn--primary", "Construir")
+        j.efeito("() => __e2e.state().buildings.stadium.buildWeeksLeft > 0", None, 10, "a obra do último nível não começou")
+        j.livre(); j.aba("club"); j.assentar(); j.vistoria("clube com o estádio em obra"); j.foto("estádio em obra")
+    with j.passo("obra pronta (semanas jogadas pela simulação dentro da página)", essencial=True):
+        n = j.js(avanca)
+        j.confere(isinstance(n, int), f"a simulação parou antes de a obra acabar: {n}")
+        j.livre()
+        j.igual(j.S("s.buildings.stadium.level"), topo, "nível do estádio depois da obra")
+        cap = j.S("sim.stadiumCapacity(s)")
+        j.nota(f"estádio no nível {topo} depois de {n} rodadas: capacidade {cap}")
+        j.aba("club"); j.assentar(); j.vistoria("clube com o estádio novo"); j.foto("clube com o estádio no último nível")
+        if j.run.gl:
+            j.page.wait_for_timeout(8000); viva(j)
+        j.tap("#work-stadium", "Estádio"); j.abre_folha(); j.vistoria("ficha no último nível"); j.foto("ficha do estádio pronto")
+        t = j.texto(".sheet-layer:not(.is-closing) .sheet")
+        j.confere(f"{cap:,}".replace(",", ".") in t or str(cap) in t, f"a ficha do estádio pronto não mostra a capacidade {cap}")
+        if j.tem("#see-close"):
+            j.tap("#see-close", "Ver de perto"); j.espera("() => document.querySelector('#watch-back')", 8, "Ver de perto não abriu")
+            j.assentar(); j.vistoria("estádio de perto")
+            if j.run.gl:
+                j.page.wait_for_timeout(5000); viva(j)
+            j.tap("#watch-back", "Voltar")
+        else:
+            j.fecha_folha()
+    with j.passo("jogo em casa no estádio novo"):
+        for _ in range(3):
+            if j.S("s.season.over") or j.S("sim.nextFixture(s).isHome"):
+                break
+            j.aba("match"); j.simular()
+        if j.S("s.season.over") or not j.S("sim.nextFixture(s).isHome"):
+            j.nota("NÃO TESTADO: jogo em casa no estádio novo (não houve jogo em casa em três rodadas)")
+        else:
+            j.aba("match"); j.escalar(); j.jogar(); j.ritmo(4)
+            if j.run.gl:
+                j.page.wait_for_timeout(8000); viva(j)
+            j.jogar_ate("fim")
+            m = j.S("[s.match.attendance, s.match.capacity]")
+            j.confere(0 <= m[0] <= m[1] == cap, f"público {m[0]} e capacidade {m[1]} na partida; o estádio tem {cap}")
+            j.tap('[data-act="close"]', "Fechar a rodada"); j.espera("() => document.querySelector('[data-act=\"continue\"]')", 12, "o relatório não abriu")
+            j.vistoria("relatório no estádio novo"); j.nota(f"jogo em casa: público {m[0]} de {m[1]}")
+            j.tap('[data-act="continue"]', "Continuar"); j.livre()
+
+
+@cenario("recupera", "tela de saves: save que não abre leva à recuperação (nunca tela em branco), com exportar, importar e novo jogo; cópias de segurança em Ajustes abrem um jogo guardado; novo jogo por cima guarda o clube anterior")
+def c_recupera(j):
+    def copias():
+        j.livre(); j.tap("#hud-settings", "Ajustes"); j.abre_folha("Ajustes")
+        j.tap("#backup-copies", "Cópias de segurança"); j.abre_folha("Cópias"); j.assentar()
+        return j.js("() => [...document.querySelectorAll('.sheet-layer:not(.is-closing) .savecard, .sheet-layer:not(.is-closing) .row--tap')].map((c) => c.innerText.trim().replace(/\\s+/g, ' ').slice(0, 90))")
+
+    for nome, json_ in (("texto cortado no meio", '{"club":{"name":"Clube Quebrado","short":"QBR"},"season":{"number":2,'), ("estado sem pé nem cabeça", '{"club":{"name":"Clube Torto","short":"TRT","colors":{"primary":"#123456","secondary":"#ffffff"}},"season":"ontem","squad":17}')):
+        with j.passo(f"save que não abre: {nome}"):
+            j.abrir(json.dumps({"v": 1, "savedAt": int(time.time() * 1000), "json": json_}), titulo=False)
+            j.espera("() => document.querySelector('#recovery') || document.querySelector('#btn-new')", 40, "com um save que não abre, nem a recuperação nem o título apareceram (tela em branco)")
+            j.page.evaluate(HOOK)
+            if not j.tem("#recovery"):
+                continua = j.tem("#btn-continue")
+                j.nota(f"{nome}: o jogo abriu o título direto" + (" e ofereceu Continuar" if continua else ", sem Continuar"))
+                if continua:
+                    j.tap("#btn-continue", "Continuar"); j.page.wait_for_timeout(2500)
+                    j.confere(j.tem("#recovery") or j.js("() => !!(window.__e2e && __e2e.ctx)"), "Continuar com o save estragado deixou a tela sem jogo e sem recuperação")
+                if not j.tem("#recovery"):
+                    continue
+            j.assentar(); j.vistoria("recuperação"); j.foto("recuperação: " + nome)
+            for sel in ("#recovery-new", "#recovery-import"):
+                j.confere(j.tem(sel), f"a tela de recuperação não tem {sel}")
+            if j.tem("#recovery-export"):
+                with j.page.expect_download(timeout=15000 * j.k) as d:
+                    j.tap("#recovery-export", "Exportar o save")
+                j.confere(d.value.suggested_filename, "Exportar o save não baixou arquivo")
+            else:
+                j.nota(f"{nome}: a recuperação não oferece exportar o save bruto")
+            j.tap("#recovery-import", "Importar progresso"); j.abre_folha("Importar"); j.vistoria("importar na recuperação"); j.fecha_folha()
+            j.tap("#recovery-new", "Novo jogo")
+            j.espera("() => document.querySelector('.letter')", 10, "Novo jogo, na recuperação, não abriu a carta")
+            j.tap("#btn-letter-next", "Aceitar o terreno"); j.page.locator("#club-name").fill("Fênix do Vale"); j.tap("#btn-found", "Fundar o clube")
+            j.no_clube(); j.livre()
+            j.confere(not j.tem("#recovery"), "a tela de recuperação continua por cima do jogo novo")
+            j.aba("match"); j.simular()
+            j.recarregar(continuar=False)
+            j.confere(j.tem("#btn-continue") and "Fênix do Vale" in j.texto("#btn-continue"), "depois da recuperação e de um jogo novo, recarregar não oferece continuar o clube novo")
+            j.tap("#btn-continue", "Continuar"); j.no_clube(); j.livre()
+            lista = copias()
+            j.confere(any("não abre" in t for t in lista), f"o save que não abria não ficou guardado nas cópias de segurança: {lista}")
+            j.vistoria("cópias com o save que não abre")
+            j.fecha_folha(); j.fecha_folha()
+    with j.passo("cópias de segurança: voltar uma rodada", essencial=True):
+        j.abrir("rico"); j.livre(); j.aba("match")
+        r0 = j.S("s.season.round")
+        j.simular(); j.simular()
+        lista = copias()
+        j.confere(len(lista) >= 1, "depois de duas rodadas não há nenhuma cópia de segurança")
+        j.vistoria("cópias de segurança"); j.foto("cópias de segurança")
+        j.tap(".sheet-layer:not(.is-closing) .savecard", "primeira cópia")
+        a = j.js(AVISO)
+        j.confere(a and a["titulo"].startswith("Abrir"), f"abrir uma cópia não pediu confirmação (por cima: {j.folha()})")
+        j.vistoria("confirmar a cópia")
+        j.efeito("(r) => !document.querySelector('.sheet-layer:not(.is-closing)') && __e2e.ctx && __e2e.ctx.state.season.round < r", r0 + 2, 40, "a cópia confirmada não abriu um jogo de rodada anterior")
+        j.livre()
+        j.nota(f"cópia aberta: rodada {j.S('s.season.round')} (o jogo estava na {r0 + 2}); cópias antes: {len(lista)}")
+        j.vistoria("jogo da cópia"); j.aba("match"); j.simular()
+    with j.passo("novo jogo por cima guarda o clube anterior"):
+        j.livre(); j.tap("#hud-settings", "Ajustes"); j.abre_folha("Ajustes")
+        j.tap("#new-game", "Novo jogo"); j.confere(j.aviso(confirmar=True), "Novo jogo não pediu confirmação")
+        j.espera("() => document.querySelector('.letter')", 10, "o novo jogo não abriu a carta")
+        j.tap("#btn-letter-next", "Aceitar o terreno"); j.page.locator("#club-name").fill("Segundo Tempo FC"); j.tap("#btn-found", "Fundar o clube")
+        j.no_clube(); j.livre()
+        lista = copias()
+        j.confere(any("União da Serra" in t for t in lista), f"o clube anterior não foi para as cópias de segurança: {lista}")
+        j.page.locator(".sheet-layer:not(.is-closing) .savecard", has_text="União da Serra").first.click()
+        j.efeito("() => !document.querySelector('.sheet-layer:not(.is-closing)') && __e2e.ctx && __e2e.ctx.state.club.name === 'União da Serra'", None, 40, "a cópia do clube anterior não abriu")
+        j.livre(); j.vistoria("clube anterior de volta")
+        j.confere(any("Segundo Tempo" in t for t in copias()), "ao voltar para o clube anterior, o clube novo não ficou nas cópias")
+        j.fecha_folha(); j.fecha_folha()
+
+
+@cenario("solo", "ver só o jogo (onde existir): recolher o painel, pausa e velocidade pela barra mínima, o intervalo traz o painel de volta, segundo tempo recolhido, troca forçada por lesão abre por cima, o apito final devolve o painel; a escolha vale para a partida seguinte")
+def c_solo(j):
+    solo = "() => document.querySelector('.shell')?.dataset.solo || ''"
+    barra = lambda act: f'.solobar [data-act="{act}"]'
+
+    def veloz(n):
+        for _ in range(4):
+            if j.texto(barra("solo-speed")).startswith(str(n)):
+                return
+            j.tap(barra("solo-speed"), "velocidade pela barra")
+        raise Falha(f"a barra mínima não chegou à velocidade {n}×: mostra {j.texto(barra('solo-speed'))}")
+
+    with j.passo("abrir a partida", essencial=True):
+        j.abrir("lesao2t"); j.livre(); j.aba("match"); j.escalar(); j.jogar()
+        tem = j.tem('[data-act="solo"]')
+    if not tem:
+        j.nota('PULADO: esta versão não tem o "ver só o jogo" (sem [data-act="solo"] no painel da partida)'); return
+    with j.passo("recolher o painel", essencial=True):
+        j.ritmo(2); j.jogar_ate(4)
+        j.tap('[data-act="solo"]', "Só o jogo")
+        j.espera("() => document.querySelector('.shell')?.dataset.solo === 'on' && document.querySelector('.solobar')", 6, "tocar em Só o jogo não recolheu o painel")
+        j.assentar()
+        j.confere(j.js("() => document.querySelector('.panel').inert === true"), "com o painel recolhido ele não ficou inerte")
+        j.confere(j.tem(".board__clock"), "com o painel recolhido o placar sumiu")
+        for act in ("solo-pause", "solo-speed", "solo-off"):
+            j.confere(j.tem(barra(act)), f"a barra mínima não tem [data-act={act}]")
+        j.confere(j.js("() => { const p = document.querySelector('.livebar [data-act=\"pause\"]'); if (!p) return true; const r = p.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !e || !p.contains(e); }"), "com o painel recolhido os botões dele continuam recebendo toque")
+        j.vistoria("só o jogo"); j.foto("só o jogo: painel recolhido")
+    with j.passo("pausa e velocidade pela barra mínima"):
+        j.confere(j.pausada(), "o jogo deveria estar pausado aos 4 minutos")
+        j.igual(j.page.locator(barra("solo-pause")).get_attribute("aria-label"), "Continuar", "rótulo da pausa na barra com o jogo parado")
+        a = j.js(LIVE)
+        j.tap(barra("solo-pause"), "continuar pela barra")
+        j.espera("(e) => document.querySelector('.board__clock strong').textContent !== e || document.querySelector('.sheet-layer:not(.is-closing)')", 10, "Continuar, na barra mínima, não soltou o relógio", a["relogio"])
+        j.tap(barra("solo-pause"), "pausar pela barra"); j.page.wait_for_timeout(400)
+        j.confere(j.pausada(), "Pausar, na barra mínima, não parou o jogo")
+        a = j.js(LIVE); j.page.wait_for_timeout(1500); b = j.js(LIVE)
+        j.igual((b["relogio"], b["eventos"]), (a["relogio"], a["eventos"]), "relógio com o jogo pausado pela barra")
+        visto = []
+        for _ in range(3):
+            j.tap(barra("solo-speed"), "velocidade pela barra"); visto.append(j.texto(barra("solo-speed")))
+        j.confere(sorted(visto) == ["1×", "2×", "4×"], f"a velocidade da barra não passa por 1×, 2× e 4×: {visto}")
+        veloz(4)
+        j.igual(j.js("() => document.querySelector('[data-speed=\"4\"]')?.getAttribute('aria-pressed')"), "true", "velocidade do painel depois de mexer na barra")
+        j.vistoria("barra mínima")
+    with j.passo("intervalo: o painel volta sozinho", essencial=True):
+        j.jogar_ate("intervalo")
+        j.igual(j.js(solo), "off", "painel no intervalo")
+        j.confere(j.js("() => document.querySelector('.panel').inert !== true") and not j.tem(".solobar"), "no intervalo o painel continua inerte ou a barra mínima continua na tela")
+        j.vistoria("intervalo com o painel de volta"); j.foto("só o jogo: intervalo")
+        j.acao("Começar o 2º tempo")
+        j.espera("() => document.querySelector('.shell')?.dataset.solo === 'on'", 8, "no segundo tempo o painel não voltou a recolher (a escolha era Só o jogo)")
+    with j.passo("segundo tempo recolhido, com troca forçada por lesão", essencial=True):
+        t0 = len(j.notas)
+        j.jogar_ate("fim")
+        houve = any("lesão no jogo" in n for n in j.notas[t0:])
+        j.confere(houve, "o estado preparado tinha uma lesão nossa no segundo tempo e a folha de troca não abriu por cima do painel recolhido")
+        j.igual(j.S("s.match.subsLeft"), 4, "trocas restantes depois da troca forçada")
+    with j.passo("apito final devolve o painel", essencial=True):
+        j.igual(j.js(solo), "off", "painel no apito final")
+        j.confere(j.tem('[data-act="close"]') and not j.tem(".solobar"), "no apito final o botão Fechar a rodada não está à vista ou a barra mínima continua")
+        j.vistoria("apito final"); j.foto("só o jogo: apito final")
+        j.tap('[data-act="close"]', "Fechar a rodada"); j.espera("() => document.querySelector('[data-act=\"continue\"]')", 12, "o relatório não abriu")
+        j.vistoria("relatório"); j.tap('[data-act="continue"]', "Continuar"); j.livre()
+        j.confere(not j.tem(".solobar") and not j.js("() => document.querySelector('.panel').inert === true"), "fora da partida o painel ficou inerte ou a barra mínima sobrou")
+        for aba in ("club", "squad", "match"):
+            j.aba(aba); j.vistoria("aba " + aba + " depois de Só o jogo")
+    with j.passo("a escolha vale na partida seguinte, e Menu traz o painel"):
+        j.escalar(); j.jogar()
+        j.espera("() => document.querySelector('.shell')?.dataset.solo === 'on'", 8, "na partida seguinte o painel não começou recolhido")
+        j.vistoria("partida seguinte recolhida")
+        j.tap(barra("solo-off"), "Menu")
+        j.espera("() => document.querySelector('.shell')?.dataset.solo === 'off' && !document.querySelector('.solobar')", 6, "Menu não trouxe o painel de volta")
+        j.confere(j.js("() => document.querySelector('.panel').inert !== true"), "o painel voltou, mas continua inerte")
+        j.assentar(); j.vistoria("painel de volta"); j.ritmo(4); j.jogar_ate("fim")
+        j.tap('[data-act="close"]', "Fechar a rodada"); j.espera("() => document.querySelector('[data-act=\"continue\"]')", 12, "o relatório não abriu")
+        j.tap('[data-act="continue"]', "Continuar"); j.livre()
+        j.recarregar(); j.livre(); j.aba("match"); j.escalar(); j.jogar()
+        j.page.wait_for_timeout(1200)
+        j.confere(j.js(solo) != "on" and not j.tem(".solobar") and j.js("() => document.querySelector('.panel').inert !== true"), "depois de Menu e de recarregar, a partida seguinte começou com o painel recolhido")      # sem nunca ter ligado, a casca nem leva data-solo
+        j.ritmo(4); j.jogar_ate("fim"); j.tap('[data-act="close"]', "Fechar a rodada"); j.espera("() => document.querySelector('[data-act=\"continue\"]')", 12, "o relatório não abriu"); j.tap('[data-act="continue"]', "Continuar"); j.livre()
 
 
 @contextlib.contextmanager
@@ -2569,6 +3311,9 @@ def c_nervoso(j):
         x, y = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
         j.page.mouse.click(x, y); j.page.wait_for_timeout(60); j.page.mouse.click(x, y)
         j.page.wait_for_timeout(700); j.assentar()
+        a = j.js(AVISO)
+        if a and a["auxiliar"]:      # item 5c do arquivo de defeitos
+            j.nota(f'toque duplo em {que}: o aviso do auxiliar "{a["titulo"]}" ficou na tela esperando resposta (item 5c em ordem)')
         for _ in range(3):      # aviso do auxiliar ou confirmação: uma resposta só
             if not j.aviso(confirmar=True):
                 break
@@ -2794,6 +3539,7 @@ def autoteste(run):
     j = Jogo(run, "416x537", "autoteste")
     with j.passo("abrir", essencial=True):
         j.abrir("rico"); j.livre()
+        j.page.wait_for_timeout(2600); j.livre()      # a página do caderno do pai chega 1,3 s depois de a tela ficar livre: com ela aberta, a vistoria só olharia a folha
     erros = [] if j.passos[-1]["ok"] else ["a página limpa já acusa: " + str(j.passos[-1]["falhas"])]
     for nome, tipo, faz, desfaz in SABOTAGEM:
         with j.passo(nome, foto=False):
@@ -2840,7 +3586,8 @@ class Run:
                 roteiro = os.path.join(tempfile.gettempdir(), f"legacyfc-e2e-extra-{os.getpid()}.mjs")
                 with open(roteiro, "w", encoding="utf8") as fh:
                     fh.write(EXTRA)
-            r = subprocess.run(["node", roteiro, tipo, self.dir], capture_output=True, text=True, timeout=420)
+            # segundos de node, com prioridade baixa. Não vai pela fila de trabalho pesado (tools/vez.sh): a bateria já segura uma vaga de navegador e não pode ficar parada atrás de um lote longo
+            r = subprocess.run(["nice", "-n", "10", "node", roteiro, tipo, self.dir], capture_output=True, text=True, timeout=420)
             if r.returncode:
                 raise Falha(f"não deu para preparar o estado {tipo}: {(r.stderr.strip().splitlines() or ['?'])[-1][:300]} | {next((l for l in r.stderr.splitlines() if 'Error' in l), '')[:300]}")
             self.estados[tipo] = r.stdout

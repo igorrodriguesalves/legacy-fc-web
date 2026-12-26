@@ -53,8 +53,10 @@ export {
 } from './press.js';
 // Memória do clube e caderno do pai (docs/LEGADO.md).
 export {
-  legacyInfo, fatherInfo, clubTimeline, trophyRoom, clubRecords, memorableGames, clubIdols, tenCandidates, shirtNumber, notebook, nextPage, legacyNotes,
+  legacyInfo, fatherInfo, clubTimeline, trophyRoom, clubRecords, memorableGames, seasonAlbum, clubIdols, tenCandidates, shirtNumber, notebook, nextPage, legacyNotes,
   keepPage, retireShirt, giveTen, respondOffer,
 } from './history.js';
 // Gente do clube: quem é quem e quem assina cada recado (docs/ROSTOS.md). Só voz e presença.
 export { STAFF_ROLES, staffInfo, staffMember, staffFor, staffForAlert } from './staff.js';
+// Hora e tempo de cada jogo (docs/CLIMA.md). Só sabor: nenhum efeito em resultado, público ou dinheiro.
+export { matchSky, clubSky, skyReport, sunTimes } from './weather.js';

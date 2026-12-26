@@ -15,6 +15,7 @@ import { openCase, serve } from '../js/sim/world-court.js';
 import { pickReferee, REF_DILEMMAS, refereeInfo, refereePool, refereeReport } from '../js/sim/referee.js';
 import { liveRound, liveTable, otherScore, simulateGoals } from '../js/sim/live.js';
 import { closeWorldWeek, initLivingWorld, isWorldEvent, openMatch, resolveWorldEvent, worldDilemma } from '../js/sim/world-hooks.js';
+import { isDeepStrictEqual } from 'node:util';
 import { clone } from './helpers.mjs';
 import { clubIn, decide, fresh, kickOff, nextSeason, playRound, step, whistle } from './world-harness.mjs';
 import { measure } from './world-batch.mjs';
@@ -209,6 +210,47 @@ test('importância do jogo: clássico pelo rival, decisão só no fim e só com 
   assert.equal(matchStakes(s), null);
 });
 
+// O save é JSON: um objeto guardado em dois lugares vira dois ao reabrir. Nada no estado pode depender disso.
+function shared(root) {
+  const seen = new Map(), out = [];
+  (function walk(v, path) {
+    if (!v || typeof v !== 'object') return;
+    if (seen.has(v)) { out.push(`${seen.get(v)} e ${path}`); return; }
+    seen.set(v, path);
+    for (const [k, x] of Object.entries(v)) walk(x, `${path}.${k}`);
+  })(root, 'state');
+  return out;
+}
+
+test('save: nenhum objeto mora em dois lugares do estado, e reabrir no meio da partida não muda o que vem depois', () => {
+  let incidents = 0;
+  for (let i = 0; i < 20; i++) {
+    const s = clubIn(i % 2 ? 5 : 2, `arvore${i % 5}`);
+    for (let n = 0; n < i % 3; n++) playRound(s);
+    decide(s);
+    sim.autoLineup(s);
+    const m = kickOff(s);
+    const wrong = i % 4 < 2;
+    m.sim.world.calls = [{ call: ['penalty', 'no-penalty', 'goal-off', 'goal-on', 'red'][i % 5], side: i % 3 ? 'home' : 'away', minute: 20, wrong, video: m.referee.var ? (wrong ? 'fixed' : 'confirmed') : null }];
+    m.sim.world.crowd = [{ kind: CROWD[i % 7], side: 'home', minute: 8 }];
+    assert.deepEqual(shared(s), [], 'no apito inicial');
+    let twin = null;
+    let e;
+    for (let n = 0; (e = step(s)); n++) {
+      assert.deepEqual(shared(s), [], `depois do lance ${n} (${e.type}${e.incident ? ', ' + e.incident.kind : ''})`);
+      if (twin) assert.deepEqual(step(twin), e, 'o jogo reaberto dá o mesmo lance');
+      else if (s.match.incidents.length || n === 3) twin = clone(s);      // "salvou e reabriu" logo depois do primeiro incidente
+    }
+    incidents += s.match.incidents.length;
+    assert.deepEqual(clone(twin), clone(s), 'e termina no mesmo estado');
+    whistle(s);
+    whistle(twin);
+    assert.deepEqual(shared(s), [], 'depois de fechar a rodada');
+    assert.deepEqual(clone(twin), clone(s), 'a rodada fechada também é a mesma');
+  }
+  assert.ok(incidents >= 20, `poucos incidentes para valer a prova: ${incidents}`);
+});
+
 test('partida: lances coerentes com o placar, no limite de eventos, e incidentes no formato', () => {
   const seen = new Set();
   for (let i = 0; i < 60; i++) {
@@ -235,7 +277,8 @@ test('partida: lances coerentes com o placar, no limite de eventos, e incidentes
       if (!inc) continue;
       seen.add(inc.kind);
       if (/^goal-off/.test(e.kind)) seen.add(e.kind);
-      assert.ok(m.incidents.includes(inc), 'o mesmo objeto da lista da partida');
+      assert.ok(m.incidents.some((x) => isDeepStrictEqual(x, inc)), 'o incidente do lance está na lista da partida');
+      assert.ok(!m.incidents.includes(inc), 'cópia: o save não guarda o mesmo objeto em dois lugares');
       assert.ok([...REF, ...CROWD].includes(inc.kind));
       assert.ok(['home', 'away'].includes(inc.side) && [null, 'home', 'away'].includes(inc.favors) && Number.isInteger(inc.stops) && inc.stops >= 0);
       text(inc.text);
