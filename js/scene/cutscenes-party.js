@@ -4,7 +4,7 @@
 //   Palco (deck): u corre ao longo da arquibancada, n entra no campo; giro 0 = de frente para a câmera, com a torcida ao fundo.
 // Os gestos e poses são de moves-show*.js. Módulo puro: sem Three.js e sem DOM.
 import './moves-show.js';
-import { GX, BZ, V, COACH, DOC, AUX, AUX2, FAN, clamp, hyp } from './director/const.js';
+import { GX, BZ, V, COACH, DOC, AUX, AUX2, FAN, clamp, hyp, X as FX, Z as FZ } from './director/const.js';
 import { shot, low } from './director/shots.js';
 import { clearPath, vacant, arrive, park } from './cutscenes-staging.js';
 export { clearPath, vacant };
@@ -42,11 +42,11 @@ export function deck(S, X) {
     follow(p, rel, o = {}) { return S.cut(low(D, p, F.a + rel, { fix: true, lead: 0.15, clip: 0.34, d: 8, h: 1.0, w: 1.6, t: 1.45, y: 1.15, skip: [...cast], ...o })); },
     /** Limpa o palco: quem não dança bate palma nas pontas; adversários e juiz vão para trás da câmera. */
     rest(L, side = 0) {
-      L.forEach((p, i) => { if (!p || cast.has(p)) return; const q = side ? P(side * (5.3 + i * 0.95), -0.95 - (i % 2) * 0.45) : P((i % 2 ? -1 : 1) * (5.3 + (i >> 1) * 0.95), -0.95 - ((i >> 1) % 2) * 0.45), f = ang(K.x - q.x, K.z - q.z); S.put(p, clamp(q.x, -15, 15), clamp(q.z, -10.4, 10.2), f, 'play'); G.st(p, i % 3 ? 'sh-clap' : 'party'); });
-      const O = D.P.filter((p) => p.i < COACH && !cast.has(p) && !L.includes(p) && !(p.out && !p.leaving) && !(p.t === X.t && p.gk)); O.forEach((p, i) => { const q = P((i % 7 - 3) * 1.9 + (i % 2) * 0.4, 15.9 + Math.floor(i / 7) * 1.3); S.put(p, clamp(q.x, -15.2, 15.2), clamp(q.z, -10.2, 10.2), ang(-q.x, -q.z), 'play'); S.hold(p, null); });
+      L.forEach((p, i) => { if (!p || cast.has(p)) return; const q = side ? P(side * (5.3 + i * 0.95), -0.95 - (i % 2) * 0.45) : P((i % 2 ? -1 : 1) * (5.3 + (i >> 1) * 0.95), -0.95 - ((i >> 1) % 2) * 0.45), f = ang(K.x - q.x, K.z - q.z); S.put(p, clamp(q.x, -FX(15), FX(15)), clamp(q.z, -FZ(10.4), FZ(10.2)), f, 'play'); G.st(p, i % 3 ? 'sh-clap' : 'party'); });
+      const O = D.P.filter((p) => p.i < COACH && !cast.has(p) && !L.includes(p) && !(p.out && !p.leaving) && !(p.t === X.t && p.gk)); O.forEach((p, i) => { const q = P((i % 7 - 3) * 1.9 + (i % 2) * 0.4, 15.9 + Math.floor(i / 7) * 1.3); S.put(p, clamp(q.x, -FX(15.2), FX(15.2)), clamp(q.z, -FZ(10.2), FZ(10.2)), ang(-q.x, -q.z), 'play'); S.hold(p, null); });
     },
     /** Chegam correndo de um lado, em leque; devolve a lista. */
-    line(L, u, n, du = 0.85, dn = 0.95) { L.forEach((p, i) => { if (!p) return; cast.add(p); const q = P(u + Math.sign(u) * i * du, n + (i % 2) * dn); S.put(p, clamp(q.x, -15.6, 15.6), clamp(q.z, -10.6, 10.4), ang(K.x - q.x, K.z - q.z), 'play'); p.low = true; }); return L; },
+    line(L, u, n, du = 0.85, dn = 0.95) { L.forEach((p, i) => { if (!p) return; cast.add(p); const q = P(u + Math.sign(u) * i * du, n + (i % 2) * dn); S.put(p, clamp(q.x, -FX(15.6), FX(15.6)), clamp(q.z, -FZ(10.6), FZ(10.4)), ang(K.x - q.x, K.z - q.z), 'play'); p.low = true; }); return L; },
   };
   return G;
 }
@@ -246,8 +246,8 @@ export function context(S, X) {
 /** Monta o palco: frente da torcida, ponto da festa, quem vem junto e de que lado o goleador chega. Preenche X e devolve. */
 export function prepare(S, X) {
   const { D, M } = S, h = X.h, t = X.t = h.t; let F = X.F = S.front(t); const [nx, nz] = F.n, side = Math.abs(nx) > 0.6, gap = M.level < 2 ? 0.95 : 0.9; const edge = S.field(F.x + nx * gap, F.z + nz * gap); X.near = side ? Math.abs(F.x) < GX + 2.6 : Math.abs(F.z) < BZ + 2.6; X.coach = D.P[COACH + t]; X.c = context(S, X);
-  const K = { x: edge.x + nx * 1.9, z: edge.z + nz * 1.9 }; if (side) { if (Math.abs(K.z) < 6) K.z = (h.z >= 0 ? 1 : -1) * 6.2; K.x = clamp(K.x, -13.4, 13.4); } else { K.x = clamp(K.x + clamp(h.x - K.x, -5, 5) * 0.8, -9.5, 9.5); K.z = clamp(K.z, -8.9, 8.6); } X.K = K;
-  X.sd = Math.sign((h.x - K.x) * F.u[0] + (h.z - K.z) * F.u[1]) || D.dir(t); X.mates = S.near(t, h, S.mode === 2 ? 5 : 9); const B = D.ball, o = B.owner; if (o) { B.owner = null; B.put(clamp(B.x, -16.8, 16.8), clamp(B.z, -10, 10)); B.dead = true; } return X;
+  const K = { x: edge.x + nx * 1.9, z: edge.z + nz * 1.9 }; if (side) { if (Math.abs(K.z) < 6) K.z = (h.z >= 0 ? 1 : -1) * 6.2; K.x = clamp(K.x, -FX(13.4), FX(13.4)); } else { K.x = clamp(K.x + clamp(h.x - K.x, -5, 5) * 0.8, -FX(9.5), FX(9.5)); K.z = clamp(K.z, -FZ(8.9), FZ(8.6)); } X.K = K;
+  X.sd = Math.sign((h.x - K.x) * F.u[0] + (h.z - K.z) * F.u[1]) || D.dir(t); X.mates = S.near(t, h, S.mode === 2 ? 5 : 9); const B = D.ball, o = B.owner; if (o) { B.owner = null; B.put(clamp(B.x, -FX(16.8), FX(16.8)), clamp(B.z, -FZ(10), FZ(10))); B.dead = true; } return X;
 }
 /** Leva o palco para a beira do campo, junto do treinador. */
 export function byBench(S, X) { const c = X.coach, x = c && c.i === COACH ? -2.7 : 2.7; X.F = { ...X.F, x, z: -BZ - 1.7, n: [0, 1], u: [1, 0], a: 0 }; X.K = { x, z: -BZ + 0.15 }; X.sd = Math.sign(X.h.x - x) || 1; return X; }

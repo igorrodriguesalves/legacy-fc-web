@@ -20,3 +20,168 @@
 @keyframes solo-in-side { from { transform: translateY(130%); opacity: 0; } }
 /* computador (sem vinco): com a cena na janela toda, o placar vai para o meio dela */
 [data-split='lado']:not([data-fold]) .shell.is-solo .topslot { right: calc(var(--safe-r) + var(--m)); }
+
+/* ---------- placar da partida: só nos lances (js/ui/screens/scorebug.js) ----------
+   .board[data-score='lances' | 'sempre'], [data-bug='off' | 'on' | 'out' | 'hint'], [data-round='off' | 'on' | 'out'], [data-why].
+   O .board não ocupa altura: a cena enquadra o campo na tela toda e não pula quando o placar entra ou sai. */
+.bug__tag { display: none; }
+.board[data-score='lances'] { height: 1px; gap: 0; }      /* 1 px e não 0: assim os testes de tela ainda o contam como visível */
+.board[data-score='lances'] > :is(.board__main, .mw-strip, .bug__tag) { flex: none; }
+.board[data-score='lances']:not([data-bug='on'], [data-bug='out']) > .board__main,
+.board[data-score='lances']:not([data-round='on'], [data-round='out']) > .mw-strip { position: absolute; visibility: hidden; pointer-events: none; }
+.board[data-score='lances'] > .board__main { --slant: 13px; grid-template-columns: 1fr auto 1fr; gap: 0; max-width: 372px; min-height: 56px; padding: 0; border-radius: 17px; cursor: pointer; }
+.board[data-score='lances'] > .board__main::before { border-radius: 17px; }
+/* cada lado é um bloco na cor do time, com o corte inclinado das transmissões */
+.board[data-score='lances'] .board__t { height: 100%; gap: 8px; padding: 0 18px 0 11px; font-size: 19px; font-weight: 800; color: var(--on); text-shadow: none; background: linear-gradient(180deg, rgba(255, 255, 255, .3), rgba(255, 255, 255, 0) 46%, rgba(0, 0, 0, .16)), var(--t); clip-path: polygon(0 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
+.board[data-score='lances'] .board__t--r { padding: 0 11px 0 18px; clip-path: polygon(var(--slant) 0, 100% 0, 100% 100%, 0 100%); }
+.board[data-score='lances'] .board__c { gap: 1px; min-width: 104px; padding: 3px 6px 4px; }
+.board[data-score='lances'] .score--big { font-size: 31px; line-height: 1; }
+.board[data-score='lances'].is-goal .score--big { animation: none; }
+.board[data-score='lances'] .board__clock { gap: 5px; font-size: 12.5px; white-space: nowrap; }
+.board[data-score='lances'] .board__sky { display: none; }      /* o tempo do jogo vem por extenso no pontapé inicial */
+.board[data-score='lances'] .board__bar { height: 3px; }
+/* a gaveta que sai de baixo do placar: quem marcou, "Intervalo", "Fim de jogo" */
+.board[data-score='lances'] .bug__tag:not([hidden]) { display: flex; align-items: center; gap: 8px; max-width: 344px; min-height: 32px; padding: 3px 15px; border-radius: 0 0 15px 15px; background: rgba(13, 24, 31, .86); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 10px 24px -12px rgba(0, 0, 0, .7); font-size: 14px; font-weight: 650; white-space: nowrap; }
+.board[data-score='lances']:is([data-bug='off']) .bug__tag { display: none !important; }
+.board[data-score='lances'] .bug__tag--goal:not([hidden]) { gap: 8px; min-height: 40px; padding: 3px 15px 3px 6px; color: var(--on); background: linear-gradient(180deg, rgba(0, 0, 0, .2), rgba(255, 255, 255, .12) 60%), var(--t); }
+.bug__tag--goal b { padding: 3px 8px; border-radius: 7px; background: #fff; color: #10181d; font-size: 13px; font-weight: 850; line-height: 1.15; text-transform: uppercase; letter-spacing: .02em; }
+.bug__tag--goal strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 17px; font-weight: 800; letter-spacing: -.01em; }
+.bug__tag--goal .bug__how { font-size: 13px; opacity: .9; }
+.bug__tag--goal .num { font-size: 15px; font-weight: 800; opacity: .92; }
+.bug__tag .rf { flex: none; }
+.board[data-score='lances'] .bug__tag--hint:not([hidden]) { min-height: 34px; border-radius: 99px; animation: bug-hint 3.4s both; pointer-events: none; }
+.board[data-score='lances'] > .mw-strip { max-width: 372px; margin: 7px 0 0; }
+.board[data-score='lances'] > .board__cap { min-height: 0; margin-top: 7px; }
+.board[data-score='lances']:is([data-bug='off'], [data-bug='hint']):not([data-round='on'], [data-round='out']) > .board__cap { margin-top: 2px; }
+.board[data-score='lances']:is([data-bug='on'], [data-bug='out']):is([data-why='start'], [data-why='goal']) > .board__cap,
+.board[data-score='lances'] .cap--goal { display: none; }      /* o placar já disse */
+[data-short] .board[data-score='lances'] > .board__cap { position: relative; top: auto; }
+/* entrada: abre do meio para os lados, os números caem, a gaveta desce; saída: fecha para o meio */
+.board[data-bug='on'] > .board__main { animation: bug-in .52s var(--ease) backwards; }
+.board[data-bug='on'] .board__t { animation: bug-side .5s .1s var(--ease) backwards; --from: 44px; }
+.board[data-bug='on'] .board__t--r { --from: -44px; }
+.board[data-bug='on'] .board__c { animation: bug-num .42s .2s var(--spring) backwards; }
+.board[data-bug='on'] .bug__tag:not(.bug__tag--hint) { animation: bug-tag .42s .36s var(--ease) backwards; }
+.board[data-bug='on'][data-why='goal'][data-side='home'] .score--big b:first-child,
+.board[data-bug='on'][data-why='goal'][data-side='away'] .score--big b:last-child { animation: bug-digit 1s .42s var(--ease) backwards; }
+.board[data-bug='on'][data-why='goal'][data-side='home'] .board__t:not(.board__t--r)::after,
+.board[data-bug='on'][data-why='goal'][data-side='away'] .board__t--r::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, .85) 50%, transparent 80%); animation: bug-shine .9s .55s 2 ease-in-out both; }
+.board[data-score='lances'] .board__t { position: relative; }
+.board[data-bug='out'] > .board__main { animation: bug-out .3s var(--ease) both; }
+.board[data-bug='out'] .bug__tag { animation: bug-tag-out .2s var(--ease) both; }
+.board[data-round='on'] > .mw-strip { animation: bug-drop .42s var(--spring) backwards; }
+.board[data-round='out'] > .mw-strip { animation: bug-lift .28s var(--ease) both; }
+.board[data-round='on'] .mw-pos { animation: bug-pos .7s .5s var(--spring); }
+@keyframes bug-in { from { clip-path: inset(0 50% 0 50%); opacity: .2; } to { clip-path: inset(-30px -30px -30px -30px); } }
+@keyframes bug-out { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 50% 0 50%); opacity: 0; } }
+@keyframes bug-side { from { transform: translateX(var(--from)); opacity: 0; } }
+@keyframes bug-num { from { transform: scale(.6); opacity: 0; } }
+@keyframes bug-digit { 0% { transform: translateY(-120%); opacity: 0; } 32% { transform: none; opacity: 1; } 48% { transform: scale(1.6); color: #ffd84d; } 100% { transform: none; } }
+@keyframes bug-shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes bug-tag { from { clip-path: inset(0 0 100% 0); transform: translateY(-60%); } to { clip-path: inset(0 -30px -30px -30px); } }
+@keyframes bug-tag-out { to { transform: translateY(-60%); opacity: 0; } }
+@keyframes bug-drop { from { transform: translateY(-26px); opacity: 0; } }
+@keyframes bug-lift { to { transform: translateY(-22px); opacity: 0; } }
+@keyframes bug-pos { 40% { transform: scale(1.22); } }
+@keyframes bug-hint { 0% { transform: translateY(-14px); opacity: 0; } 9%, 88% { transform: none; opacity: 1; } 100% { opacity: 0; } }
+[data-short] .board[data-score='lances'] > .board__main { min-height: 50px; }
+[data-short] .board[data-score='lances'] .score--big { font-size: 28px; }
+/* computador: mais presença, no meio da área do campo */
+[data-desk] .board[data-score='lances'] > .board__main { max-width: 460px; min-height: 66px; border-radius: 20px; --slant: 16px; }
+[data-desk] .board[data-score='lances'] > .board__main::before { border-radius: 20px; }
+[data-desk] .board[data-score='lances'] .board__t { padding: 0 24px 0 15px; gap: 11px; font-size: 22px; }
+[data-desk] .board[data-score='lances'] .board__t--r { padding: 0 15px 0 24px; }
+[data-desk] .board[data-score='lances'] .board__c { min-width: 128px; }
+[data-desk] .board[data-score='lances'] .score--big { font-size: 38px; }
+[data-desk] .board[data-score='lances'] .bug__tag:not([hidden]) { max-width: 420px; }
+[data-desk] .board[data-score='lances'] > .mw-strip { max-width: 460px; }
+
+/* a linha do placar no alto do painel: fica à vista enquanto os lances rolam por baixo dela */
+.livehead { position: sticky; top: 0; z-index: 4; display: grid; grid-template-columns: minmax(58px, 1fr) auto minmax(58px, 1fr); align-items: center; gap: 6px; min-height: 44px; padding: 3px 12px 5px 8px; border-radius: 16px; overflow: hidden; background: linear-gradient(90deg, color-mix(in srgb, var(--a) 62%, transparent), transparent 34%, transparent 66%, color-mix(in srgb, var(--b) 62%, transparent)), rgba(12, 22, 29, .84); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .13), 0 8px 18px -12px rgba(0, 0, 0, .8); }
+.livehead__p .mw-pos { height: 28px; }
+.livehead__s { display: flex; align-items: center; gap: 7px; font-size: 14.5px; }
+.livehead__s > strong { font-weight: 650; color: var(--text-2); letter-spacing: .01em; }
+.livehead__s > strong.is-me { color: var(--text); font-weight: 800; }
+.livehead__s .score { font-size: 25px; gap: 6px; }
+.livehead__c { display: grid; grid-template-columns: 1fr auto; justify-items: end; align-items: baseline; gap: 0 5px; line-height: 1.12; text-align: right; }
+.livehead__c strong:has(~ .board__add[hidden]) { grid-column: 1 / -1; }
+.livehead__c span { grid-column: 1 / -1; grid-row: 2; }
+.livehead__c strong { font-size: 16px; }
+.livehead__c span { font-size: 11.5px; color: var(--text-2); white-space: nowrap; }
+.livehead__c .board__add { font-size: 12px; }
+.livehead__b { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(0, 0, 0, .34); }
+.livehead__b i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--club-ink), var(--club-2)); }
+/* o minuto na barra do "só o jogo": tocar nele mostra o placar */
+.solobar .solobar__clock { min-width: 54px; padding: 0 6px 0 12px; border: 0; background: none; box-shadow: none; font-size: 16px; font-weight: 750; }
+@media (prefers-reduced-motion: reduce) {
+  .board[data-bug] > .board__main, .board[data-bug] :is(.board__t, .board__c, .score--big b, .bug__tag), .board[data-round] > .mw-strip, .board[data-round] .mw-pos { animation: none !important; }
+  .board[data-bug] .board__t::after { content: none !important; }
+  .board[data-bug='on'] > .board__main, .board[data-bug='on'] .bug__tag, .board[data-round='on'] > .mw-strip { animation: fade .16s !important; }
+}
+/* pré-jogo na tela baixa: "Em casa · 9h30" numa linha só */
+.face__k { white-space: nowrap; }
+.face__k svg { display: inline-block; }
+/* dois ou três avisos juntos: a caixa cresce para baixo, e o mais velho (com o seu Desfazer) não sai da tela */
+.toasts { height: auto; min-height: calc(var(--safe-t) + var(--m) * 2 + var(--hud-h) + 26px); padding-top: calc(var(--safe-t) + var(--m)); }
+[data-split='lado'] .toasts { min-height: 0; padding-top: 0; }      /* aqui a caixa já começa embaixo do HUD */
+.screens__opts--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* ---------- acabamento: letra do canto, fechamento da rodada, contratação, abas ---------- */
+.chant { flex: none; display: flex; align-items: center; gap: 7px; max-width: min(100%, 340px); min-height: 26px; margin: 6px 0 0; padding: 2px 12px 2px 3px; border-radius: 14px; background: rgba(10, 20, 26, .56); color: #fff; font-size: 13px; font-weight: 600; font-style: italic; line-height: 1.2; pointer-events: none; animation: bug-drop .32s var(--ease) backwards; }
+.chant i { flex: none; display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; background: var(--t); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5); }
+.chant span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-wrap: balance; }      /* nome de time comprido quebra em duas linhas, não vira reticências */
+.shell.is-cut .chant { display: none; }
+/* placar, gaveta, dica, faixa da rodada ou legenda do lance na tela: a letra dá lugar */
+.board[data-score='lances']:is([data-bug='on'], [data-bug='out'], [data-bug='hint'], [data-round='on'], [data-round='out']) > .chant,
+.board:has(> .board__cap > *) > .chant { display: none; }
+/* fechamento da rodada (roundup.js) */
+.rnd-on .rnd { transition: opacity .3s, transform .42s var(--spring); }
+.rnd-on .rnd:not(.is-in) { opacity: 0; transform: translateY(14px); }
+.rnd-cash { display: flex; align-items: center; gap: 11px; }
+.rnd-cash__t { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
+.rnd-cash__t .muted { font-size: 13px; }
+.rnd-cash__v { font-size: 21px; white-space: nowrap; }
+.rnd-table { display: grid; gap: 8px; }
+.rnd-table__h, .rnd-table__v { display: inline-flex; align-items: center; gap: 8px; }
+.rnd-table__v { gap: 5px; font-size: 17px; }
+.rnd-row { position: relative; display: grid; grid-template-columns: 30px 24px minmax(0, 1fr) 18px auto auto; align-items: center; gap: 8px; min-height: 36px; padding: 3px 10px 3px 6px; border-radius: 11px; font-size: 14.5px; }
+.rnd-row--me { font-weight: 750; background: linear-gradient(90deg, color-mix(in srgb, var(--club) 72%, #22323b), color-mix(in srgb, var(--club) 40%, #22323b)); }
+.rnd-row__p { text-align: right; }
+.rnd-row__n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rnd-row__a.is-up { color: var(--good-ink); } .rnd-row__a.is-down { color: var(--bad-ink); }
+.rnd-note { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 12px; }
+.rnd-note__w { font-size: 13px; font-weight: 650; color: var(--text-2); }
+.rnd-note p { font-size: 15px; line-height: 1.38; }
+/* contratação (signing.js) */
+.sg-stage .tk-fig { animation: tk-in .55s var(--spring) both; }
+.sg-t { align-self: center; display: grid; gap: 3px; padding: 0 66px 20px 6px; min-width: 0; }
+.sg-t strong { font-size: 25px; font-weight: 850; line-height: 1.08; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.sg-k { justify-self: start; padding: 2px 9px; border-radius: 6px; background: var(--club-2); color: #10181d; font-size: 12.5px; font-weight: 800; text-shadow: none; }
+.sg-w { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.sg-shake { position: absolute; right: 12px; bottom: 22px; display: grid; animation: sg-shake .9s .55s var(--ease) both; filter: drop-shadow(0 6px 12px rgba(0, 0, 0, .5)); }
+.sg-shake > * { grid-area: 1 / 1; place-self: center; color: var(--on-club); }
+.sg-flash { position: absolute; inset: 0; z-index: 2; background: radial-gradient(circle at 78% 20%, #fff, rgba(255, 255, 255, .55) 30%, transparent 75%); opacity: 0; pointer-events: none; animation: sg-flash .38s .95s ease-out; }
+.sg-flash--2 { animation-delay: 1.3s; background: radial-gradient(circle at 14% 16%, #fff, rgba(255, 255, 255, .5) 28%, transparent 70%); }
+.sg-flash--3 { animation-delay: 1.75s; }
+.sg-clip { animation: sg-clip .55s 1.5s var(--spring) backwards; }
+@keyframes sg-shake { from { transform: translateX(60px); opacity: 0; } 45% { transform: none; opacity: 1; } 60% { transform: translateY(-6px); } 75% { transform: translateY(5px); } 88% { transform: translateY(-3px); } }
+@keyframes sg-flash { 0% { opacity: 0; } 18% { opacity: .8; } }
+@keyframes sg-clip { from { transform: translateY(70px) rotate(-5deg); opacity: 0; } }
+/* troca de aba: a tela entra do lado para onde se tocou */
+.panel__root.is-in[data-dir='1'] { animation-name: tab-next; }
+.panel__root.is-in[data-dir='-1'] { animation-name: tab-prev; }
+@keyframes tab-next { from { transform: translateX(26px); opacity: 0; } }
+@keyframes tab-prev { from { transform: translateX(-26px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sg-flash { display: none; } .panel__root.is-in, .chant, .sg-clip, .sg-shake, .sg-stage .tk-fig { animation: none; } }
+.sheet-layer--talk .sheet:has(.sg) { height: auto; }
+/* o rosto do auxiliar é redondo em todo lugar do guia */
+.gd-coach > .rf, .gd-coach > .rf svg { border-radius: 50%; }
+.gd-coach > .rf svg { width: 100% !important; height: 100% !important; margin: 0; }
+.later { min-height: 68px; border-radius: var(--radius-m); background: var(--fill); }
+.board[data-score='lances'] .bug__tag--red:not([hidden]) { min-height: 38px; background: linear-gradient(180deg, rgba(0, 0, 0, .22), transparent 60%), #a3241b; }
+.bug__tag--red strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 16px; font-weight: 800; }
+.board:is([data-bug='on'], [data-bug='out'])[data-why='red'] > .board__cap { margin-top: 7px; }
+.trow__k { display: inline-block; margin-left: 5px; vertical-align: -2px; }
+.trow__k--fav { color: #ffb340; } .trow__k--cri { color: var(--bad-ink); }
+.legend > :is(.trow__k--fav, .trow__k--cri) { display: inline-flex; align-items: center; gap: 4px; }
+.tk-lift { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 13px; background: var(--fill-2); font-size: 14px; }

@@ -104,7 +104,8 @@ Todos os números estão em `js/sim/world-data.js`.
 | Lance polêmico | 33% | estilo do árbitro, clássico e decisão (+15% cada), vídeo |
 | Mosaico em casa | 4,5% | relação, instrumentos, clássico |
 | Sinalizador em casa | 7% | relação, regra do clube, lei |
-| Objeto, canto, invasão, briga em casa | 1,6%, 1,3%, 0,7%, 1,3% | tensão, clássico (×1,7), decisão (×1,35), divisão, público, regra da casa |
+| Briga em clássico ou jogo que decide (26/12, decisão do dono) | 20%, em casa ou fora | tensão e regra da casa; cai para um quinto se já houve uma na temporada e para a metade se houve na anterior |
+| Objeto, canto, invasão, briga em jogo comum, em casa | 1,6%, 1,3%, 0,7%, 1,3% | tensão, clássico (×1,7), decisão (×1,35), divisão, público, regra da casa |
 
 **Decisões** (`pendingEvent`): duas saídas, e três em `juiz:erro`, `torcida:cobranca` e na sentença com portões fechados. A segunda opção nunca cobra. Dividem o calendário `sim.lastEventWeek` com vestiário e comercial: o que pode esperar respeita as três semanas; assunto do jogo que acabou e sentença com prazo entram na hora e empurram os outros.
 
@@ -117,7 +118,7 @@ Todos os números estão em `js/sim/world-data.js`.
 | Polêmica em 1 jogo a cada 3 | 1 a cada 2,7 |
 | Erro que muda o placar, 1 a cada 8 a 10 | 1 a cada 8,8 (6,7 sem vídeo, perto de 15 com vídeo) |
 | Arquibancada, 1 a cada 4 a 6 jogos em casa, a maioria festa | 1 a cada 4,5; festa, 1 a cada 6,1 |
-| Briga rara | 1 a cada 56 jogos em casa |
+| Briga rara | 1 a cada 56 jogos em casa (antes da mudança de 26/12; ver abaixo) |
 | 1 ou 2 eventos de mundo por temporada | 1,47; nenhum em 4%, três em 6% |
 | Saldo perto de zero | pontos por jogo 0,00; erros a favor 678, contra 678; caixa −0,6% da receita; humor +1,9 por temporada |
 
@@ -137,6 +138,26 @@ Campanhas de 9 temporadas, antes e depois da ligação:
 | Apelão (24) | 5,5 → 4,2 | 33,0% → 35,4% | 0,63 → 1,04 |
 
 Parado e apelão subiram um pouco. São poucos acessos por lote, então a amostra não separa efeito de acaso; vale repetir na calibragem final.
+
+### Briga de torcida depois da mudança de 26/12
+
+`node tests/confusao-batch.mjs 10 6 f`: 360 temporadas pelo jogo real (60 por divisão), arquibancada neutra, respostas ao acaso. Antes: mesmo lote, com a regra antiga.
+
+| Divisão | Por temporada, antes | Por temporada, depois | Em clássico, depois (120 jogos) |
+| --- | --- | --- | --- |
+| Várzea | 0,20 | 0,57 | 15 |
+| Estadual | 0,18 | 0,42 | 13 |
+| Série D | 0,37 | 0,57 | 15 |
+| Série C | 0,37 | 0,65 | 15 |
+| Série B | 0,60 | 0,70 | 14 |
+| Série A | 0,92 | 0,92 | 17 |
+| Média | 0,44 | 0,64 | 12% dos clássicos |
+
+- Os 20% valem quando não houve briga recente; com o respiro (`CROWD_ODDS.brawlRest`), a média por clássico fica em 12%. Sem o respiro, a Várzea dava 0,88 por temporada (só ela foi medida assim).
+- Na Série A a maior parte vem do jogo comum: são 34 rodadas.
+- **Consequência proporcional.** Humor da torcida -3, reputação -1, torcida -0,5% (antes, -5, -2 e -1%). Na primeira, multa certa se condenado, e 25% de chance de setor fechado (ou de uma viagem sem torcida). Portões fechados só para quem teve outra briga nesta temporada ou na anterior.
+- O relatório da rodada ganhou a linha "Briga na arquibancada parou o jogo por N minutos".
+- A cena `trouble` foi conferida no jogo de verdade, com simulação, tela e cena (`dev/confusao-tomadas.js`, tomada `briga-de-torcida`): aparece no lance, para o jogo e fica na lista. Em 4× ou com as cenas desligadas não há cena de corte.
 
 ## 4. Lances que a partida emite
 

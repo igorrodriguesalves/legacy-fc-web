@@ -663,7 +663,7 @@ Direção do dono: "mais brando: quando distribuirmos, os jogadores não podem d
 
 ### Balanço final: regras (todas em dados de `js/sim/constants.js`, com teste em `tests/balanco.test.mjs`)
 
-- **Forma da liga** (`BALANCE.rivalEdge`, `rankTop`, `rankLow`): cada divisão tem um pelotão, do favorito ao último, em volta da força de mercado. A distância até o topo segura o ritmo de subida; o fundo é do tamanho de quem acabou de subir. `firstSeason` deixa os sete rivais da estreia um ponto abaixo da lista de `names.js`.
+- **Forma da liga** (`BALANCE.rivalEdge`, `rankTop`, `rankLow`): cada divisão tem um pelotão, do favorito ao último, em volta da força de mercado. A distância até o topo segura o ritmo de subida; o fundo é do tamanho de quem acabou de subir. `firstSeason` deixa os sete rivais da estreia dois pontos abaixo da lista de `names.js`: a média deles fica em 32,8 contra 31 do seu time no primeiro dia, e o básico vence 42% na 1ª temporada (com um ponto vencia 37%, menos do que nas temporadas seguintes).
 - **Favoritos** (`favorites`, `favoriteStep`): em toda temporada os 2 a 6 rivais mais fortes ficam, no mínimo, no topo do pelotão (`team.favorite`). A liga não amolece com o tempo. Na Série A são seis, colados uns nos outros: o título tem vários candidatos.
 - **Clubes em crise** (`crisisClubs`, `crisisDrop`): em toda temporada com queda, um clube a mais do que os que caem chega em crise, abaixo do pelotão (`team.crisis`). A virada anuncia quem são ("Em crise no Estadual: …") e o olheiro avisa. Só cai quem ficar atrás deles. Quem sobe junto com você chega no fundo (`comeUp`); quem cai junto vira favorito (`comeDown`).
 - **Perseguição na Série A** (`titleChase`, `state.sim.titleHeat`): cada título seu soma 2 pontos aos favoritos; temporada sem título tira 1; teto de 6,5 (o primeiro favorito chega a 99). O centro e o fundo da tabela não mudam. A virada avisa ("O título mexeu com a Série A: …").
@@ -699,24 +699,26 @@ debtInfo(state) → { level: 'ok' | 'red' | 'warn' | 'bailout' | 'embargo' | 'sa
 
 ### Balanço final: resultados
 
-Medição: `tools/balanco/painel.mjs` (uso em `tools/balanco/LEIA.md`); retratos em `out/balanco/antes.md` e `out/balanco/depois.md`. Os números desta tabela são atualizados a cada lote de confirmação.
+Medição: `tools/balanco/painel.mjs` (uso em `tools/balanco/LEIA.md`); retratos em `out/balanco/antes.md` e `out/balanco/depois.md`. Coluna "Depois": lote principal (40 campanhas de 12 temporadas), Estadual (96 de 5), alavancas e redes medidos em 25/12 entre 23:43 e 00:22, com a regra do sem clube e `firstSeason: -1`; lote de 30 temporadas refeito em 26/12 às 00:50 com o estado final (`firstSeason: -2`, o mesmo da candidata 2).
 
-| Medida | Antes (20:35) | Depois (lote de confirmação, 23:08) | Meta |
+| Medida | Antes (25/12, 20:35) | Depois | Meta |
 | --- | --- | --- | --- |
-| Bate-volta do básico | 48,8% (Estadual 51%) | 1,3% (2 em 158); Estadual 3,7% (5 em 135); D, C, B e A 0% | até 10% |
-| Bate-volta do dedicado | 22,7% (Estadual 36%) | 0,3% (1 em 387) | até 3% |
-| Bate-volta do parado | 75% | 7,4% (9 em 121); com o clube do dedicado, de 3% a 23% | até 30 a 35% |
-| Temporadas por acesso: dedicado, básico, parado, apelão | 2,19; 3,24; 12,5; 5,9 | 1,90; 2,70; 8,0; 4,2 | 1,8 a 2,3; 2,5 a 3,2; 6 a 9; apelão atrás do básico |
-| Vitórias do básico na Várzea | 49,6% | 47,1% | acima de 45% |
-| Posição do básico no 1º ano: Estadual, D, C, B, A | 7,9 de 10; 8,9 de 12; sem dados acima | 5,3 de 10; 4,7 de 12; 5,1 de 14; 6,1 de 16; 9,2 de 18 | meio da tabela ou acima |
-| Reforçar no 1º ano de Estadual (mesmo clube, mesma liga): vitórias do básico e do parado | 24,6% e 24,0% | 40,6% e 29,7%; bate-volta 0% e 18% | diferença nítida |
-| Depois de uma queda forçada, volta em até 2 temporadas (básico e dedicado) | sem medida | 94% a 100%; ninguém termina no vermelho | sem espiral |
-| Série A depois de 10 temporadas, bem administrado (dedicado): campeão; folha sobre receita; caixa mediano; elenco | 69%; 1,64; -R$ 413 mi; 15 | 49%; 1,07; +R$ 50 mi; 18,5 | disputado e no azul |
-| Série A depois de 10 temporadas, mal administrado (gastador) e básico: campeão; temporadas no vermelho | sem medida | 45% e 19%; 57% e 59%, com dívida que não passa de 10 semanas de folha | consequência gradual |
-| Maior vaquinha | R$ 329,6 mi | R$ 4,0 mi | pequena |
-| Alavancas do dedicado (parte do ganho sobre o básico): tática, conversa, rodízio, entrosamento | 36%, 20%, 37%, 30% | 40%, 36%, 25%, 23%; acertar a tecla da conversa vale de 10% a 14% | nenhuma domina |
-| Duração, dedicado: chega à Série A; 1º título; começa o Templo | sem medida | temporada 10 (206 rodadas); 12 (296); 16 (428) | bem mais longa que a primeira versão |
-| Duração, básico: chega à Série A; 1º título | sem medida | temporada 15 (294 rodadas); 18 (456) | |
+| Bate-volta do básico | 48,8% (Estadual 51%) | 2,4% (7 em 288); Estadual 4,4% (6 em 135); Série C 1 em 40; D, B e A 0% | até 10% |
+| Bate-volta do dedicado | 22,7% (Estadual 36%) | 0,3% (1 em 384) | até 3% |
+| Bate-volta do parado | 75% | 6,4% (7 em 109); com o clube do dedicado, de 0% a 23% | até 30 a 35% |
+| Temporadas por acesso: dedicado, básico, parado, apelão | 2,19; 3,24; 12,5; 5,9 | 1,93; 2,64; 8,7; 4,8. No lote de 30 temporadas, estado final: 1,83 e 2,60 | 1,8 a 2,3; 2,5 a 3,2; 6 a 9; apelão atrás do básico |
+| Vitórias do básico na Várzea | 49,6% | de 44% a 47% conforme o lote (45% no conjunto); 1ª temporada 42% no estado final (37% antes do último ajuste) | acima de 45%: na linha, sem folga |
+| Posição do básico no 1º ano: Estadual, D, C, B, A | 7,9 de 10; 8,9 de 12; sem dados acima | 5,2 de 10; 4,6 de 12; 5,0 de 14; 6,4 de 16; 7,6 de 18 | meio da tabela ou acima |
+| Reforçar no 1º ano de Estadual (mesmo clube, mesma liga): vitórias do básico e do parado | 24,6% e 24,0% | 38,3% e 30,1%; bate-volta 0% e 15% | diferença nítida |
+| Depois de uma queda forçada, volta em até 2 temporadas (básico e dedicado) | sem medida | 95% a 100%; ninguém termina no vermelho | sem espiral |
+| Série A depois de 10 temporadas, bem administrado (dedicado): campeão; folha sobre receita; caixa mediano; elenco | 69%; 1,64; -R$ 413 mi; 15 | 49%; 1,09; +R$ 46 mi; 18,7 | disputado e no azul |
+| Série A depois de 10 temporadas, mal administrado (gastador) e básico: campeão; temporadas no vermelho | sem medida | 42% e 14%; 46% e 52%, com dívida que não passa de umas 12 semanas de folha | consequência gradual |
+| Maior vaquinha | R$ 329,6 mi | R$ 4,1 mi | pequena |
+| Alavancas do dedicado (parte do ganho sobre o básico): tática, conversa, rodízio, entrosamento | 36%, 20%, 37%, 30% | 38%, 37%, 25%, 25%; acertar a tecla da conversa vale de 10% a 14% | nenhuma domina |
+| Duração, dedicado: chega à Série A; 1º título; começa o Templo | sem medida | temporada 10 (206 rodadas); 12 (292); 16 (416) | bem mais longa que a primeira versão |
+| Duração, básico: chega à Série A; 1º título; Templo | sem medida | temporada 14 (294 rodadas); 18 (464); não começa em 30 temporadas | |
+
+Na linha ou fora da meta: vitórias do básico na Várzea (44% a 47%); ritmo do dedicado no lote de 30 temporadas (1,83, perto do piso de 1,8); o dedicado ainda vence 49% dos títulos da Série A depois de dez temporadas (os favoritos já batem no teto de força 99); o gastador vence 42% mesmo endividado em 46% das temporadas; só quem cuida da folha junta os R$ 180 mi do estádio de 100 mil.
 
 ## 10.5 Troca e escalação (adendo): consultas puras, sem conta na tela
 
@@ -1258,3 +1260,63 @@ Módulo puro (sem Three.js, sem DOM), fonte única de medidas da partida.
 ## 23.3 Donos
 
 ESCALA: `scale.js`, `layout.js`, `stadium-turf.js`, `stadium-field.js`, `stadium-goal.js`, `ball.js`, `director/{ballsim,director,plays,brain,const,squad,shots}.js`, `docs/ESCALA.md`, `dev/escala.html`, `tools/prova-escala.mjs`. Estádios: ESTÁDIO-ESCALA. Torcida: FESTA. Câmera: CÂMERA-TV. Lances decisivos: LANCE-DECISIVO. Céu e luz: CLIMA. Beira do campo: DIA DE JOGO e MASCOTE-BEIRA. Ajuste na tela: POLIMENTO-UI.
+
+## 23.4 Corte para o lance, cenário da partida e provas
+
+- **Corte para o lance** (só na proporção real): para um lance narrado durar o mesmo que hoje num campo de 105 m, ele começa perto. Se a bola está a mais de 24 m do ponto de armação, ou com o adversário, o diretor corta: os dois times aparecem armados em volta de quem leva a bola (`closeIn`, em `director/plays.js`). Bola parada também começa armada (`D.closeUp`). O aviso é `D.cam.cut` (um contador que muda no instante do corte) e `D.onCut(n)`; a gravação do replay recomeça ali. A câmera de TV trata como corte seco (`tv.cuts = true` quando ela mesma cuidar; enquanto não, a `Match` faz o salto). Quem mede velocidade ou pé no chão quadro a quadro zera a medida no corte.
+- **Estádio da partida**: `makeStadium(mats, lv, look, { ..., real })` com `real = scale.real && modo === 'match'`; o que volta traz `real: true`. A maquete do clube continua sendo o estádio miniatura. Durante a partida, lote, prédios do clube, cidade e postes do lote são ampliados `ENTORNO` vezes em volta do centro do estádio e descem meio metro (`proportion()` em `js/scene/index.js`); o sol e o quadro da sombra acompanham.
+- **Lugares da torcida** (acordo ESTÁDIO-ESCALA × TORCIDA-ESCALA): `stadium.spots.sectors = [{ id, x, y, z, ry, w, rows, step, rise, seat, away, org, roof, stand }]`, descrito em `docs/ESCALA.md`.
+- **Ganchos para a câmera**: `ball.setBoost(k)` (realce só visual da bola, k de 1 a 3; física e contato com o pé não mudam; volta a 1 em `Match.stop()`); `match.tv.venue = { level, cam: { x, y, z } }`, gravado em `Match.start()` a partir de `stadium.spots.tv` (`null` no estádio antigo); pontes de borda `EX(u)` e `EZ(v)` em `director/const.js` para cena colada no canto, na área ou na lateral.
+- **Provas**: `node tools/prova-escala.mjs [--base=<árvore de antes>]` (régua, limites de gente e de bola, desfecho de todos os lances, ritmo antes e depois, antiga idêntica); `ESCALA=real` na frente de `tools/prova-jogo.mjs`, `tools/camera-check.mjs` e `tools/filmar.py`; `?escala=real` em `dev/escala.html`, `dev/lances.html` e no jogo; `python3 tools/e2e.py ... --consulta '?escala=real'`.
+
+---
+
+# 24. Briga em campo e confusão no apito final (v2.1)
+
+Pedido do Igor (26/12): "alguns eventos de briga entre jogadores, vai dar expulsão, mas adicione uma no final da partida que pode sair todo mundo expulso". Dona: frente CONFUSÃO. Regra em `js/sim/fights.js`, números e frases em `js/sim/fight-data.js`, ganchos em `js/sim/bans.js`, teste em `tests/confusao.test.mjs`, lote em `tests/confusao-batch.mjs`.
+
+## 24.1 Regra
+
+- **Sorteio próprio** (`stream` da semente, temporada e rodada): nada gasta `state.rng`. A conta é a mesma para os dois lados.
+- **Briga no jogo.** Depois de cada lance, `fightStep` olha a fagulha (falta dura, cartão, choque, gol, escanteio, erro do juiz que ficou de pé) e multiplica pelo pavio dos dois, clássico, decisão, reencontro de quem já brigou na temporada, clima da torcida, minuto, placar, faltas do jogo e estilo do árbitro. Um ou dois vermelhos e até dois amarelos. No máximo uma por jogo; ninguém fica com menos de 9 em campo por causa dela.
+- **Pavio.** No elenco, vem da personalidade (pavio curto ×2,6; profissional ×0,45), de moral baixa e de multa recente (metade por 10 rodadas). O adversário tem pavio fixo por temporada, tirado da semente.
+- **Confusão no apito final.** `stormAtWhistle` pendura a confusão no lance `fulltime`, que continua sendo o último. Pesa clássico, decisão, gol decisivo no fim, erro do juiz, briga no jogo e provocação. O placar não muda. No máximo uma por temporada; a seguinte fica mais rara. Tamanhos: `small` (3 ou 4 expulsos), `mid` (5 a 7), `big` (8 a 12) e `all` (todos os que estavam em campo).
+- **Menos de 7 em condições de jogo** (vermelho ou lesão): o juiz encerra a partida naquele minuto, e vale o placar que estava (`event.short`: lado que ficou sem gente).
+- **Ganchos.** Quem briga no jogo ou começa a confusão pega 2 rodadas; quem entrou no bolo, 1. O tribunal pode somar 1 ou 2 depois. Quando faltaria gente (menos de 13 aptos na confusão, 11 na briga, setor desfalcado ou goleiro único), o gancho espera na fila e é cumprido quando os outros voltam. Na virada da temporada, o que faltava da confusão é perdoado; o processo no tribunal continua.
+- **Consequência.** Multa ao clube, moral e laços (comprar a briga do companheiro aproxima), confiança da diretoria (nunca empurra abaixo de 25), torcida, imprensa e dilema `briga:punir` ou `briga:geral`: multar, bancar ou recorrer. O adversário que perde jogador perde fase.
+- **Os outros jogos da rodada** também têm briga, com a conta resumida; sai em notícia e avisa quando é o seu próximo adversário.
+
+## 24.2 Formato
+
+```js
+event = { type: 'red', kind: 'fight:foul' | 'fight:goal' | 'fight:corner' | 'fight:talk', side, playerId, playerName, incident }   // o vermelho principal
+event = { type: 'fulltime', kind: null, incident }                                                                                  // confusão no apito
+incident = { minute, kind, side, favors: null, stops, text,
+  duo: [ { side, playerId, playerName }, … ],                                   // os dois do começo, um de cada time
+  cards: [ { side, playerId, playerName, color: 'red' | 'yellow', role: 'start' | 'answer' | 'join', bench? } ],
+  buddy, again, saved?,                                                         // comprou a briga de um companheiro; reencontro; quem foi defendido
+  size, why, count }                                                            // só em 'fight:final'
+```
+
+**Quem conta cartão lê `matchCards(state)`**, e não o tipo do lance: uma briga dá mais de um cartão no mesmo evento.
+
+## 24.3 Consultas (puras)
+
+```js
+matchCards(state)          → [ { minute, side, playerId, name, color, second, fight, final } ]
+suspensionInfo(state, id)  → { games, why, waiting, text } | null        // waiting: rodadas que ele ainda cumpre quando chegar a vez
+suspensions(state)         → [ { playerId, nick, games, why, waiting, text } ]
+fightRisk(state)           → { level: 'frio' | 'morno' | 'quente' | 'fervendo', text, reasons, hotheads } | null
+```
+
+`player.suspendedFor` guarda o motivo do gancho; `world.facts.fights` traz as brigas dos outros jogos; `squadReport` ganhou o recado `hot`. Internos: `state.sim.fights` e `match.sim.fight`.
+
+## 24.4 Cena e som
+
+Cenas de corte `clash` (briga no jogo) e `melee` (confusão, antes de os times descerem; os expulsos entram no túnel primeiro), em `js/scene/cutscenes-fight.js`, com gestos de `moves-fight.js`. É maquete: empurrão, peito com peito, agarrão de camisa, turma do deixa-disso; ninguém acerta soco, cai ou se machuca. Sem o módulo, a expulsão sai como cartão comum e o apito segue direto. Cues: `incident` com `kind: 'fight:*'`, `card`, `whistle`. Prova sem navegador: `node tools/prova-confusao.mjs` (e com `ESCALA=real`).
+
+Memória do clube: a confusão no apito guarda o jogo em `state.legacy.games` com `k: 'brawl'` e `x` igual ao número de vermelhos (até três; título, acesso, queda, primeira vitória e casa nova têm preferência).
+
+## 24.5 Briga de torcida
+
+Decisão de 26/12: 20% por clássico e por jogo que decide (`CROWD_ODDS.brawlBig`), menos quando já houve uma na temporada ou na anterior (`brawlRest`). Portões fechados só para o reincidente (`COURT_RULES['crowd:brawl'].again`). Números medidos em `docs/EVENTOS.md`, seção 3.

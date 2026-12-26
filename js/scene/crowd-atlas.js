@@ -14,7 +14,7 @@ const T = WEAR.tee, S = WEAR.shorts, W = { m: {}, cap: { hat: HAT.cap }, f: { bo
 const LIST = [
   ['sit', 'sit', 0.2, W.m], ['sit2', 'sit-lean', 0.4, W.f], ['sit3', 'sit-cross', 0.1, W.cap], ['sitA', 'sit-clap', 0, W.tail], ['sitB', 'sit-clap', 0.5, W.tail], ['sitSad', 'sit-hold', 0.3, W.bald],
   ['idle', 'idle', 0.15, W.beard], ['hips', 'hips', 0.6, W.f], ['cross', 'cross', 0.3, W.bald],
-  ['clapA', 'clap', 0, W.sh], ['clapB', 'clap', 0.5, W.sh], ['upA', 'clap-over', 0, W.f], ['upB', 'clap-over', 0.5, W.f], ['armA', 'sing-arm', 0, W.cap], ['armB', 'sing-arm', 0.5, W.cap],
+  ['clapA', 'clap', 0, W.sh], ['clapB', 'clap', 0.5, W.sh], ['upA', 'sing-both', 0, W.f], ['upB', 'hands-wave', 0.3, W.f], ['armA', 'sing-arm', 0, W.cap], ['armB', 'sing-arm', 0.5, W.cap],
   ['jump', 'jump', 0.5, W.shf], ['fist', 'jump-fist', 0.5, W.afro], ['roar', 'roar-up', 0.4, W.beard], ['hold', 'hold', 0.3, W.m], ['down', 'down', 0.3, W.cap],
   ['booA', 'boo', 0.2, W.beard], ['booB', 'open-arms', 0.5, W.bald], ['scarf', 'scarf', 0.3, W.tail], ['film', 'film-up', 0.3, W.bucket],
 ];
@@ -37,8 +37,8 @@ export class Atlas {
   get density() { return this.px / COLS / CELL.w; }
   /** Fotografa tudo. Pode ser chamado no meio de um quadro (onBeforeRender): guarda e devolve o alvo do desenho. */
   bake(renderer) {
-    if (this.done) return; const n = POSES * VIEWS, g = nearGeo(), v4 = () => new THREE.Vector4(), D = Math.PI / 180;
-    const U = { uClips: { value: clipTexture() }, uT: { value: 100 }, uBeat: { value: 0 }, uMosaic: { value: 0 }, uCalm: { value: 0 }, uP: { value: [v4(), v4(), v4()] }, uHole: { value: v4() }, uHoleU: { value: new THREE.Vector4(1, 0, 0, 1) }, uHole2: { value: v4() }, uCover: { value: new THREE.Vector4(1, 0, 0, -1) }, uCover2: { value: new THREE.Vector4(-1, 0, 0, 0) }, uCard: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] } };
+    if (this.done) return; const n = POSES * VIEWS, g = nearGeo(), v4 = () => new THREE.Vector4(0, 0, 0, 0), D = Math.PI / 180;
+    const U = { uClips: { value: clipTexture() }, uT: { value: 100 }, uBeat: { value: 0 }, uMosaic: { value: 0 }, uIn: { value: 2 }, uCalm: { value: 0 }, uP: { value: [v4(), v4(), v4()] }, uHole: { value: v4() }, uHoleU: { value: new THREE.Vector4(1, 0, 0, 1) }, uHole2: { value: v4() }, uCover: { value: new THREE.Vector4(1, 0, 0, -1) }, uCover2: { value: new THREE.Vector4(-1, 0, 0, 0) }, uCard: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color()] } };
     for (const p of U.uP.value) p.z = 1; // parados: sem o balanço de cada um
     const mat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, toneMapped: false }), L = new Layer(g, mat, n, 'retrato'), M = new THREE.Matrix4(), R = new THREE.Matrix4(), Y = new THREE.Matrix4();
     for (let p = 0; p < POSES; p++) for (let a = 0; a < AZ.length; a++) for (let e = 0; e < EL.length; e++) {

@@ -1,6 +1,7 @@
 // Guia do jogador: primeiros passos, dica do auxiliar, manual do treinador e ajuda no lugar.
 // Nada aqui decide regra: tudo é lido do estado e das consultas de ctx.sim. O que a simulação ainda não tem não aparece.
 // As preferências ficam no aparelho, fora do save, como as do som e as da tela.
+import { staffFace } from '../portrait.js';
 import { h, s, icon, duo, money, moneyFull, openSheet, toast, meter, has, ask } from '../kit.js';
 
 // ---------- preferências ----------
@@ -437,6 +438,8 @@ function spend(ctx, id) { notes(ctx).spent[id] = ctx.state.stats.played; remembe
 const TONE = { bad: '#ff5a4f', warn: '#ff9f2e', info: '#3f97ff', good: '#35c766' };
 /** O auxiliar: boné do clube, bigode grisalho e apito no peito. O fundo leva a cor do recado. */
 export function coachFace(ctx, kind, size = 54) {
+  const me = staffFace(ctx.sim.staffFor?.(ctx.state, 'advice'), { size, mood: { warn: 'serious', bad: 'upset' }[kind] || 'happy' });      // o mesmo rosto da gente do clube (docs/ROSTOS.md); save sem ela fica com o desenho abaixo
+  if (me) return h('span', { class: 'gd-coach', 'aria-hidden': 'true' }, me);
   const { primary, secondary } = ctx.state.club.colors, tone = TONE[kind] || TONE.info, id = 'gdc' + kind;
   return h('span', { class: 'gd-coach', 'aria-hidden': 'true' }, s('svg', { width: size, height: size, viewBox: '0 0 64 64' },
     s('defs', null, s('clipPath', { id }, s('circle', { cx: 32, cy: 32, r: 31 })),
@@ -618,7 +621,7 @@ const TOPICS = [
       ['activity', 'Ritmo de jogo', 'Sobe jogando e cai parado. Quem volta de lesão precisa de minutos antes de render tudo.'],
       ['bed', 'Descanso', 'Uma semana leve devolve energia. Repetida, tira ritmo de jogo: o time entra inteiro e frio.'],
       ['cross', 'Lesão', 'O risco cresce com o cansaço. O departamento médico reduz o risco e o tempo parado.'],
-      ['rectangle-vertical', 'Cartões', 'Três amarelos no campeonato tiram o jogador da rodada seguinte. Quem é expulso também fica fora.'],
+      ['rectangle-vertical', 'Cartões', 'Três amarelos no campeonato tiram o jogador da rodada seguinte. Expulso perde uma, e quem começa briga perde duas.'],
     ],
     example: 'Tirar três titulares no intervalo, com o jogo resolvido, já muda a energia da semana seguinte.', go: ['squad:training', 'Ver o treino'] },
 

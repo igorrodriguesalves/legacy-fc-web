@@ -589,7 +589,7 @@ test('dilemas: no máximo um a cada 3 semanas, com as duas respostas funcionando
         const e = s.pendingEvent;
         if (!e) continue;
         // Assunto do jogo que acabou ou do tribunal tem prazo e entra na hora; o resto espera três semanas. Só o mundo vivo tem terceira saída.
-        const world = /^(torcida|juiz):/.test(e.id);
+        const world = /^(torcida|juiz|briga):/.test(e.id);
         if (!world) assert.ok(week - last >= 3, `${e.id} depois de ${week - last}`);
         last = week;
         assert.ok(e.options.length === 2 || (world && e.options.length === 3));

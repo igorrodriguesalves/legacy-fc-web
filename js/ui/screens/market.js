@@ -1,4 +1,5 @@
 // Mercado: jogadores à venda, comparação com o elenco e contratação.
+import { signingScene } from './signing.js';
 import { h, icon, duo, money, moneyFull, openSheet, toast, ovrBadge, posBadge, meter, emptyState, has, POS_LABEL } from '../kit.js';
 import { POS_NAME, nickOf, years, potential, potentialPill, stars, shirt, segmented, redraw, openSquadTab } from './squad.js';
 import { tipFor } from './guide.js';
@@ -81,7 +82,7 @@ function offerSheet(ctx, id) {
           if (!r.ok) { toast(r.reason, 'warn'); return; }
           sheet.close();
           ctx.commit();
-          toast(`${nickOf(p)} assinou com o clube`, 'good');
+          try { signingScene(ctx, r); } catch (err) { console.error(err); toast(`${nickOf(p)} assinou com o clube`, 'good'); }
         });
         return false;
       },

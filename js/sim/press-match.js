@@ -49,6 +49,8 @@ export function angles(f, stance = 0) {
   add('ref:against', f.swing < 0 && f.diff <= 0, 4);
   add('ref:for', f.swing > 0 && f.diff >= 0 && f.diff <= 1, 3);
   add('brawl', f.brawl, 4);
+  add('fight', f.fight && !f.storm, 3.2);
+  add('storm', f.storm, f.stormBig ? 14 : 9);
   add('closed', f.closed, 3);
   return out;
 }
@@ -71,7 +73,7 @@ function line(state, rng, name, blocks, f, outlet, taken = [], own = 0.68) {
 
 // Leitura do mesmo resultado: quem gosta do clube vê o copo cheio, quem não gosta vê o vazio.
 function moodOf(f, tag, stance) {
-  const base = tag === 'W:big' ? 2 : tag === 'L:big' ? -2 : tag === 'W:flat' || tag === 'L:kind' || tag === 'ref:against' || tag === 'ref:for' ? 0 : tag === 'brawl' ? -2
+  const base = tag === 'W:big' ? 2 : tag === 'L:big' ? -2 : tag === 'W:flat' || tag === 'L:kind' || tag === 'ref:against' || tag === 'ref:for' ? 0 : tag === 'brawl' ? -2 : tag === 'storm' ? -1
     : f.result === 'W' ? (f.derby ? 2 : 1) : f.result === 'L' ? (f.derby || f.losses >= 3 ? -2 : -1) : tag === 'D:lost' || tag === 'D:bad' ? -1 : tag === 'D:saved' || tag === 'D:good' ? 1 : f.lost || f.fav ? -1 : f.dog || f.saved ? 1 : 0;
   const lean = stance >= 40 ? 1 : stance <= -40 ? -1 : 0;
   if (f.result === 'W') return Math.max(0, base + lean);
@@ -96,7 +98,7 @@ export function noteFor(state, rng, row, f) {
   const facts = { ...row, saves: f.saves, ga: f.ga };
   const N = GRADE_NOTES;
   const level = row.grade >= 7 ? 'top' : row.grade >= 5.5 ? 'ok' : 'bad';
-  const [key, pool] = row.red ? ['red', N.red] : row.penalty ? ['penalty', N.penalty] : row.hurt ? ['hurt', N.hurt]
+  const [key, pool] = row.storm ? ['storm', N.storm] : row.red ? ['red', N.red] : row.penalty ? ['penalty', N.penalty] : row.hurt ? ['hurt', N.hurt]
     : row.scored ? [`scorer:${level}`, N.scorer[level]]
       : row.kid && row.grade >= 6.5 ? ['kid', N.kid] : row.sub && row.minutes < 45 && level !== 'bad' ? ['sub', N.sub]
         : row.pos === 'GK' ? [`gk:${level}`, N.gk[level]] : [`${row.pos}:${level}`, N[row.pos][level]];
@@ -110,7 +112,7 @@ export function matchStories(state, f, rng) {
   const signed = [];
   const ids = [];
   const moods = [];
-  const hot = f.derby || !!f.decisive || Math.abs(f.diff) >= 3 || f.brawl || f.swing !== 0;
+  const hot = f.derby || !!f.decisive || Math.abs(f.diff) >= 3 || f.brawl || f.storm || f.swing !== 0;
   const post = (outlet, story) => {
     const s = publish(state, { outletId: outlet.id, hot, ...story });
     ids.push(s.id);

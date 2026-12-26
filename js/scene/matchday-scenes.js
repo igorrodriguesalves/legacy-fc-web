@@ -1,17 +1,18 @@
 // Dia de jogo, os roteiros (docs/DIA-DE-JOGO.md; contrato, seção 23): o que cerca a partida. Antes: a rua, a catraca, o ônibus e o aquecimento com a
-// arquibancada enchendo. Intervalo: irrigadores, reservas aquecendo, telão. Depois: troca de camisa, vaia ou aplauso, volta olímpica. Cerimônias:
+// arquibancada enchendo. O intervalo e a saída pelo túnel são de matchday-break.js e matchday-walk.js. Depois: troca de camisa, vaia ou aplauso, volta olímpica. Cerimônias:
 // título, acesso e queda. Nada aqui refaz o que já existe (entrada, cara ou coroa, foto, roda, bênção, cumprimentos, banho, taça): as cenas da casa
 // são embrulhadas, e o que é novo entra antes ou depois delas. Módulo puro, sem Three.js nem DOM: roda no node com StubActors (dev/dia-de-jogo.mjs).
 // Toda posição sai da régua (matchday-rule.js) e dos pontos do estádio; o que é de corpo (fila, roda, abraço, close) multiplica por U.b.
 import { REF, AS1, AS2, SPARE, EXTRA, COACH, DOC, AUX, AUX2, FAN, clamp } from './director/const.js';
 import { shot, low, fans, view } from './director/shots.js';
 import { rule, inside, around, ceremonySpots } from './matchday-rule.js';
+import { leave } from './matchday-walk.js';
 
 /** Registro de gestos e poses do elenco, para escolher entre os que existem. Sem ele (testes), vale o primeiro nome. */
 const REG = await import('./actors-moves.js').catch(() => null);
 const PI = Math.PI, ang = (a, b) => Math.atan2(b.x - a.x, b.z - a.z), side = (t) => (t ? 'away' : 'home');
 /** O que liga os roteiros à parte desenhada (matchday.js) e o que cada jogo já mostrou, para não repetir. `on`: cada bloco desliga sozinho. */
-export const DAY = { hooks: null, memo: { pre: 0, swap: 0, half: 0 }, on: { before: true, half: true, after: true, ceremony: true } };
+export const DAY = { hooks: null, memo: { pre: 0, swap: 0 }, on: { before: true, after: true, ceremony: true } };
 /** Pedido à parte desenhada (rua, palco, bolas a mais, torcida entrando). Sem ela (testes, falha na carga), devolve null e a cena segue. */
 const amb = (name, ...a) => { try { return DAY.hooks?.[name]?.(...a) ?? null; } catch (e) { console.warn('Dia de jogo:', e?.message || e); return null; } };
 /** Aviso de cada momento do ritual: { type: 'day', what, ... }. Som, mascote, festa e telas ouvem. */
@@ -95,43 +96,25 @@ function* warmup(S, X, U, big) {
 }
 
 // =====================================================================================================================
-// INTERVALO
-// =====================================================================================================================
-/** Um quadro só, depois que os times desceram: irrigadores ligados, reservas trotando com o preparador e o telão (ou o radinho) dando a rodada. Só em 1×. */
-function* interval(S, X) {
-  const { D, M } = S; if (!DAY.on.half || !S.full) return; const U = rule(), b = U.b, my = M.my, sb = my ? 1 : -1, z = U.warm ? -U.warm.z : -U.bz + 1.5 * b, xc = U.warm ? U.warm.x : U.gx * 0.4, K = [SPARE, SPARE + 1, SPARE + 2], q = X.day = { extras: [] };
-  const subs = K.map((i) => extra(S, i, 'sub', my)).filter(Boolean), pf = extra(S, AUX, 'staff', my); q.extras.push(...subs, pf); for (const p of D.P) if (p.i <= AS2 && !p.out) { p.task = null; D.actors.setActive(p.i, false); }      // os times já estão no vestiário
-  subs.forEach((p, k) => { const x0 = sb * (xc - 5 * b + k * 1.25 * b); set(S, p, x0, z + (k % 2) * 0.5 * b, sb * PI / 2, 'warm'); S.go(p, x0 + sb * 9 * b, z + (k % 2) * 0.5 * b, U.V.jog * 0.9, { free: true }); });
-  if (pf) { const x0 = sb * (xc - 6.5 * b); S.put(pf, x0, z + 1.1 * b, sb * PI / 2, 'play'); S.go(pf, x0 + sb * 8 * b, z + 1.1 * b, U.V.jog * 0.8, { free: true }); D.at(0.4, () => actAny(S, pf, ['c-clap', 'c-count', 'coach-push-up'], {}, 0)); }
-  D.warm(0.5); amb('break', true); const sc = amb('screen'), see = [[sb * (xc + 7 * b), 0, z - 0.5 * b], [sb * (xc - 9 * b), 0, z], [sb * U.gx * 0.62, 0, U.bz * 0.5], [-sb * U.gx * 0.1, 0, U.bz * 0.35]]; if (sc) see.push([sc.x, sc.y, sc.z]); else see.push([sb * U.gx * 0.4, 5.5 * b, -U.bz - 3 * b]);
-  say(S, 'subs', { on: true, side: side(my), x: sb * 0.5 });
-  S.cut(view('intervalo', { eye: [-sb * U.gx * 0.3, Math.max(5 * b, U.gx * 0.3), U.bz * 1.25], see: () => see, drift: [sb * 0.5 * U.f, -0.12 * U.f, 0], m: [0.03, 0.05], fov: [16, 70], lag: 99, sway: 0.2, near: 0.3 })); yield 1.65;
-}
-function endInterval(S, X) { const q = X.day; if (!q || q.done) return; q.done = true; say(S, 'subs', { on: false }); off(S, q.extras); for (const p of S.D.P) if (p.i <= AS2 && !p.out) S.D.actors.setActive(p.i, true); }
-
-// =====================================================================================================================
 // DEPOIS
 // =====================================================================================================================
 /** O que vem depois da cena de fim de jogo da casa: volta olímpica em vitória grande, vaia em derrota feia em casa, troca de camisa de vez em quando. */
 function* after(S, X) {
-  const { D, M } = S, my = M.my, m = M.state?.match, sc = m?.score || [0, 0], d = sc[my] - sc[1 - my], fate = X.dayFate; if (!DAY.on.after || S.mode > 1) return; const U = rule(), heat = M.state?.supporters?.heat ?? 20;
+  const { D, M } = S, my = M.my, m = M.state?.match, sc = m?.score || [0, 0], d = sc[my] - sc[1 - my], fate = X.dayFate; if (!DAY.on.after || S.mode > 1 || S.team(my).length < 4 || S.team(1 - my).length < 5 || m?.events?.at(-1)?.incident?.kind === 'fight:final' /* acabou em briga: nada de volta olímpica nem de troca de camisa */) return; const U = rule(), heat = M.state?.supporters?.heat ?? 20;
   const big = d >= 3 || (d > 0 && !!(m?.stakes?.derby || m?.stakes?.decisive)), boo = d < 0 && my === 0 && (d <= -2 || heat >= 70) && !m?.atmosphere?.closedDoors; X.day = { extras: [], fate };
   say(S, 'verdict', { mood: boo ? 'boo' : d < 0 ? 'applause' : d > 0 ? 'party' : 'applause', result: d > 0 ? 'W' : d < 0 ? 'L' : 'D', side: side(my), big });
   if (fate) return;                                // título, acesso e queda têm cena própria, logo em seguida
-  if (big) { X.dayNext = 'day-lap'; return; }      // a volta olímpica também: a tela só espera 20 s pelo fim de jogo, contados do apito
+  if (big) { if (S.full) yield* lapOfHonor(S, X, U, {}); return; }
   if (boo) { yield* boos(S, X, U); return; }
   if (S.full && DAY.memo.swap++ % 3 === 0) yield* shirts(S, X, U);
 }
 function endAfter(S, X, skipped) {
   const q = X.day; if (q && !q.done) { q.done = true; q.alive = false; amb('shirtsBack'); S.M.thing('cup', null); for (const p of S.D.P) if (p.i <= AS2) S.M.prop(p.i, 'none'); off(S, q.extras); if (q.lap) say(S, 'lap', { on: false }); }
-  // Cerimônia e volta olímpica entram como cena própria, depois desta: não cabem no tempo que a tela espera pelo fim de jogo. Quem pulou o fim de jogo
-  // não quer volta olímpica nem a cena da queda; título e acesso são uma vez por temporada e começam assim mesmo (mais um toque pula).
-  const f = X.dayFate, next = f ? { title: 'day-title', promotion: 'day-up', relegation: 'day-down' }[f] : X.dayNext; if (next && DAY.on.ceremony && S.mode < 2 && !X.dayAsked && (!skipped || f === 'title' || f === 'promotion')) { X.dayAsked = true; amb('queue', next, { t: S.M.my, fate: f || null }); }
 }
 
 /** Dois que se respeitam trocam de camisa: o abraço e, depois do corte, cada um com a do outro, saindo juntos. */
 function* shirts(S, X, U) {
-  const { D, M } = S, b = U.b, a = S.team(M.my)[3], o = S.team(1 - M.my)[4]; if (!a || !o) return; const c = inside(U, U.gx * 0.12, U.bz * 0.18); tidy(S); recap(S, 'Troca de camisa', 'Respeito'); say(S, 'shirts', {});
+  const { D, M } = S, b = U.b, a = S.team(M.my)[3], o = S.team(1 - M.my)[4]; if (!a || !o) return; const c = inside(U, U.gx * 0.12, U.bz * 0.18); tidy(S); recap(S, 'Respeito', 'O jogo acabou, a amizade não'); say(S, 'shirts', {});
   set(S, a, c.x - 0.9 * b, c.z, PI / 2); set(S, o, c.x + 0.9 * b, c.z, -PI / 2); a.low = o.low = false; go(S, a, c.x - 0.34 * b, c.z, U.V.walk); go(S, o, c.x + 0.34 * b, c.z, U.V.walk); D.warm(0.25); D.at(0.3, () => { act(S, a, 'hug', { toward: o, mate: o.i }, 1.2); act(S, o, 'hug', { toward: a, mate: a.i }, 1.2); });
   S.cut(lo(S, U, c, 0.3, { d: 6.8, h: 1.0, w: 1.5, t: 1.4, y: 1.15, skip: [a, o], move: { d: -0.3 } })); yield S.T(1.25, 0.9);
   amb('shirts', a.i, o.i); set(S, a, c.x - 0.36 * b, c.z + 0.6 * b, 0); set(S, o, c.x + 0.36 * b, c.z + 0.6 * b, 0); a.low = o.low = false; go(S, a, c.x - 0.36 * b, c.z + 6 * b, U.V.walk * 0.85); go(S, o, c.x + 0.36 * b, c.z + 6 * b, U.V.walk * 0.85); D.warm(0.3); D.at(0.35, () => actAny(S, o, ['pat-back', 'clap'], { toward: a, mate: a.i }, 0));
@@ -170,7 +153,7 @@ export function* lapOfHonor(S, X, U, o = {}) {
   const F = S.front(t), [nx, nz] = F.n, [ux, uz] = F.u, s2 = around(U, F.x + nx * 2.0 * b - ux * 5 * b, F.z + nz * 2.0 * b - uz * 5 * b); M.stage('hurry', { side: side(t) }); M.mood(t, 'party'); pack(s2.x, s2.z, Math.atan2(ux, uz), 9 * b, U.V.jog); D.warm(0.5); cupAt(); say(S, 'thanks', { side: side(t), x: clamp(F.x / U.gx, -1, 1) });
   S.cut(fans(F, { d: 13 * b, h: 1.7 * b, w: S.wide(4.2 * b), t: 2.4 * b, y: 1.6 * b, az: 0.3, skip: [C, ...L], move: { w: -0.04 } })); yield* run(S.T(2.0, 1.35));
   // 3. A saída aberta: o bloco inteiro e o estádio em festa.
-  if (S.full) { const z3 = U.bz - 1.4 * b, x3 = U.gx * 0.3; pack(x3, z3, -PI / 2, 10 * b); D.warm(0.5); cupAt(); D.onCrowd?.('goal', { side: side(t) }); S.cut(shot('volta', { at: C, from: { az: -0.5, d: 17 * b + 4 * U.f, h: 5.5 * b + 2.5 * U.f }, free: true, w: 6.5 * b, t: 4.2 * b, y: 1.2 * b, clip: 0.2, lag: 5, skip: [C, ...L], move: { az: 0.06 } })); yield* run(1.9); }
+  if (S.full) { const z3 = -U.bz * 0.35, x3 = U.gx * 0.3; pack(x3, z3, -PI / 2, 10 * b); D.warm(0.5); cupAt(); D.onCrowd?.('goal', { side: side(t) }); S.cut(shot('volta', { at: C, from: { az: -0.35, d: Math.min(20 * b, U.bz * 1.3), h: 5.5 * b }, w: 6.5 * b, t: 4.2 * b, y: 1.2 * b, clip: 0.2, lag: 5, skip: [C, ...L], move: { az: 0.06 } })); yield* run(1.9); }
   q.alive = false;
 }
 
@@ -204,7 +187,7 @@ function* title(S, X) {
     off(S, ph);
   }
   // 4. A volta olímpica com a taça.
-  for (const p of [C, ...L]) D.actors.setBase?.(p.i, null); yield* lapOfHonor(S, X, U, { cup: true, win: 'title' });
+  for (const p of [C, ...L]) D.actors.setBase?.(p.i, null); amb('stage', null); yield* lapOfHonor(S, X, U, { cup: true, win: 'title' });
 }
 const endCeremony = (S, X) => { const q = X.day; if (!q || q.done) return; q.done = true; q.alive = false; const { D, M } = S; M.thing('cup', null); amb('stage', null); for (const p of D.P) { if (p.i <= AS2) { M.prop(p.i, 'none'); p.lock = 0; p.task = null; } D.actors.setBase?.(p.i, null); } off(S, q.extras); if (q.lap) say(S, 'lap', { on: false }); if (X.fate) say(S, 'ceremony', { kind: X.fate, on: false }); D.scene = 'over'; for (const p of S.team(S.M.my, true)) D.stance(p, X.fate === 'relegation' ? 'play' : 'party'); };
 
@@ -257,11 +240,15 @@ const RITE_CUE = { huddle: 'huddle', coin: 'coin', 'team-photo': 'photo', blessi
  * Devolve quem desfaz tudo. Chamar duas vezes não embrulha duas vezes.
  */
 export function installDay(SCENES, RITES, hooks = null) {
-  DAY.hooks = hooks; const base = {}, rites = {}; for (const k of ['entrance', 'halftime', 'fulltime']) { const f = SCENES[k]; base[k] = f?.dayBase || f; }
+  DAY.hooks = hooks; const base = {}, rites = {}; for (const k of ['entrance', 'fulltime']) { const f = SCENES[k]; base[k] = f?.dayBase || f; }
   const wrap = (k, fn, end) => { if (!base[k]) return; const b = base[k], w = function* (S, X = {}) { yield* fn(b, S, X); }; w.end = (S, X, skipped) => { try { end(S, X || {}, skipped); } catch (e) { console.warn('Dia de jogo:', e?.message || e); } b.end?.(S, X, skipped); }; w.dayBase = b; if (b.pt) w.pt = b.pt; SCENES[k] = w; };
   wrap('entrance', function* (b, S, X) { yield* safe(before(S, X), S, X, endBefore); say(S, 'tunnel', { on: true }); yield* b(S, X); }, (S, X) => { if (X.day && !X.day.done) { amb('inside'); endBefore(S, X); } amb('arrive', 0); say(S, 'tunnel', { on: false }); });
-  wrap('halftime', function* (b, S, X) { yield* b(S, X); yield* safe(interval(S, X), S, X, endInterval); }, (S, X) => endInterval(S, X));
-  wrap('fulltime', function* (b, S, X) { const f = X.dayFate = fateOf(S, X); if (f && DAY.on.ceremony && S.mode < 2) X.cup = false; /* a taça e a volta ficam com a cerimônia */ yield* b(S, X); yield* safe(after(S, X), S, X); }, (S, X, skipped) => endAfter(S, X, skipped));
+  // Fim de jogo: a festa de título ou acesso toma o lugar da cena da casa (as duas não cabem nos 20 s que a tela espera, contados do apito); nos outros
+  // jogos, o que houver de novo entra depois dela e antes de os times descerem pelo túnel (X.stay: a cena da casa não desce por conta própria).
+  wrap('fulltime', function* (b, S, X) {
+    const f = X.dayFate = fateOf(S, X); if (X.party && S.team(S.M.my, true).length > 4 && (f === 'title' || f === 'promotion') && DAY.on.ceremony && S.mode < 2) { X.fate = f; const ok = yield* safe((function* () { yield* (f === 'title' ? title : promotion)(S, X); return true; })(), S, X, endCeremony); if (ok) return; }
+    X.stay = !X.party; yield* b(S, X); if (X.party) return; yield* safe(after(S, X), S, X); if (!X.day?.lap) { recap(S, ...Object.values(S.M.caption('fulltime', X) || { title: 'Fim de jogo', text: '' }), 'fulltime'); yield* leave(S, { brief: true }); }
+  }, (S, X, skipped) => (X.fate ? endCeremony(S, X) : endAfter(S, X, skipped)));
   for (const [k, fn] of Object.entries(NAMES)) { const w = function* (S, X = {}) { X.fate = X.fate || { 'day-title': 'title', 'day-up': 'promotion', 'day-down': 'relegation' }[k] || null; yield* fn(S, X); }; w.end = endCeremony; w.day = true; SCENES[k] = w; }
   if (RITES) for (const [k, what] of Object.entries(RITE_CUE)) { const f = RITES[k]; if (!f) continue; const b = f.dayBase || f, w = function* (S, X = {}) { const t = X.t ?? S.M.my; say(S, what, { side: side(t), ...(what === 'lap' ? { on: true, near: 1, ...(S.M.state?.match?.stakes?.decisive === 'title' ? { win: 'title' } : {}) } : {}) }); try { yield* b(S, X); } finally { if (what === 'lap') say(S, what, { on: false }); } }; w.end = b.end; w.pt = b.pt; w.dayBase = b; rites[k] = b; RITES[k] = w; }
   return () => { for (const k in base) if (SCENES[k]?.dayBase === base[k]) SCENES[k] = base[k]; for (const k in NAMES) if (SCENES[k]?.day) delete SCENES[k]; if (RITES) for (const k in rites) if (RITES[k]?.dayBase === rites[k]) RITES[k] = rites[k]; if (DAY.hooks === hooks) DAY.hooks = null; };

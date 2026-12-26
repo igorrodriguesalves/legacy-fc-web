@@ -12,6 +12,7 @@ import { makeTurf } from './stadium-turf.js';
 import { Tubes, nearFrame, logFrame } from './stadium-goal.js';
 
 const LOW = 12.5, REACH = 46;                      // altura da câmera e distância ao centro do campo que contam como "dentro do estádio"
+const LOW_R = 17, DEEP_R = 21, SIDE_R = 10.5;       // na partida em metros (o.R): altura da câmera, e até onde além das linhas de fundo e lateral ela ainda está dentro da bacia
 const later = (fn) => (globalThis.requestIdleCallback ? requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 60)), never = (id) => (globalThis.cancelIdleCallback ? cancelIdleCallback(id) : clearTimeout(id));
 
 /** Construtor que anota o que desenhou, para a versão de perto refazer com capricho, e guarda para o fim (`late`) o que ela substitui. */
@@ -37,8 +38,8 @@ export class Lens extends THREE.Object3D {
   /** Etapas de montagem, da mais cara para a mais barata de adiar. Cada uma põe suas peças em this.fine. */
   plan() {
     const { mats, lv, b, c1, around } = this.o, F = this.fine; return [
-      () => { const t = this.turf = makeTurf(mats, lv, { around, patches: b.bald }); F.add(t); t.userData.wet(this.rain || 0, this.night); },
-      () => { const T = new Tubes(7); for (const s of [-1, 1]) lv ? nearFrame(T, s, lv, c1) : logFrame(T, s); const m = T.mesh(mats.matte, true); m.name = 'traves'; F.add(m); },
+      () => { if (this.o.own === false) return; const t = this.turf = makeTurf(mats, lv, { around, patches: b.bald, R: this.o.R }); F.add(t); t.userData.wet(this.rain || 0, this.night); },
+      () => { if (this.o.own === false) return; const T = new Tubes(7), { R } = this.o; for (const s of [-1, 1]) lv ? nearFrame(T, s, lv, c1, R) : logFrame(T, s, R); const m = T.mesh(mats.matte, true); m.name = 'traves'; F.add(m); },
       ...(this.o.steps?.(this.o, this) || []),
     ];
   }
@@ -48,11 +49,11 @@ export class Lens extends THREE.Object3D {
   warm() { if (this.built || this.idle || this.dead || !(quality.near > 0)) return; const go = () => { this.idle = 0; if (this.dead || this.built || !(quality.near > 0)) return; this.build(false); this.idle = later(this.built ? () => { this.idle = 0; this.compile(); } : go); }; this.idle = later(go); }
   compile() { if (this.dead) return; const g = this.gl; if (!g || this.state !== 'far') return; const R = g.renderer; try { if (R.extensions.has('KHR_parallel_shader_compile')) R.compileAsync(this.fine, g.camera, g.scene).catch(() => {}); else R.compile(this.fine, g.camera, g.scene); } catch { /* compila no primeiro quadro */ } }
   want(camera) {
-    if (!(quality.near > 0)) return 'far'; if (this.forced !== null) return this.forced ? 'low' : 'far'; const e = camera.matrixWorld.elements, x = e[12] - STADIUM.x, y = e[13], z = e[14] - STADIUM.z; if (this.mark.visible) return 'club'; return !this.o.near.visible && y < LOW && Math.hypot(x, z) < REACH ? 'low' : 'far';
+    if (!(quality.near > 0)) return 'far'; if (this.forced !== null) return this.forced ? 'low' : 'far'; const e = camera.matrixWorld.elements, x = e[12] - STADIUM.x, y = e[13], z = e[14] - STADIUM.z; if (this.mark.visible) return 'club'; const { R } = this.o; if (R) return !this.o.near.visible && y < LOW_R && Math.abs(x) < R.a + DEEP_R && Math.abs(z) < R.b + SIDE_R ? 'low' : 'far'; return !this.o.near.visible && y < LOW && Math.hypot(x, z) < REACH ? 'low' : 'far';
   }
   update(camera) {
-    if (!camera?.isPerspectiveCamera) return; const w = this.want(camera), { o } = this; if (w === 'far' && !this.built && !o.near.visible) this.warm(); if (w !== 'far' && !this.built) { never(this.idle); this.idle = 0; this.build(); } if (w !== this.state) this.turn(w);
-    if (w === 'low') { const e = camera.matrixWorld.elements; o.mats.near.value = quality.near; this.lit = true; this.turf?.userData.blades.userData.follow(e[12] - STADIUM.x, e[14] - STADIUM.z, -e[8], -e[10]); } else if (this.lit) { this.lit = false; if (w === 'far') o.mats.near.value = 0; } this.tick?.(camera, w);
+    if (!camera?.isPerspectiveCamera) return; const w = this.want(camera), { o } = this; if (w === 'far' && !this.built && !o.near.visible) this.warm(); if (w !== 'far' && !this.built) { never(this.idle); this.idle = 0; this.build(); this.updateMatrixWorld(true); /* ESCALA: o que nasce aqui, já dentro do render, perdeu a atualização de matrizes do quadro; sem isto o gramado de perto saía um quadro na origem, embaixo do piso (chão bege) */ } if (w !== this.state) this.turn(w);
+    if (w === 'low') { const e = camera.matrixWorld.elements; o.mats.near.value = quality.near; this.lit = true; this.turf?.userData.blades?.userData.follow(e[12] - STADIUM.x, e[14] - STADIUM.z, -e[8], -e[10]); } else if (this.lit) { this.lit = false; if (w === 'far') o.mats.near.value = 0; } this.tick?.(camera, w);
   }
   /** Troca as versões. As malhas de longe só encolhem o trecho desenhado: nenhuma chamada a mais em cima. */
   turn(w) {

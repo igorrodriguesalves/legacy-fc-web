@@ -223,11 +223,24 @@ export default {
       }), all.length > 3 && h('button', { class: 'more', type: 'button', id: 'more-news', 'aria-expanded': String(allNews), onClick: () => { allNews = !allNews; render(); } }, allNews ? 'Mostrar menos' : 'Ver mais notícias', icon(allNews ? 'chevron-up' : 'chevron-down', 15)));
     }
 
+    /** Abaixo da dobra: na primeira abertura, o cartão entra logo depois de a tela já estar de pé; nas seguintes, na hora. */
+    let settled = false;
+    function later(fn) {
+      if (settled) return fn();
+      const hold = h('div', { class: 'later', 'aria-hidden': 'true' });
+      late.push(() => { if (alive && hold.isConnected) { const el = fn(); if (el) hold.replaceWith(el); else hold.remove(); } });
+      return hold;
+    }
+    const late = [];
+    const drain = () => { const fn = late.shift(); if (!fn) { settled = true; return; } fn(); setTimeout(drain, 16); };
+
     function render() {
+      late.length = 0;
       box.replaceChildren(header(), duo(
         // a ordem é a da pressa: jogar, o que espera resposta, a meta, os assuntos do clube; obras e leitura vêm depois
         [nextMatch(), doors(), coachTip(ctx), part(world.disciplineCard), part(tvOfferCard), firstStepsCard(ctx), objective()],
-        [h('h3', { class: 'section-title', id: 'works' }, 'Obras'), works(), h('h3', { class: 'section-title' }, 'Hoje no clube'), today(), part(staffCard), part(legacyCard), h('h3', { class: 'section-title' }, 'Notícias'), news()]));
+        [h('h3', { class: 'section-title', id: 'works' }, 'Obras'), works(), h('h3', { class: 'section-title' }, 'Hoje no clube'), today(), later(() => part(staffCard)), later(() => part(legacyCard)), h('h3', { class: 'section-title' }, 'Notícias'), later(news)]));
+      if (!settled) setTimeout(drain, 60);
     }
 
     // ---------- folha da obra ----------
@@ -318,7 +331,7 @@ export default {
         facts.push(h('div', { class: 'grid-3 work-facts' },
           fact('banknote', 'Custo', money(n.cost)), fact('calendar-clock', 'Prazo', weeks(n.weeks)), fact('wrench', 'Semanal', money(n.upkeep))));
         if (!info.canUpgrade.ok) facts.push(h('p', { class: 'work-reason', id: 'work-reason' }, icon('lock', 16), info.canUpgrade.reason));
-      } else if (info.upkeep) facts.push(h('p', { class: 'muted' }, `Manutenção de ${moneyFull(info.upkeep)} por semana.`));
+      } else if (info.upkeep) facts.push(h('p', { class: 'muted' }, `Manutenção de ${moneyFull(info.upkeep)} por semana.${info.upkeepText ? ' ' + info.upkeepText : ''}`));
       if (info.id === 'stadium') facts.push(ticket());
       return facts.length ? duo(parts, facts) : h('div', { class: 'stack' }, parts);
     }

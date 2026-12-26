@@ -3,6 +3,7 @@
 import * as THREE from './three.js';
 import { C } from './geo.js';
 import { BOARD_CAP, plate, blankPlate, sign, dark, wall, put, inkOver, inkFor, tint, contrast } from './brands.js';
+import { fineArt } from './quality.js';
 
 const S = 1024, GOAL = 13, LEDS = 14, ROW = 64;    // células de LED: 0 a 12 no rodízio, 13 é a mensagem de gol
 const HOLD = 4.2, SLIDE = 0.8;                     // segundos parado e deslizando, por marca
@@ -41,11 +42,11 @@ export class Ads {
   }
   /** Placa fixa: uma por vaga e, a cada volta, a do clube. */
   board(i, x, y, z, ry, w, h) { const k = i % (this.cap + 1); this.face(this.cell(k < this.cap ? `b${k}` : 'bc', 512, 72, w / h), x, y, z, ry, w, h); }
-  /** Trecho de LED de (x0, z0) a (x1, z1), da esquerda para a direita de quem olha do campo, com n marcas ao mesmo tempo. */
-  strip(x0, z0, x1, z1, y, h, n = 1) {
+  /** Trecho de LED de (x0, z0) a (x1, z1), da esquerda para a direita de quem olha do campo, com n marcas ao mesmo tempo. glow: clarão no chão na frente (só para as placas da beira do gramado). */
+  strip(x0, z0, x1, z1, y, h, n = 1, glow = true) {
     const L = Math.hypot(x1 - x0, z1 - z0), nx = -(z1 - z0) / L, nz = (x1 - x0) / L, a = this.s; this.s += n;
     for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { this.p.push(x0 + (x1 - x0) * i, y + j * h, z0 + (z1 - z0) * i); this.n.push(nx, 0, nz); this.q.push(null); this.l.push(1, a + i * n, j); }
-    for (const [i, j] of [[0, 1], [1, 1], [1, 0], [0, 1], [1, 0], [0, 0]]) { this.g.push(x0 + (x1 - x0) * i + nx * (0.05 + j * 1.25), 0.14, z0 + (z1 - z0) * i + nz * (0.05 + j * 1.25)); this.gc.push(a + i * n, j); } // clarão no gramado
+    if (glow) for (const [i, j] of [[0, 1], [1, 1], [1, 0], [0, 1], [1, 0], [0, 0]]) { this.g.push(x0 + (x1 - x0) * i + nx * (0.05 + j * 1.25), 0.14, z0 + (z1 - z0) * i + nz * (0.05 + j * 1.25)); this.gc.push(a + i * n, j); } // clarão no gramado
   }
   /** Letreiro fixo nas cores do clube. */
   sign(text, x, y, z, ry, w, h) { this.face(this.cell(`s:${text}`, 512, 64, w / h), x, y, z, ry, w, h); }
@@ -63,12 +64,12 @@ export class Ads {
   }
   build() {
     if (!this.p.length) return null; this.place(); const e = 3, uv = this.q.flatMap((t) => (t ? [(t[0].x + e + t[1] * (t[0].w - 2 * e)) / S, 1 - (t[0].y + e + t[2] * (t[0].h - 2 * e)) / S] : [0, 0]));
-    const cv = this.cv = document.createElement('canvas'); cv.width = cv.height = S; this.tex = new THREE.CanvasTexture(cv); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8;
+    const cv = this.cv = document.createElement('canvas'); cv.width = cv.height = S * (this.fine = fineArt()); this.tex = new THREE.CanvasTexture(cv); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 16;
     const F = (a, n) => new THREE.Float32BufferAttribute(a, n), G = new THREE.BufferGeometry(); G.setAttribute('position', F(this.p, 3)); G.setAttribute('normal', F(this.n, 3)); G.setAttribute('uv', F(uv, 2)); G.setAttribute('aL', F(this.l, 3));
     this.mat = new THREE.MeshLambertMaterial({ map: this.tex }); this.mat.customProgramCacheKey = () => 'stadium-ads'; this.mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.U); s.vertexShader = 'attribute vec3 aL; varying vec3 vL;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=aL;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vL;' + LED_GLSL).replace('#include <map_fragment>', 'vec4 paint=texture2D(map,vMapUv); vec3 led=ledAt(map,vL.yz,0.); diffuseColor.rgb*=vL.x>.5?vec3(.02):paint.rgb;')
-        .replace('#include <emissivemap_fragment>', `if(vL.x>.5){ vec2 d=vec2(vL.y*224.,vL.z*28.), w=fwidth(d); float a=smoothstep(.62,.2,max(w.x,w.y)), pt=smoothstep(.56,.2,length(fract(d)-.5)); led*=mix(1.,.3+1.55*pt,a*.85); float j=abs(fract(vL.y*8.+.5)-.5); led*=1.-.4*smoothstep(.012,.004,j)*smoothstep(.02,.004,fwidth(vL.y*8.)); totalEmissiveRadiance+=led*1.16; }`);
+        .replace('#include <emissivemap_fragment>', `if(vL.x>.5){ vec2 d=vec2(vL.y*224.,vL.z*28.), w=fwidth(d); float a=smoothstep(.36,.14,max(w.x,w.y)), pt=smoothstep(.56,.2,length(fract(d)-.5)); led*=mix(1.,.3+1.55*pt,a*.85); float j=abs(fract(vL.y*8.+.5)-.5); led*=1.-.4*smoothstep(.012,.004,j)*smoothstep(.02,.004,fwidth(vL.y*8.)); totalEmissiveRadiance+=led*1.16; }`);
     };
     const g = new THREE.Group(), m = new THREE.Mesh(G, this.mat); m.receiveShadow = true; m.name = 'pinturas'; g.add(m); g.name = 'publicidade';
     if (this.g.length) {
@@ -80,7 +81,7 @@ export class Ads {
   }
   /** Repinta o atlas com as marcas de brandingOf(). Só trabalha se algo mudou. */
   set(br) {
-    this.br = br || null; if (!this.cv) return false; const b = this.br || {}, L = (b.boards || []).slice(0, this.cap), key = JSON.stringify([L, b.screen, b.naming, b.venueName]); if (key === this.key) return false; this.key = key; const g = this.cv.getContext('2d');
+    this.br = br || null; if (!this.cv) return false; const b = this.br || {}, L = (b.boards || []).slice(0, this.cap), key = JSON.stringify([L, b.screen, b.naming, b.venueName]); if (key === this.key) return false; this.key = key; const g = this.cv.getContext('2d'); g.setTransform(this.fine, 0, 0, this.fine, 0, 0); // as contas seguem em 1024
     const at = (x, y, w, h, ar, fn) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); g.scale(w / (h * ar), 1); g.globalAlpha = 1; fn(h * ar, h); g.restore(); };
     for (const c of this.cells.values()) at(c.x, c.y, c.w, c.h, c.ar, (w, h) => this.paint(g, c.key, w, h, L, b)); if (this.led) this.playlist(g, at, L); this.tex.needsUpdate = true; return true;
   }

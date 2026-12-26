@@ -4,19 +4,57 @@ Fonte única: **`js/scene/scale.js`** (módulo puro, sem Three.js e sem DOM; rod
 
 ## Estado (atualizado pela ESCALA; leia isto primeiro)
 
-Última atualização: 26/12, 00h20.
+Última atualização: 26/12, 02h10.
 
 | Peça | Situação |
 | --- | --- |
-| `js/scene/scale.js` (a régua, a chave, as pontes `fx fz fzg fy fl`) | **entregue**, vale nas duas proporções |
-| `director/const.js` lendo a régua (`GX, BZ, GW, GH, BOX_X, BOX_Z, SPOT, R, G, ROLL, V, VMAX` + `SIX_X, SIX_Z, CIRCLE, OUT_X, OUT_Z, EDGE_X, EDGE_Z, X, Z, ZG, Y, FL, TM, VA, VS, airT`) | em obra; entra depois de 00h35 |
-| Física da bola, diretor, cérebro tático, jogadas | em obra |
-| Gramado, marcações, traves, rede, bandeirinhas, bola na proporção real | a fazer (assinaturas abaixo já são as definitivas) |
-| Cena (`index.js`): estádio da partida em metros, entorno ampliado, sombra | a fazer |
-| Cenas de corte (`cutscenes*.js`) com posição de campo pela régua | a fazer |
-| Provas nas duas proporções, `tools/prova-escala.mjs`, `dev/escala.html` | a fazer |
+| `js/scene/scale.js` (a régua, a chave, as pontes `fx fz fzg fy fl fxi fzi`) | **entregue**, vale nas duas proporções |
+| `director/const.js` lendo a régua (`GX, BZ, GW, GH, BOX_X, BOX_Z, SPOT, R, G, ROLL, V, VMAX` + `REAL, SIX_X, SIX_Z, CIRCLE, OUT_X, OUT_Z, EDGE_X, EDGE_Z, NET_T, NET_D, X, Z, ZG, Y, ZA, FL, XI, ZI, EX, EZ, TM, VA, VS, airT`) | **entregue** |
+| Física da bola (`ballsim.js`), diretor, cérebro tático, gestos (`gestures.js`) e jogadas (`plays.js`) | **entregue, rodando nas duas proporções**. Real: 0 erro de desfecho, ninguém acima de 8,9 m/s, passe rasteiro de 12 a 18,4, chute típico de 24 (máx 30), 16 passes por minuto no jogo corrido. Antiga: saída idêntica, byte a byte, à da árvore de antes da mudança |
+| Ritmo dos lances narrados na real (01h50) | **igual ou mais rápido que o de hoje**: lance de ataque com bola rolando 8,2 s → 7,6 s (mediana até o gol); falta de 12,6 → 12,1; pênalti de 12,3 → 11,9; cartão de 4,6 a 9,6 → 5,1 a 8,4. Tabela completa em `node tools/prova-escala.mjs` |
+| Corte para o lance (`D.cutMark()`, `D.cam.cut`, `D.onCut`, `D.closeUp()`) | **entregue**; a `Match` já faz a câmera saltar; a TV pode assumir (ver abaixo) |
+| `pitchField`, `farFrame`, `farNet`, `nearFrame`, `logFrame`, `makeTurf`, `cornerFlags` aceitando a régua | **entregue**: sem a régua desenham a miniatura, igual a antes (o shader do gramado de perto sai com o mesmo texto) |
+| Cena (`index.js`): `makeStadium(..., { real })` na partida, entorno ampliado (`ENTORNO`), sol e sombra na mesma proporção, bola pela régua | **entregue** (00h43) |
+| `match.js`: cachorro, quarto árbitro, setor da festa e salto de câmera no corte pela régua | **entregue** |
+| Cenas de corte (`cutscenes*.js`) e planos (`shots.js`): bordas de campo, túnel, banco, saída de quem é expulso ou atendido pela régua | **entregue no que é borda e lugar fixo**, mais (01h50) a marca do pênalti e os reinícios da revisão do vídeo, o canto da chuva de objetos, a invasão e o gol anulado (`cutscenes-events.js`), o limite da corrida de comemoração (`cutscenes-goal.js`) e a reserva da entrevista (`cutscenes-press.js`). A marcação fina de cada rito de festa ainda é a antiga (funciona, mas não foi olhada cena a cena na real) |
+| Bola: raio 0,14 (a real tem 0,11), sombra e pé na bola (`actors.ballRadius`, `moves-play-kit.js`) | **entregue**; tamanho final ainda a decidir olhando no enquadramento novo da TV |
+| `tools/prova-escala.mjs`, `dev/escala.html` | **entregues** |
+| Partida inteira pela interface com `?escala=real` | a fazer (depende de estádio, torcida e câmera das outras frentes) |
 
-Com a chave **desligada** nada mudou em relação à versão no ar. Com a chave **ligada**, hoje só a régua responde; a partida ainda não deve ser aberta com `?escala=real`.
+Com a chave **desligada** nada mudou em relação à versão no ar (conferido: autoteste do diretor, das cenas de corte e dos lances decisivos com saída idêntica à da candidata 2). Com a chave **ligada** a partida já abre no navegador (`dev/escala.html?escala=real&nivel=2`): gramado de 105 × 68 com as marcações oficiais, gol de 7,32 × 2,44, estádio em metros da ESTÁDIO-ESCALA, lances inteiros sem erro de console.
+
+### Como provar (nas duas proporções)
+
+```bash
+node tools/prova-escala.mjs --base=<cópia da árvore de antes>   # régua, limites de gente e bola, desfecho de todos os lances, ritmo antes e depois, e antiga idêntica
+ESCALA=real node tools/prova-jogo.mjs --n=2 --solto=60           # pé e testa na bola, pé que não patina, gesto cortado (sem ESCALA: a antiga)
+ESCALA=real python3 tools/filmar.py lance --lance '{"type":"goal","kind":"counter","side":"home"}' --nivel 2 --previa 8 --sem-interface
+python3 tools/shot.py --path 'dev/escala.html?escala=real&nivel=2&limpo' --w 416 --h 537 --scale 1 --actions '[{"save":["out/escala/x.jpg","E.tira({tipo:\"goal\",lance:\"counter\",n:8,dt:1.5})"]}]'
+python3 tools/e2e.py partida --size 416x537 --gl --consulta '?escala=real'
+```
+
+`dev/escala.html` é a bancada: abre a cena de verdade em modo partida na proporção do endereço (`?escala=real|antiga&nivel=0..6&cam=tv|tatica&limpo`), com `E.tira(o)`, `E.corrido(o)` e `E.medidas()`.
+
+### Para quem escreve jogada, cena ou câmera em cima do diretor
+
+- Em `director/const.js`: `X(v)`, `Z(v)`, `ZG(v)`, `Y(v)`, `FL(v)` são as pontes da régua (posição x, posição z, z na boca do gol, altura de bola, comprimento tático); `XI`, `ZI` as inversas; `ZA(u, v)` o z de um ponto de ataque; `TM(s)` um tempo de percurso (cresce 2,43 vezes na real: campo 3,28 vezes maior, gente 1,35 vez mais rápida); `VA(v)` a velocidade de chegada de um passe rasteiro; `VS(v)` a de um chute; `airT(l)` o tempo de voo de um passe pelo alto. Sem a chave, todas devolvem o número de sempre.
+- **Cena colada na borda** (canto, área, lateral): `EX(u)` e `EZ(v)` guardam, em metros de corpo, a distância até a linha de fundo e até a lateral que o número tinha na grade antiga (`EX(14.9)` é 1,1 m antes da linha de fundo nas duas proporções). Use `X`/`Z` para um ponto do campo (a marca, a entrada da área) e `EX`/`EZ` para gente arrumada perto de uma borda: uma cena de corpo ampliada 3,28 vezes vira corrida de 20 m.
+- **Não use `X`, `Z`, `Y` como nome de variável** num arquivo que importa as pontes (aconteceu: `const X = this.tactics[...]` escondeu a ponte). Nos arquivos do diretor elas entram como `FX`, `FZ`, `FG`, `FY`.
+- Limiar de velocidade que escolhe gesto ou passada (`sp > 5.7` é pique) **não muda** com a proporção: o corpo é o mesmo.
+- Comentário `//` no meio de uma linha comprida apaga o resto da linha e a sintaxe continua válida: use `/* */`.
+
+### Corte para o lance (proporção real)
+
+Num campo de 105 m, levar a bola do meio até a área em velocidade humana dobra a duração de um lance narrado. Para o ritmo ficar igual ao de hoje (gol em 7 a 9 s), o lance narrado **começa perto**: se a bola está a mais de 24 m do ponto de armação, ou com o adversário, o diretor corta (`closeIn` em `plays.js`): os dois times aparecem armados em volta de quem leva a bola, a uns 10 m do ponto, o juiz onde o cérebro o poria para aquela bola (`brain.refSpot`), e o jogo segue dali. Na falta e no cartão, quem vai fazer a falta aparece 7 m à frente de quem leva a bola e fica no lugar até o juiz chegar. Bola parada também começa armada (`D.closeUp`): barreira, área do pênalti, escanteio, volta para o meio-campo depois do gol. Com a bola já por perto não há corte.
+
+O diretor avisa assim, e cada frente faz a sua parte:
+
+- `D.cam.cut`: contador; **muda no instante do corte**. A câmera de TV (CÂMERA-TV) deve tratar a mudança como corte seco: saltar para o novo enquadramento sem perseguir a bola e esquecer a memória de posições do replay. Enquanto a TV não fizer isso, a `Match` faz por ela (`tv.kind = ''` e `rig.snap()` no quadro do corte); quando a TV assumir, basta declarar `tv.cuts = true` e a `Match` deixa de mexer.
+- `D.closeUp(m, lista)`: para bola parada escrita em cima do diretor (barreira, área, escanteio): quem tem destino e está a mais de 1,5 × m dele aparece a m, e o corte é marcado. Só age na proporção real.
+- No corte todos os atores são adiantados uns décimos de segundo (`D.warm`), para a cena já começar em movimento: quem mede velocidade ou pé no chão quadro a quadro tem de zerar a medida quando `D.cam.cut` muda (`selftest.js` e `tools/prova-jogo.mjs` já fazem).
+- `D.onCut(n)`: chamado no mesmo instante (a `Match` usa para o que não é da câmera).
+- A gravação do replay (`D.replay`) recomeça no corte.
+- Quem confere "ninguém salta fora de um corte" (autotestes) trata `D.cam.cut` como corte.
 
 ### Assinaturas que a ESCALA entrega às outras frentes (definitivas)
 
@@ -31,6 +69,12 @@ nearFrame(T, s, lv, c1, R)   logFrame(T, s, R) // stadium-goal.js: traves de per
 ```
 
 `makeStadium(mats, lv, look, { ..., real })`: com `real: true` o estádio é o da partida em metros e o objeto devolvido traz `real: true`. A cena manda `real = scale.real && modo === 'match'`.
+
+Ganchos para a câmera (02h10):
+
+- `ball.setBoost(k)` (`js/scene/ball.js`; na partida, `match.ballMesh.setBoost(k)`): realce só visual, k de 1 a 3. A malha e as duas sombras crescem k vezes com a bola apoiada no mesmo chão; `ball.radius`, a física e o ponto de contato com o pé não mudam. Volta a 1 em `Match.stop()` e quando a bola é escondida. Quem decide o k é a CÂMERA-TV, pelo tamanho da bola na tela.
+- `match.tv.venue = { level, cam: { x, y, z } }`: gravado em `Match.start()` a partir de `stadium.spots.tv` (a plataforma de transmissão do estádio em metros). No estádio antigo, que não tem `spots.tv`, fica `null`.
+- `brain.refSpot(dg)`: onde o juiz fica no jogo corrido para a bola de agora (`dg`: rumo do ataque). O corte para o lance põe o juiz ali.
 
 ### Lugares da torcida (acordo entre ESTÁDIO-ESCALA e TORCIDA-ESCALA, registrado aqui)
 
@@ -130,6 +174,41 @@ import { scale, M, m, CAMPO, MAQUETE, REAL, ANTIGA, regua, fx, fz, fzg, fy, fl, 
 - **POLIMENTO-UI**: em Ajustes → Tela, "Proporção do campo" (Real / Clássica) com `escalaPref()` e `setEscala()`; se `setEscala` devolver `true`, recarregar a página.
 - **INTEGRAÇÃO, E2E-2**: toda prova roda duas vezes: sem nada e com `?escala=real` (navegador) ou `ESCALA=real` (node).
 
+## O estádio da partida (ESTÁDIO-ESCALA)
+
+`makeStadium(mats, lv, look, { style, sponsors, press, reduced, real: true })` devolve o estádio em metros, com `real: true` e o contrato de sempre (`group, near, spots, nets, height, lens, setScreen, setSponsors, setPress, setLight, flash, setFar, setNear, warm, dispose`). Se a montagem falhar, avisa no console e devolve o da maquete, sem `real`.
+
+| Arquivo | O que tem |
+| --- | --- |
+| `stadium-real.js` | montagem, lugares da imprensa e os pontos (`spots`) |
+| `stadium-real-mat.js` | arquibancada numa malha só: dois triângulos por bloco; degrau, cadeira e escada saem da conta no shader |
+| `stadium-real-kit.js` | traçados, `terrace()` (lance com setores, corredores e bocas de acesso), cobertura, placas, torres, bancos, túnel, casas |
+| `stadium-real-low.js`, `-high.js`, `-tent.js` | os desenhos: portes 0 a 2, 3 a 5 e 6 |
+| `stadium-real-near.js` | o que só existe com a câmera dentro do campo |
+
+Pontos em `stadium.spots` (locais do estádio, em metros):
+
+- `sectors`: no formato acordado acima, mais `side` ('N', 'NE', 'E'...), `tier` (0 é o anel de baixo) e `front` (começa na primeira fileira do lance).
+- `sectorsLow`: anéis de cima do lado S, que só aparecem com a câmera dentro do campo (mesmo formato, `low: true`). Quem os desenhar põe `spots.lowTaken = true` antes de a lente montar; senão o estádio põe um povo de reserva.
+- `spots` (a lista): amostra de até 1.600 vagas das três primeiras fileiras. `capacity`: soma dos setores visíveis; não é a lotação do jogo.
+- `tv` `{ side, x, y, z, ry }`: plataforma da transmissão no lado S. `stands.{N, S, E, W}`: `front`, `y0`, `back`, `top`, `seen` (só o que fica visível na partida) e `tiers[]` (com `hidden`). Distâncias a partir do centro do gramado; `null` onde não há lance (N e S sempre existem).
+- `tunnel` (no meio da lateral N nos portes grandes; na ferradura e na pista, perto da quina; portão nos pequenos), `guards`, `ballboys`, `hint`, `ceremony`, `press`, `booth`.
+
+A lente (`stadium-near.js`) considera a câmera dentro do campo abaixo de 17 m de altura e até 21 m além da linha de fundo e 10,5 m além da lateral. Fora disso, o lado S de cima, a cobertura e a fachada dele ficam escondidos.
+
+Desvio da régua: os desenhos ovais (4.0, 4.2 e 5.1) têm a primeira fileira a 10,5 m da lateral e 12,5 m do fundo, mais que `RECUO`, para a curva não invadir `CAMPO.out` nas quinas; o 3.2 tem pista em volta (13,5 m).
+
+Bancada: `dev/estadio-escala.html?lv=5&st=0&v=tv` (outras vistas: `cima`, `gol`, `campo`, `escanteio`, `aereo`).
+
 ## Provas
 
 `node tools/prova-escala.mjs` (etapa 3) confere a régua e os limites de velocidade nas duas proporções. As provas que já existiam (`tools/prova-jogo.mjs`, `tools/camera-check.mjs`, autotestes do diretor, `dev/lances.html`) rodam nas duas: `ESCALA=real` na frente do comando, `?escala=real` no endereço. Bancada: `dev/escala.html`.
+
+## Torcida (TORCIDA-ESCALA)
+
+Com a chave ligada, `index.js` carrega `js/scene/crowd-real.js` no lugar de `crowd.js`; sem ela, nada muda. A API é a mesma. Detalhes em `docs/FESTA.md`.
+
+- Lê `stadium.spots.sectors` (e a marca `front`, quando existe, para saber quais blocos encostam no gramado), `spots.hint.spot` e a régua (`CAMPO`, `RECUO`, `BEIRA`). Sem `sectors`, usa o desenho antigo.
+- `spots.lowFar(setores, origem)` é posto pela torcida e usado por `stadium-real-near.js` no lado S.
+- `crowd.fill` recebe `sky: mats.sky`, para a noite acender os celulares.
+- Conferência sem navegador: `node out/festa/t-real.mjs real` (rascunho local, fora do repositório).

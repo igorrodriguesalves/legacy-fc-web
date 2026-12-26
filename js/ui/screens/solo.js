@@ -1,5 +1,5 @@
 // "Só o jogo": na partida ao vivo, recolhe o painel e deixa o campo na tela toda (pedido do dono, 25/12/2026).
-// Ficam o placar com o relógio (topo) e uma barra mínima: pausa, velocidade e o botão que traz o menu de volta.
+// Fica uma barra mínima: o minuto (tocar mostra o placar, scorebug.js), pausa, velocidade e o botão que traz o menu de volta.
 // A escolha é do aparelho (fora do save) e vale de uma partida para a outra.
 // Ninguém fica preso: intervalo, apito final, sugestão urgente do auxiliar e tutorial trazem o painel de volta sozinhos;
 // folhas (troca forçada, aviso, rodada ao vivo) abrem por cima de tudo, com ou sem painel.
@@ -7,6 +7,7 @@
 import { h, icon } from '../kit.js';
 import { view, onLayout } from '../layout.js';
 import { tutorBusy } from './tutor.js';
+import { scoreAlways } from './scorebug.js';
 
 const KEY = 'legacyfc.sojogo.v1';
 let pref = false;
@@ -16,9 +17,9 @@ const tutor = () => { try { return tutorBusy() || !!document.querySelector('.tt-
 
 /**
  * Liga o modo a uma partida ao vivo. controls(): a caixa de controles do painel (pausa, velocidade).
- * Devolve { button(), sync(live), destroy() }. sync é chamado pela tela sempre que algo muda.
+ * score(): mostra o placar por uns segundos. Devolve { button(), sync(live), clock(texto), destroy() }. sync é chamado pela tela sempre que algo muda.
  */
-export function createSolo(ctx, controls) {
+export function createSolo(ctx, controls, score) {
   const frame = ctx.topSlot.parentElement;
   if (!frame) return null;
   let on = false, last = null, watch = 0;
@@ -31,7 +32,8 @@ export function createSolo(ctx, controls) {
     if (all.length) all[(i + 1) % all.length].click();
   } });
   const back = h('button', { type: 'button', class: 'btn solobar__back', dataset: { act: 'solo-off' }, 'aria-label': 'Mostrar o menu do jogo', onClick: () => { keep(false); sync(last); } });
-  const bar = h('div', { class: 'solobar glass glass--strong', role: 'group', 'aria-label': 'Só o jogo' }, pause, pace, back);
+  const time = h('button', { type: 'button', class: 'btn solobar__clock num', dataset: { act: 'solo-score' }, title: 'Mostrar o placar', onClick: () => score?.() });
+  const bar = h('div', { class: 'solobar glass glass--strong', role: 'group', 'aria-label': 'Só o jogo' }, time, pause, pace, back);
 
   /** Algo na tela pede resposta ou o painel inteiro? Então ele volta, sem mexer na escolha do jogador. */
   const must = (live) => !live || live.phase !== 'play' || !!live.tip || view.split === 'mesa' || tutor();
@@ -44,6 +46,7 @@ export function createSolo(ctx, controls) {
     const s = real('[data-speed][aria-pressed="true"]'), n = s ? s.dataset.speed : '1';
     pace.textContent = n + '×';
     pace.setAttribute('aria-label', `Velocidade ${n}×. Tocar muda`);
+    time.hidden = scoreAlways();      // com o placar fixo, o minuto já está lá em cima
     const side = view.split === 'lado';
     if (back.dataset.side !== String(side)) { back.dataset.side = String(side); back.replaceChildren(icon(side ? 'panel-right-open' : 'panel-bottom-open', 19), 'Menu'); }
   }
@@ -86,6 +89,7 @@ export function createSolo(ctx, controls) {
       onClick: () => { keep(true); sync(last); },
     }, icon('maximize-2', 20))),
     sync,
+    clock(text) { if (time.textContent !== text) { time.textContent = text; time.setAttribute('aria-label', `${text} de jogo. Mostrar o placar`); } },
     get on() { return on; },
     destroy() { document.removeEventListener('keydown', onKey); offLayout(); set(false); delete frame.dataset.solo; last = null; },
   };

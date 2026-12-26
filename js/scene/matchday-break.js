@@ -10,15 +10,18 @@ import { mouth, clear, wake, drift, back, CAST } from './matchday-walk.js';
 import { SCENES } from './cutscenes.js';
 
 if (!SCENES.return) SCENES.return = back;            // volta do intervalo: cena própria, com legenda e toque que pula
+/** Aquecimento, volta olímpica e cerimônias (matchday.js): false desliga tudo de uma vez e ficam as cenas da casa, a saída e o intervalo. */
+const RITUAL = true;
 const PI = Math.PI, SUBS = [SPARE, SPARE + 1, SPARE + 2], MOVES = ['sh-warm-arms', 'jacks', 'sh-warm-gate', 'knees-high'];
 
 export class Recess {
   /** m: a partida (Match). time: relógio dos shaders da cena. */
-  constructor(m, time) { this.m = m; this.time = time; this.on = null; this.wait = 0; this.t = 0; this.crew = []; this.water = null; this.job = null; }
+  constructor(m, time) { this.m = m; this.time = time; this.on = null; this.wait = 0; this.t = 0; this.crew = []; this.water = null; this.job = null; this.art = null;
+    if (RITUAL) import('./matchday.js').then((M) => { if (!this.dead) this.art = M.mount(m); }).catch((e) => console.warn('Dia de jogo só com o intervalo:', e?.message || e)); }
 
   /** Uma vez no começo e uma vez no meio de cada quadro (dt = 0 na segunda). Devolve true enquanto o gramado está em recesso. */
   tick(dt) {
-    const { m } = this, D = m.D, busy = m.cs || m.cur || null; if (this.on && (busy || D.over !== this.on)) this.end();
+    const { m } = this, D = m.D; if (dt > 0 && this.art && !m.frozen) this.art.update(dt * D.slow); const busy = m.cs || m.cur || null; if (this.on && (busy || D.over !== this.on)) this.end();
     if (busy !== this.job) { this.job = busy; if (busy && D.dayAt) wake(D, !!D.over); }      // entrevista ou coletiva depois da saída: quem já tinha descido volta para a cena
     if (busy || !D.over) { this.wait = 0; return false; }
     if (!this.on) { this.wait += dt; if (D.over === 'halftime' || this.wait > 0.2 || !m.doneEv || D.dayLeft) this.begin(D.over); else return false; }   // no fim do jogo a cena de encerramento entra logo depois do apito
@@ -30,12 +33,12 @@ export class Recess {
     if (D.dayParty) return;                          // título ou acesso: o time fica no gramado, em festa
     if (!m.doneEv || (D.dayLeft && !D.dayAt)) clear(D);   // partida reaberta já encerrada, ou entrevista depois da saída: ninguém em campo
     else if (!D.dayAt) drift(D, m.tunnel, m.my, this.won());
-    D.dayLeft = true;
+    D.dayLeft = true; if (this.won() && !m.my) D.emit('day', { what: 'horns', on: true, near: 0.5 });      // buzinaço de quem ganhou em casa; o som some sozinho em 60 s
   }
   won() { const s = this.m.state?.match?.score || [0, 0]; return s[this.m.my] > s[1 - this.m.my]; }
   end() { const { m } = this, D = m.D, was = this.on; this.on = null; this.off(); this.sprinkle(false); if (was === 'halftime') { if (D.cam.shot?.recess) { D.cam.kind = 'play'; D.cam.shot = null; } this.say(false); wake(D, !!D.over); } else if (D.dayAt) wake(D, !!D.over); }
-  stop() { const { D } = this.m; if (this.on) this.end(); D.dayAt = null; D.dayParty = D.dayLeft = false; this.job = null; this.wait = 0; }
-  dispose() { this.stop(); this.dead = true; if (this.water) { this.water.removeFromParent(); this.water.geometry.dispose(); this.water.material.dispose(); this.water = null; } }
+  stop() { const { D } = this.m; this.art?.stop(); if (this.on) this.end(); D.dayAt = null; D.dayParty = D.dayLeft = false; this.job = null; this.wait = 0; }
+  dispose() { this.stop(); this.dead = true; this.art?.dispose(); this.art = null; if (this.water) { this.water.removeFromParent(); this.water.geometry.dispose(); this.water.material.dispose(); this.water = null; } }
   say(on) { this.said = this.t; this.m.D.emit('day', on ? { what: 'break', on: true, near: 0.7 } : { what: 'break', on: false }); }
 
   /** Troca feita na folha do intervalo, por exemplo, põe gente nova em campo: ela também espera no vestiário. */
@@ -75,8 +78,10 @@ export class Recess {
   /** 0: o gramado vazio, do alto. 1: a beira do campo, com quem aquece e o gandula. Deriva de vaivém: o intervalo dura o que o jogador quiser. */
   cut(n) {
     const { m } = this, D = m.D, { U, s, x, z } = this.at; this.plan = n; this.cutAt = this.t; let q;
-    if (!n) { const see = [[-U.gx * 0.62, 0, -U.bz], [U.gx * 0.62, 0, -U.bz], [0, 0, U.bz * 0.55], [s * x, 1.8, z], [0, 3, -U.bz - 2]], h = Math.max(12.8, U.gx * 0.62); q = view('intervalo', { eye: (T) => [-s * U.gx * 0.16 + Math.sin(T * 0.12) * U.gx * 0.05, h, U.bz + h * 0.92], see: () => see, m: [0.02, 0.05], fov: [14, 62], lag: 99, sway: 0.15, near: 0.5 }); }
-    else { const c = { x: s * (x - 1.6), z: z + 0.2 }; q = shot('aquecimento', { at: c, from: { az: -s * 0.42, d: 12.5, h: 1.9 }, w: 4.4, t: 2.3, y: 1.1, clip: 0.2, free: true, sway: 0.3 }); }
+    if (!n) { // em tela alta cabe meio campo: o lado de quem aquece, com dois irrigadores inteiros no quadro
+      const f = m.rig?.free?.(), half = f && f.w / f.h < 1.25, x0 = half ? -s * U.gx * 0.02 : -U.gx * 0.66, x1 = half ? s * U.gx * 0.98 : U.gx * 0.66, see = [[x0, 0, -U.bz], [x1, 0, -U.bz], [(x0 + x1) / 2, 0, U.bz * 0.62], [(x0 + x1) / 2, 2.4, -U.bz - 1.5]], h = Math.max(12.8, U.gx * 0.62), mx = (x0 + x1) / 2;
+      q = view('intervalo', { eye: (T) => [mx - s * U.gx * 0.2 + Math.sin(T * 0.12) * U.gx * 0.05, h, U.bz + h * 0.92], see: () => see, m: [0.02, 0.04], fov: [14, 62], lag: 99, sway: 0.15, near: 0.5 });
+    } else { const c = { x: s * (x - 1.9), z: z + 0.3 }; q = shot('aquecimento', { at: c, from: { az: -s * 0.98, d: 10.5, h: 1.7 }, w: 3.5, t: 1.9, y: 1.0, clip: 0.15, free: true, sway: 0.3 }); }
     q.recess = true; D.cam.kind = 'shot'; D.cam.shot = q; D.cam.p = null;
   }
 }

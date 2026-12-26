@@ -2,6 +2,9 @@
 import { chance, int, random } from './rng.js';
 import { book, brl, clamp, fail, niceMoney } from './util.js';
 import { COURT, COURT_ODDS, COURT_RULES, FINE, TRIAL_WEEKS } from './world-data.js';
+import { VERDICT } from './fight-data.js';
+import { findPlayer } from './lineup.js';
+import { listText, suspend } from './bans.js';
 import { ask, lastGate, memoOf, moveReputation, moveSupporters, pay, plural, stream, tell, worldRules } from './world-core.js';
 
 export function initDiscipline(state) {
@@ -19,10 +22,12 @@ const PENALTY_TEXT = {
   touchlineBan: (n) => `${plural(n, 'jogo', 'jogos')} de gancho para o treinador`,
 };
 const SPORTING = Object.keys(PENALTY_TEXT);
-const hasSporting = (s) => SPORTING.some((k) => s[k] > 0);
+const hasSporting = (s) => SPORTING.some((k) => s[k] > 0) || !!s.players?.length;
 
 function describe(sentence) {
   const parts = SPORTING.filter((k) => sentence[k] > 0).map((k) => PENALTY_TEXT[k](sentence[k]));
+  // Briga: jogos a mais para cada jogador (quem saiu do clube não entra na conta).
+  for (const { games, nick } of sentence.players ?? []) parts.push(`${plural(games, 'jogo', 'jogos')} a mais para ${nick}`);
   if (sentence.fine > 0) parts.push(`multa de ${brl(sentence.fine)}`);
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}` : parts[0] ?? 'nenhuma pena';
 }
@@ -31,7 +36,8 @@ export const findCase = (state, id) => state.discipline.pending.find((c) => c.id
 
 // ---------- processo ----------
 // kind: chave de COURT_RULES. where: 'home' | 'away'. Devolve o processo, ou null quando o tribunal deixa passar.
-export function openCase(state, kind, { where = 'home', derby = false, minute = 0 } = {}) {
+// players: em briga de jogador, quem vai a julgamento: [{ id, role: 'start' | 'join' }].
+export function openCase(state, kind, { where = 'home', derby = false, minute = 0, players = null, repeat = false } = {}) {
   const memo = memoOf(state);
   const rule = COURT_RULES[kind];
   const rng = stream(state, `processo:${memo.nextCase}`);
@@ -50,6 +56,8 @@ export function openCase(state, kind, { where = 'home', derby = false, minute = 
     named: false,                        // o clube entregou os responsáveis
     appealed: false,
     sentence: null,
+    ...(repeat ? { repeat: true } : {}),
+    ...(players ? { players: players.map((p) => ({ ...p })) } : {}),
   };
   memo.nextCase += 1;
   state.discipline.pending.push(c);
@@ -59,10 +67,11 @@ export function openCase(state, kind, { where = 'home', derby = false, minute = 
 const roll = (rng, [odds, min, max]) => (chance(rng, odds) ? int(rng, min, max) : 0);
 
 // Cada passo do processo vira um fato: { caseId, kind, stage, text, sentence }. stage: 'acquitted' | 'sentenced' | 'enforced' | 'appeal'.
-const fact = (c, stage, text) => ({ caseId: c.id, kind: c.kind, stage, text, sentence: c.sentence ? { ...c.sentence } : null });
+const fact = (c, stage, text) => ({ caseId: c.id, kind: c.kind, stage, text, sentence: c.sentence ? structuredClone(c.sentence) : null });
 
 function judge(state, c, lines) {
-  const rule = COURT_RULES[c.kind];
+  const base = COURT_RULES[c.kind];
+  const rule = c.repeat && base.again ? { ...base, ...base.again } : base;
   const rng = stream(state, `sentenca:${c.id}`);
   const { record } = state.supporters;
   const { flares } = worldRules(state);
@@ -73,7 +82,7 @@ function judge(state, c, lines) {
     return fact(c, 'acquitted', free);
   }
   // Reincidência pesa; colaborar alivia.
-  const again = 1 + 0.2 * clamp(record.incidents - 1, 0, 5);
+  const again = c.players ? 1 : 1 + 0.2 * clamp(record.incidents - 1, 0, 5);      // reincidência é da arquibancada; briga de jogador não herda
   const s = { fine: 0, closedDoors: 0, sectorBan: 0, awayBan: 0, touchlineBan: 0 };
   s.fine = niceMoney(FINE[state.season.division] * rule.fine * again * (0.75 + random(rng) * 0.6)
     * (c.kind === 'crowd:flares' && flares === 'banned' ? 2 : 1) * (c.derby ? 1.15 : 1) * (c.named ? 0.5 : 1));
@@ -88,6 +97,7 @@ function judge(state, c, lines) {
     if (s.closedDoors) { s.closedDoors -= 1; if (!s.closedDoors) s.sectorBan = 1; } else if (s.sectorBan) s.sectorBan -= 1;
     s.awayBan = Math.max(0, s.awayBan - 1);
   }
+  if (c.players) s.players = ruling(state, c, rng);
   c.sentence = s;
   c.stage = 'sentence';
   c.week = state.sim.week + 1;
@@ -98,6 +108,18 @@ function judge(state, c, lines) {
   return fact(c, 'sentenced', verdict);
 }
 
+// Briga: quem começou pega mais, quem entrou no bolo quase sempre já cumpriu.
+function ruling(state, c, rng) {
+  let joined = 0;
+  return c.players.flatMap(({ id, role }) => {
+    const [odds, min, max] = VERDICT[role] ?? VERDICT.join;
+    const games = roll(rng, [odds, min, max]);
+    const p = findPlayer(state, id);
+    if (!p || !games || (role !== 'start' && ++joined > VERDICT.joinMax)) return [];
+    return [{ id, nick: p.nick, games }];
+  });
+}
+
 const drop = (state, c) => { state.discipline.pending = state.discipline.pending.filter((x) => x !== c); };
 
 function enforce(state, c, lines) {
@@ -106,6 +128,13 @@ function enforce(state, c, lines) {
   if (s.fine > 0) book(state, 'fines', -s.fine);
   state.supporters.record.fines += s.fine;
   for (const key of SPORTING) discipline[key] = Math.min(LIMIT[key], discipline[key] + s[key]);
+  // O gancho a mais entra na fila de quem pode ficar fora sem desfalcar o time (bans.js).
+  const waiting = [];
+  for (const { id, games } of s.players ?? []) {
+    const p = findPlayer(state, id);
+    if (p && !suspend(state, p, games, `pena do tribunal por ${c.kind === 'fight:final' ? 'confusão' : 'briga'}`)) waiting.push(p.nick);
+  }
+  if (waiting.length) lines.push(`${listText(waiting)} ${waiting.length === 1 ? 'cumpre' : 'cumprem'} a pena quando o elenco tiver gente para repor.`);
   drop(state, c);
   const text = `Pena em vigor: ${describe(s)}.`;
   if (hasSporting(s) || s.fine) lines.push(text);
@@ -156,12 +185,14 @@ export function appealPunishment(state, id) {
     if (s.closedDoors) { s.closedDoors -= 1; if (!s.closedDoors) s.sectorBan = Math.max(1, s.sectorBan); } else if (s.sectorBan) s.sectorBan -= 1;
     s.awayBan = Math.max(0, s.awayBan - 1);
     s.touchlineBan = Math.max(0, s.touchlineBan - 1);
+    if (s.players) s.players = s.players.map((p) => ({ ...p, games: p.games - 1 })).filter((p) => p.games > 0);
     text = `O recurso colou. A pena caiu para ${describe(s)}.`;
   } else if (x < less + COURT_ODDS.appealSame) text = `Recurso negado: segue ${describe(s)}.`;
   else {
     s.fine = niceMoney(s.fine * 1.4);
     const key = SPORTING.find((k) => s[k] > 0);
     if (key && chance(rng, 0.4)) s[key] += 1;
+    if (s.players?.length && chance(rng, 0.4)) s.players[0].games += 1;
     text = `O tribunal não gostou do recurso e aumentou a pena: ${describe(s)}.`;
   }
   c.text = `${COURT_RULES[c.kind].label}: ${describe(s)}. Recurso já julgado.`;

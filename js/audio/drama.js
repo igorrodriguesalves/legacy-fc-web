@@ -120,7 +120,7 @@ export class Drama {
     if (this.now) this.settle(this.now, true);
     this.lastSide = side || null;
     if (group === 'ref') { this.whistled(what, favors ?? (what === 'penalty' || what === 'goal-on' ? side : what === 'var' ? null : side === 'home' ? 'away' : side === 'away' ? 'home' : null)); return; }
-    if (group !== 'crowd') return;
+    if (group !== 'crowd' && group !== 'fight') return;
     this.now = kind;
     e.after(LONGEST, () => this.settle(kind), 'drama-limit');
     if (m.people < 1) return;
@@ -137,7 +137,7 @@ export class Drama {
       this.silence(0.55);
       this.every(3.2, 4.6, () => { m.group('vaia', { gain: g * (0.7 + r() * 0.3), rate: 0.94 + r() * 0.08, attack: 0.3 }); if (r() < 0.6) m.group('assobios', { t: e.now + 0.6, gain: g * 0.24 }); });
       this.every(0.92, 0.94, () => m.group('palma', { gain: g * 0.45 }), 2);
-    } else if (what === 'brawl') {           // tumulto: gritaria por cima do silêncio dos outros, e o apito que não para
+    } else if (what === 'brawl' || group === 'fight') {           // briga em campo (fight:*) soa como o tumulto: tumulto: gritaria por cima do silêncio dos outros, e o apito que não para
       this.silence(0.4);
       this.bed('tumulto', m.few ? 0.17 : lerp(0.18, 0.25, m.size), { rate: 1.03 });
       if (!m.few) this.bed('tumulto', 0.12, { rate: 0.88, from: 2.5 });

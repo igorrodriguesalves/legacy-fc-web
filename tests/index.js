@@ -1,15 +1,6 @@
-// O Node 22 trata `node --test tests/` como módulo; este índice carrega as suítes.
-import './sim.test.mjs';
-import './fuzz.test.mjs';
-import './gestao.test.mjs';
-import './narration.test.mjs';
-import './names.test.mjs';
-import './commercial.test.mjs';
-import './ligacao.test.mjs';
-import './world.test.mjs';
-import './swaps.test.mjs';
-import './press.test.mjs';
-import './press-text.test.mjs';
-import './caixa.test.mjs';
-import './voz.test.mjs';
-import './balanco.test.mjs';
+// O Node 22 trata `node --test tests/` como módulo; este índice carrega TODAS as suítes da pasta.
+// Sem lista à mão: ela já deixou dez suítes de fora da bateria sem ninguém perceber (26/12/2026).
+import { readdirSync } from 'node:fs';
+
+const suites = readdirSync(new URL('.', import.meta.url)).filter((f) => f.endsWith('.test.mjs')).sort();
+for (const f of suites) await import(new URL(f, import.meta.url).href);

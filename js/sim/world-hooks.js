@@ -9,6 +9,8 @@ import { eventsWeek, MUNDO_DILEMMAS, planSeason } from './world.js';
 import { closeStands, courtWeek, crowdIncident, crowdScript, initStands, moodOfMatch, STAND_DILEMMAS, standsSeason, standsWeek } from './stands.js';
 import { closeReferee, pickReferee, REF_DILEMMAS, refereeCall, refereeReport, refereeScript } from './referee.js';
 import { drawOthers } from './live.js';
+import { closeFights, FIGHT_DILEMMAS, fightsSeason } from './fights.js';
+import { initFights } from './bans.js';
 
 const sideIndex = (side) => (side === 'home' ? 0 : 1);
 
@@ -16,6 +18,7 @@ const sideIndex = (side) => (side === 'home' ? 0 : 1);
 // Idempotente: completa o que falta e não mexe no que existe. Precisa de teams, season, club, buildings e sim.
 export function initLivingWorld(state) {
   initWorld(state);
+  initFights(state);
   initStands(state);
   ensureRivals(state);
   if (memoOf(state).plan?.season !== state.season.number) planSeason(state);
@@ -163,11 +166,13 @@ export function closeWorldWeek(state, { diff }, lines) {
   const mood = state.club.fansMood;
   closeStands(state, lines);
   closeReferee(state, lines);
+  const fights = closeFights(state, { diff }, lines);      // antes do tribunal: a briga de hoje abre processo hoje
   const court = courtWeek(state, lines);
   const { cost } = standsWeek(state, { diff, derby: match.stakes.derby }, lines);
   const events = eventsWeek(state, lines);
   const mine = match.isHome ? 'home' : 'away';
-  const incidents = match.incidents.filter((i) => SEVERITY[i.kind] && i.side === mine && !i.allowed).map((i) => ({ kind: i.kind, severity: SEVERITY[i.kind] }));
+  const incidents = match.incidents.filter((i) => SEVERITY[i.kind] && i.side === mine && !i.allowed).map((i) => ({ kind: i.kind, severity: i.kind === 'crowd:brawl' && (memoOf(state).brawls ?? []).length < 2 ? 2 : SEVERITY[i.kind] }));      // a primeira briga arranha a imagem; a segunda pesa
+  if (match.incidents.some((i) => i.kind === 'fight:final' && i.cards.some((c) => c.side === mine))) incidents.push({ kind: 'fight:final', severity: 2 });
   if (state.discipline.closedDoors > closed) incidents.push({ kind: 'closed-doors', severity: 3 });
   const after = state.world.rules;
   const changed = JSON.stringify(before) !== JSON.stringify(after);
@@ -175,7 +180,7 @@ export function closeWorldWeek(state, { diff }, lines) {
   state.world.facts = structuredClone({
     season: state.season.number, round,
     match: { homeId, awayId, isHome, score, attendance, stakes, closedDoors: atmosphere.closedDoors, incidents: match.incidents },
-    referee: refereeReport(state), court, events, mood: state.club.fansMood - mood,
+    referee: refereeReport(state), court, events, fights, mood: state.club.fansMood - mood,
   });
   return { cost, rules: changed ? { before, after } : null, incidents, facts: state.world.facts };
 }
@@ -188,6 +193,7 @@ export function seasonWorld(state, lines) {
   ensureRivals(state);
   planSeason(state);
   memoOf(state).queue = [];
+  fightsSeason(state, lines);
   const { rivalId } = state.teams.find((t) => t.isPlayer);
   const pair = [rivalId, PLAYER_TEAM_ID];
   const round = state.season.fixtures.findIndex((games) => games.some((g) => pair.includes(g.homeId) && pair.includes(g.awayId)));
@@ -199,8 +205,8 @@ export function seasonWorld(state, lines) {
 
 // ---------- decisões ----------
 // Procura na hora, e não na carga do módulo: a importação em círculo com match.js ainda pode estar pela metade.
-const dilemma = (id) => MUNDO_DILEMMAS[id] ?? STAND_DILEMMAS[id] ?? REF_DILEMMAS[id];
-export const isWorldEvent = (id) => typeof id === 'string' && /^(mundo|torcida|juiz):/.test(id);
+const dilemma = (id) => MUNDO_DILEMMAS[id] ?? STAND_DILEMMAS[id] ?? REF_DILEMMAS[id] ?? FIGHT_DILEMMAS[id];
+export const isWorldEvent = (id) => typeof id === 'string' && /^(mundo|torcida|juiz|briga):/.test(id);
 const GAP = 3;      // semanas entre um dilema e outro, a mesma regra de maybeEvent
 
 /* A próxima decisão da fila, no formato de pendingEvent, ou null. Divide o calendário (sim.lastEventWeek) com os dilemas do vestiário e do comercial:

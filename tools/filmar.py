@@ -94,6 +94,9 @@ class Estudio:
         from playwright.sync_api import sync_playwright
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quieto, directory=ROOT))
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from fila import vaga                      # fila de navegadores da máquina (tools/fila.py): por ordem de chegada
+        self._vaga = vaga()
         self.pw = sync_playwright().start()
         self.br = self.pw.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True, args=[
             "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl", "--mute-audio"])
@@ -104,7 +107,7 @@ class Estudio:
         p.on("console", lambda m: m.type in ("error", "warning") and "GPU stall" not in m.text and print("CONSOLE", m.type, m.text[:400], flush=True))
         p.on("pageerror", lambda e: print("PAGEERROR", str(e)[:800], flush=True))
         self.cdp = ctx.new_cdp_session(p)
-        p.goto(f"http://127.0.0.1:{self.srv.server_port}/dev/filmar.html", timeout=240000)
+        p.goto(f"http://127.0.0.1:{self.srv.server_port}/dev/filmar.html" + ("?escala=" + os.environ["ESCALA"] if os.environ.get("ESCALA") else ""), timeout=240000)  # ESCALA=real liga a proporcao real (docs/ESCALA.md)
         for _ in range(2400):
             if p.evaluate("!!window.pronto"):
                 break

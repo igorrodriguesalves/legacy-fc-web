@@ -261,6 +261,7 @@ Pior pico: −3,9 dBTP. Na várzea a medida "antes" pega o começo do jogo, sem 
 | Cue | Som |
 | --- | --- |
 | `added` | Placa de madeira e dois toques de agogô (−22,6 LUFS); a arquibancada murmura |
+| `incident` com `kind: 'fight:*'` (briga em campo e confusão no apito) | O mesmo tumulto da briga de arquibancada: bateria calada, gritaria, vaia em ondas e apito curto repetido, até o `phase: 'end'` |
 | `sub` com `auto: true` | Prancheta e caneta (`assist`, −29,2) |
 | `other-goal` com `good` | `plim-up` se ajuda, `plim-down` se atrapalha; sem importância, `plim` |
 | `net` | Uma vez por lance; perto da câmera, no canal `close` |

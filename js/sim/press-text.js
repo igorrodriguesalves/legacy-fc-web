@@ -258,6 +258,22 @@ export const HEADS = {
     corneta: ['Brigaram na arquibancada mais do que em campo'],
     chapa: ['Minoria mancha a festa do {t}'],
   },
+  // Briga entre jogadores durante o jogo.
+  fight: {
+    any: ['Jogo de {t} e {r} tem futebol e empurra-empurra', 'O tempo fecha em {t} e {r}, e o juiz puxa o vermelho', [(f) => f.brigao, '{brigao} e {brigaoR} se estranham em {t} e {r}']],
+    serio: ['Nervos à flor da pele marcam {t} e {r}', [(f) => f.brigao, 'Expulsão de {brigao} por briga preocupa o {t}']],
+    popular: ['A chapa esquentou! Deu briga em {t} e {r}', [(f) => f.brigao, '{brigao} trocou a bola pelo empurrão']],
+    corneta: ['Se marcassem o adversário como se empurram, seria outro time', [(f) => f.brigao, '{brigao} brigou por tudo, menos pela bola']],
+    chapa: ['Raça de sobra: {t} não leva desaforo do {r}'],
+  },
+  // Confusão geral depois do apito.
+  storm: {
+    any: ['Jogo acaba, confusão começa: {stormN} expulsos em {t} e {r}', 'O pau quebra depois do apito de {t} e {r}, e sobra vermelho', [(f) => f.stormAll, 'Ninguém escapou: juiz expulsa todo mundo em {t} e {r}']],
+    serio: ['Confusão geral em {t} e {r} vai parar no tribunal', '{stormN} expulsos depois do fim: {t} e {r} perdem a cabeça', [(f) => f.stormAll, 'Súmula de {t} e {r} tem todos os jogadores expulsos']],
+    popular: ['Sobrou para todo mundo! {stormN} vermelhos em {t} e {r}', 'Banco, titular e roupeiro: todo mundo na confusão de {t} e {r}', [(f) => f.stormAll, 'Expulsou geral! Faltou vermelho em {t} e {r}']],
+    corneta: ['Enfim o {t} mostrou vontade. Pena que o jogo já tinha acabado', '{juiz} gastou o cartão: {stormN} expulsos'],
+    chapa: ['{t} se une até na hora errada', 'Clima quente no fim não apaga a entrega do {t}'],
+  },
   closed: {
     any: ['Em estádio vazio, {t} faz {gf} a {ga} contra o {r}', 'Portões fechados, eco e {t} {gf} a {ga}'],
     popular: ['Dava para ouvir a chuteira: {t} joga sem torcida'],
@@ -343,6 +359,7 @@ export const OPENERS = {
   },
   'L:late': { any: ['O {t} segurou o {r} até onde deu. Deu até {winMinute} minutos: {s}.', 'Um ponto escapou do {t} {autorMin}, e o {r} venceu por {s}.'] },
   'L:blown': { any: ['O {t} saiu na frente, acreditou que bastava e levou a virada do {r}: {s}.'] },
+  storm: { any: ['{t} e {r} jogaram bola até o apito. Depois dele, os dois bancos invadiram o campo, e {juiz} mostrou {stormN} vermelhos.', 'O placar já estava fechado quando o tempo fechou: {stormN} expulsos entre {t} e {r}, com a turma do deixa-disso no meio.'] },
   'L:derby': { any: ['Clássico perdido pesa em dobro, e o {t} vai carregar este {s} para o {r} por um bom tempo.'] },
 };
 
@@ -357,6 +374,9 @@ export const COLOR = [
   [(f) => f.expulso && f.diff <= 0, 'O vermelho de {expulso} tirou do {t} o pouco de fôlego que havia.'],
   [(f) => f.redsR > 0 && f.diff <= 0, 'E o {r} terminou com um a menos, o que só piora a conta.'],
   [(f) => f.redsR > 0 && f.diff > 0, 'Ajudou o vermelho do lado de lá.'],
+  [(f) => f.storm, 'Depois do apito teve outro jogo, de empurrão e dedo na cara, e {juiz} expulsou {stormN}.'],
+  [(f) => f.fight && f.brigao, '{brigao} e {brigaoR} se estranharam, o tempo fechou, e {juiz} levou a mão ao bolso.'],
+  [(f) => f.fight && !f.brigao, 'Teve empurra-empurra no caminho, e o vermelho sobrou para o lado de lá.'],
   [(f) => f.brawl, 'A arquibancada estragou parte do espetáculo: houve confusão, e o jogo parou.'],
   [(f) => f.mosaic, 'A torcida fez a parte dela, com mosaico e papel picado na entrada do time.'],
   [(f) => f.protest, 'Antes da bola rolar, a torcida já tinha dado o recado com faixa e braço cruzado.'],
@@ -404,6 +424,7 @@ export const GRADE_NOTES = {
     bad: ['Correu para onde a bola não foi.', 'Uma sombra na área.', 'A bola queimou no pé.', 'Isolado, e fez por onde.', [(p) => p.chances >= 2, 'Perdeu gol que não se perde.'], 'Passou o jogo de braço aberto, reclamando.', 'O zagueiro agradece a companhia.'],
   },
   red: ['Expulso. Deixou o time na mão.', 'Vermelho e chuveiro frio.', 'Perdeu a cabeça e o resto do jogo.'],
+  storm: ['Jogou uma partida e brigou outra. A nota é da primeira.', 'Expulso depois do apito. O chuveiro ia ser o mesmo; o gancho, não.', 'Entrou na confusão do fim e sai da próxima rodada.'],
   penalty: ['Perdeu pênalti. A nota já diz o resto.', 'Bateu mal o pênalti, e o jogo mudou de cara.'],
   hurt: ['Saiu com lesão. Fica a torcida pela volta.', 'Deixou o campo com dores.'],
   kid: ['O garoto não sentiu o peso da camisa.', 'Cria da casa com atrevimento de gente grande.', 'Menino ainda, mas pediu a bola.', 'Joga como quem ainda está na rua de casa, e isso é elogio.', 'Idade de reserva, bola de titular.', 'Errou pouco e se escondeu menos ainda.'],
@@ -441,6 +462,8 @@ export const VIDEOS = {
   'L:shame': ['PERDEMOS PARA O {RU}! PARA O {RU}!', 'O {RU}, GENTE. O {RU}', 'O FAVORITO ERA A GENTE. ERA', 'EU APOSTEI UM ALMOÇO NESSE JOGO', 'ATÉ O {RU} FICOU SURPRESO'],
   'L:run': ['{DERROTAS} SEGUIDAS: FIZ UMA PLANILHA DA DOR', 'PARA TUDO E TROCA A BOLA, DEVE SER ELA', 'EU AVISEI NA PRIMEIRA. JÁ FORAM {DERROTAS}', '{DERROTAS} DERROTAS E EU AINDA LIGO A CÂMERA', 'JÁ TENHO CARTÃO FIDELIDADE DE DERROTA', 'TROQUEI DE CAMISA, DE SOFÁ E DE LADO. NÃO ADIANTOU', 'O FUNDO DO POÇO TEM SUBSOLO?', '{DERROTAS} JOGOS PERDIDOS. FALTA ALGUÉM ASSUMIR', 'QUERO UMA VITÓRIA DE PRESENTE. ACEITO USADA', 'REUNIÃO DE EMERGÊNCIA NO MEU QUARTO', 'MINHA VOZ DE GOL ENFERRUJOU'],
   'ref:against': ['PAREI A IMAGEM: OLHA ISSO, {JUIZ}!', 'DESENHEI O LANCE PARA O JUIZ ENTENDER', 'ROUBARAM MEU SONO COM ESSE APITO'],
+  fight: ['PAREI O VÍDEO NO EMPURRÃO. OLHA A CARA DO JUIZ', 'TEVE BRIGA! E EU NARREI COMO SE FOSSE GOL', 'ALGUÉM DÁ UM CHÁ PARA ESSE TIME'],
+  storm: ['CONTEI OS EXPULSOS DUAS VEZES: {stormN}!', 'O JOGO ACABOU E COMEÇOU O MELHOR (não façam isso)', 'ATÉ O ROUPEIRO ENTROU! Vídeo completo da confusão', 'QUEM JOGA NA PRÓXIMA? EU POSSO, TENHO CHUTEIRA'],
   'ref:for': ['O JUIZ ERROU A FAVOR E EU FINGI QUE NÃO VI', 'OBRIGADO, {JUIZ}! (com vergonha)'],
 };
 export const RANTS = {

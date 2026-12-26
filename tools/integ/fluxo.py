@@ -37,6 +37,7 @@ ap.add_argument("--sem-abas", dest="sem_abas", action="store_true", help="pula o
 ap.add_argument("--ceu", default="", help="hora da maquete do clube: manha, tarde ou noite (a preferência de Ajustes → Tela); vazio = relógio do aparelho")
 ap.add_argument("--query", default="", help="parâmetros do endereço, ex.: cena=0 (só a interface, sem a cena 3D)")
 ap.add_argument("--mede-simular", dest="mede", action="store_true", help="antes de sair (em --ate abas), mede dentro da página o tempo do toque em Simular até o relatório")
+ap.add_argument("--confusao", default="", help="força briga no jogo e confusão no apito final deste tamanho: small, mid, big ou all (constantes de js/sim/fight-data.js, só na página do teste)")
 ap.add_argument("--nomods", action="store_true", help="página sem tools/ (dist): não instala o gancho de estado")
 a = ap.parse_args()
 
@@ -499,6 +500,9 @@ def main():
             if a.forte:
                 js("() => { const s = __e2e.state(); for (const p of s.squad) { p.ovr = Math.max(p.ovr, 64); p.pot = Math.max(p.pot, p.ovr); p.energy = 95; } __e2e.sim.autoLineup(s); __e2e.ctx.commit(); }")
                 page.wait_for_timeout(700)
+            if a.confusao:
+                js("""async (tam) => { const m = await import(new URL('js/sim/fight-data.js', location.href).href); m.FIGHT.base = 30; m.FIGHT.cap = 1; m.STORM.base = 1000; m.STORM.cap = 1;
+                  for (const k of Object.keys(m.STORM.sizes)) m.STORM.sizes[k][0] = k === tam ? 1 : 0; }""", a.confusao)
             shot(page, "pre-jogo")
             if not tap('[data-act="play"]', "Jogar"):
                 fim()
@@ -519,6 +523,7 @@ def main():
         tap(f'[data-speed="{a.ritmo}"]', f"ritmo {a.ritmo}×", must=False)
 
         viu = {"corte": 0, "gol": 0, "meio": 0, "t2": 0}
+        vistos = set()
         BOLA = "() => { const b = __e2e.ctx?.scene?.match?.ballMesh; if (!b || !b.mesh) return null; const q = b.mesh.quaternion; return { held: !!b.held, q: [q.x, q.y, q.z, q.w].map((v) => +v.toFixed(4)) }; }"
         SOLO = "() => { const f = document.querySelector('[data-solo]'), bar = document.querySelector('.solobar'), pn = document.querySelector('.panel'); return { solo: f ? f.dataset.solo : null, barra: !!bar && bar.checkVisibility(), painel: pn ? pn.dataset.pos : null, livre: __e2e.ctx?.scene?.match?.rig?.free ? (() => { const r = __e2e.ctx.scene.match.rig.free(); return [Math.round(r.w), Math.round(r.h)]; })() : null }; }"
         bola = {"segura": 0, "girou": 0, "antes": None}
@@ -543,7 +548,14 @@ def main():
             if v["fim"]:
                 break
             if v["corte"]:
-                if viu["corte"] < 3:
+                if a.confusao and v["corte"] not in vistos and mnt != 0:      # briga, confusão e apito: três quadros de cada cena
+                    vistos.add(v["corte"]); say("CORTE", v["corte"])
+                    for q in range(3):
+                        page.wait_for_timeout(1400)
+                        if not js("() => !!document.querySelector('.cine:not(.is-out)')"):
+                            break
+                        shot(page, f"cena-{len(vistos)}-{q + 1}")
+                elif viu["corte"] < 3:
                     viu["corte"] += 1
                     page.wait_for_timeout(1500)
                     shot(page, f"corte-{viu['corte']}")
@@ -651,6 +663,8 @@ def main():
             if not fimsolo["fechar"]:
                 errors.append(f"com o só o jogo ligado, o apito final não trouxe o botão de fechar a rodada: {fimsolo}")
         say("apito final", json.dumps(v, ensure_ascii=False))
+        if a.confusao:
+            say("CONFUSAO", json.dumps(js("() => { const m = __e2e.state().match; return { incidentes: m.incidents.filter((i) => String(i.kind).startsWith('fight:')).map((i) => ({ min: i.minute, tipo: i.kind, tam: i.size, n: i.cards.length, texto: i.text })) }; }"), ensure_ascii=False))
         page.wait_for_timeout(2500)
         shot(page, "apito-final")
         if v["fim"]:

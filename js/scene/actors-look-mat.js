@@ -31,7 +31,7 @@ export function numbersTexture() {
 }
 /** Nomes das costas: 64 vagas de 256 × 32. A vaga de quem saiu volta para a fila quando falta lugar. */
 export class NameAtlas {
-  constructor() { const c = this.c = document.createElement('canvas'); c.width = 512; c.height = 1024; this.g = c.getContext('2d'); this.g.fillStyle = '#000'; this.g.fillRect(0, 0, 512, 1024); this.tex = new THREE.CanvasTexture(c); this.tex.anisotropy = 4; this.k = Array(64).fill(null); this.w = Array(64).fill(0); }
+  constructor() { const c = this.c = document.createElement('canvas'); c.width = 1024; c.height = 2048; this.g = c.getContext('2d'); this.g.scale(2, 2); this.g.fillStyle = '#000'; this.g.fillRect(0, 0, 512, 1024); this.tex = new THREE.CanvasTexture(c); this.tex.format = THREE.RedFormat; this.tex.anisotropy = 4; this.k = Array(64).fill(null); this.w = Array(64).fill(0); }
   /** → { row: 1 a 64 (0 sem nome), width: fração da vaga }. used: vagas de outros atores. */
   put(text, used) {
     const t = shirtName(text); if (!t) return { row: 0, width: 0 }; let i = this.k.indexOf(t); if (i < 0) { i = this.k.indexOf(null); if (i < 0) i = this.k.findIndex((_, k) => !used.has(k + 1)); if (i < 0) return { row: 0, width: 0 };
@@ -96,11 +96,12 @@ float lum(vec3 c){ return dot(c,vec3(.3,.59,.11)); }
 vec2 alg(int d,vec2 u,float m){ if(u.x<0.||u.x>1.||u.y<0.||u.y>1.) return vec2(0.); return textureLod(tNum,vec2((float(d)+clamp(u.x,.02,.98))/10.,u.y),log2(max(1.,px/m))).rg; }
 /** Número de altura h centrado em q (metros). x: miolo, y: contorno. */
 vec2 numero(vec2 q,int n,float h){ float w=h*.6625; int a=n/10,b=n-a*10; float m=h/160.,y=q.y/h+.5; if(n<10) return alg(b,vec2(q.x/w+.5,y),m); float wa=w*(a==1?.74:.94),wb=w*(b==1?.74:.94),x=q.x+(wa+wb)*.5; vec2 A=alg(a,vec2((x-wa*.5)/w+.5,y),m),B=alg(b,vec2((x-wa-wb*.5)/w+.5,y),m); return max(A,B); }
-float firme(float a,float m){ float k=clamp(m/max(px,1e-5),0.,1.); return mix(smoothstep(.16,.6,a),smoothstep(.5-.32*max(.25,1.-k),.5+.32*max(.25,1.-k),a),step(px,m*1.6)); }
+float longe(){ return smoothstep(.007,.014,px); } // 0 de perto, 1 no plano aberto
+float firme(float a,float m){ float k=clamp(m/max(px,1e-5),0.,1.); return mix(smoothstep(.27,.66,a),smoothstep(.5-.32*max(.25,1.-k),.5+.32*max(.25,1.-k),a),step(px,m*1.6)); }
 /** Marca do atlas: u, v de 0 a 1, larg em metros. */
 float marca(int c,vec2 u,float larg){ vec4 s=L4(c); if(s.a<.5||u.x<0.||u.x>1.||u.y<0.||u.y>1.) return 0.; return smoothstep(.22,.7,textureLod(tSponsor,vec2(u.x,1.-(s.a-u.y)/16.),clamp(log2(max(1.,px/(larg/512.))),0.,4.5)).r); }
 void pele(vec3 s){ K=s*(.94+.12*vn(vB*38.)); Rg=.56; Pele=1.; }
-void numCor(vec2 t,vec3 cor,vec3 fio,float m){ float f=firme(t.x,m), o=firme(t.y,m); K=mix(K,fio,o); K=mix(K,cor,f); }
+void numCor(vec2 t,vec3 cor,vec3 fio,float m){ float f=firme(t.x,m), o=mix(firme(t.y,m),f,longe()); K=mix(K,fio,o); K=mix(K,cor,f); }
 
 void camisa(int kit,float pat,vec3 trim,bool manga){
   vec3 p=vB; float ax=abs(p.x), escuro=lum(K)<.06?1.:0.; Rg=.86; float gola=L4(31).a;
@@ -109,15 +110,15 @@ void camisa(int kit,float pat,vec3 trim,bool manga){
 void pano(float forca,float pe){ // dobras e trama; pe: 0 dobra deitada (camisa), 1 dobra em pé (calção, calça)
   vec3 p=vB; float lx=sqrt(p.x*p.x+.0022); vec3 u=mix(vec3(p.x*11.+p.y*7.,p.y*20.-lx*13.-p.x*3.,p.z*9.),vec3(p.x*24.+p.y*4.,p.y*6.5,p.z*24.),pe); float a=vn(u), b=vn(u*2.1+7.); Hb+=forca*(smoothstep(.15,.85,a)*.0095+(b-.5)*.0026)*smoothstep(.02,.006,px); K*=.94+.12*a; float t=smoothstep(.0011,.0004,px); if(t>0.) K*=1.-.07*t*step(.5,fract(p.y*620.))*step(.5,fract((p.x+p.z)*620.));
 }
-void colete(){ vec3 p=vB, c=L3(20); float ax=abs(p.x), s=.162*atan(p.x,p.z+.047); K=mix(c,c*.62,ln(p.y-.9,.006)+ln(ax-.157+.05*smoothstep(1.3,1.2,p.y)*0.,.0035)*dn(1.26-p.y)); K*=1.-.1*step(.5,fract(p.y*150.))*step(.5,fract((p.x+p.z)*150.))*smoothstep(.003,.0012,px); if(p.z>0.){ vec3 t=lum(c)>.3?vec3(.012,.016,.02):vec3(1.); K=mix(K,t,marca(22,vec2(s/.312+.5,(p.y-1.193)/.078),.312)); } if(int(L4(29).a+.5)==4){ K=mix(K,vec3(.82,.85,.82),ln(p.y-1.12,.011)+ln(p.y-1.4,.007)); vec4 tx=L4(34); if(p.z<0.&&tx.x>.5){ float r=tx.x-1., sb=.162*atan(p.x,-p.z+.047); vec2 u=vec2(-sb/.32+.5,(p.y-1.28)/.06+.5); if(u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.){ vec2 q=vec2((mod(r,2.)+u.x)*.5,1.-(floor(r*.5)+1.-u.y)/32.); K=mix(K,lum(c)>.3?vec3(.012,.016,.02):vec3(1.),smoothstep(.25,.72,textureLod(tName,q,clamp(log2(max(1.,px/(.32/256.))),0.,3.5)).r)); } } } Rg=.8; pano(1.,0.); }
+void colete(){ vec3 p=vB, c=L3(20); float ax=abs(p.x), s=.162*atan(p.x,p.z+.047); K=mix(c,c*.62,ln(p.y-.9,.006)+ln(ax-.157+.05*smoothstep(1.3,1.2,p.y)*0.,.0035)*dn(1.26-p.y)); K*=1.-.1*step(.5,fract(p.y*150.))*step(.5,fract((p.x+p.z)*150.))*smoothstep(.003,.0012,px); if(p.z>0.){ vec3 t=lum(c)>.3?vec3(.012,.016,.02):vec3(1.); K=mix(K,t,marca(22,vec2(s/.312+.5,(p.y-1.193)/.078),.312)); } if(int(L4(29).a+.5)==4){ K=mix(K,vec3(.82,.85,.82),ln(p.y-1.12,.011)+ln(p.y-1.4,.007)); vec4 tx=L4(34); if(p.z<0.&&tx.x>.5){ float r=tx.x-1., sb=.162*atan(p.x,-p.z+.047); vec2 u=vec2(-sb/.32+.5,(p.y-1.28)/.06+.5); if(u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.){ vec2 q=vec2((mod(r,2.)+u.x)*.5,1.-(floor(r*.5)+1.-u.y)/32.); K=mix(K,lum(c)>.3?vec3(.012,.016,.02):vec3(1.),smoothstep(.25,.72,textureLod(tName,q,clamp(log2(max(1.,px/(.32/512.))),0.,4.5)).r)); } } } Rg=.8; pano(1.,0.); }
 void tronco(){
   if(((int(L4(20).a+.5)>>4)&1)==1&&vB.y>.885&&vB.y<1.452){ colete(); return; }
   vec3 p=vB; vec4 we=L4(29), nk=L4(31), tx=L4(34); int kit=int(we.a+.5); vec3 base=L3(0), trim=L3(1); float ax=abs(p.x), tipo=nk.a; K=base; camisa(kit,tx.a,trim,false); bool front=p.z>0.;
   if(kit<4||kit==8){ float cava=dn(.004-(ax-(.148+.012*sin(p.y*9.)))-0.)*dn(p.y-1.29)*dn(.9-p.y); if(tx.a>1.5&&tx.a<3.5||kit==1) K=mix(K,trim,cava*.92); K=mix(K,trim,ln(p.z+.012,.0075)*dn(1.40-p.y)*step(.5,mod(tx.a,2.))); } // recorte lateral e vivo no ombro
   vec4 nb=L4(18); int n=int(nb.a+.5); vec3 fio=L3(36);
   if(!front){
-    float s=.162*atan(p.x,-p.z+.047); if(nb.a>-.5){ numCor(numero(vec2(-s,p.y-1.243),n,.228),nb.rgb,fio,.228/160.); }
-    if(tx.x>.5){ bool eq=kit>3; float r=tx.x-1., g=eq?1.18:1., cy=p.y-(eq?1.335:1.384)+s*s*(eq?0.:.55); vec2 u=vec2(-s/(.27*g)+.5,cy/(.0338*g*(eq?1.5:1.))+.5); if(u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.){ vec2 q=vec2((mod(r,2.)+u.x)*.5,1.-(floor(r*.5)+1.-u.y)/32.); K=mix(K,nb.rgb,smoothstep(.25,.72,textureLod(tName,q,clamp(log2(max(1.,px/(.27/256.))),0.,3.5)).r)); } }
+    float s=.162*atan(p.x,-p.z+.047); if(nb.a>-.5){ float lg=longe(), hn=mix(.228,n<10?.33:.28,lg); numCor(numero(vec2(-s,p.y-mix(1.243,1.232,lg)),n,hn),nb.rgb,fio,hn/160.); }
+    if(tx.x>.5){ bool eq=kit>3; float r=tx.x-1., g=eq?1.18:1., cy=p.y-(eq?1.335:1.384)+s*s*(eq?0.:.55); vec2 u=vec2(-s/(.27*g)+.5,cy/(.0338*g*(eq?1.5:1.))+.5); if(u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.){ vec2 q=vec2((mod(r,2.)+u.x)*.5,1.-(floor(r*.5)+1.-u.y)/32.); K=mix(K,nb.rgb,(kit<4?1.-longe():1.)*smoothstep(.25,.72,textureLod(tName,q,clamp(log2(max(1.,px/(.27/512.))),0.,4.5)).r)); } }
     K=mix(K,L3(24),marca(24,vec2(-s/.244+.5,(p.y-1.052)/.061),.244)); K*=1.-.16*ln(p.x,.0016)*step(3.5,float(kit))*step(float(kit),5.5); if(tem(16)){ vec2 c=abs(vec2(s,p.y-1.225)); K=mix(K,vec3(.72,.015,.02),dn(min(max(c.x-.062,c.y-.021),max(c.x-.021,c.y-.062)))); }
   } else {
     float s=.162*atan(p.x,p.z+.047);

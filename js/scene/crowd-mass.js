@@ -73,7 +73,7 @@ function nearGeo() {
 
 const HEAD = `
 attribute vec4 aPart; attribute vec4 aTint; attribute vec4 aAnim; attribute vec4 aKind; attribute vec4 aBody; attribute vec4 aNow; attribute vec4 aOld; attribute vec4 aGo;
-uniform sampler2D uClips; uniform float uT; uniform float uBeat; uniform float uMosaic; uniform float uCalm; uniform vec4 uP[3]; uniform vec4 uHole; uniform vec4 uHoleU; uniform vec4 uHole2; uniform vec4 uCover; uniform vec4 uCover2; uniform vec3 uCard[3];
+uniform sampler2D uClips; uniform float uT; uniform float uBeat; uniform float uMosaic; uniform float uIn; uniform float uCalm; uniform vec4 uP[3]; uniform vec4 uHole; uniform vec4 uHoleU; uniform vec4 uHole2; uniform vec4 uCover; uniform vec4 uCover2; uniform vec3 uCard[3];
 varying float vGlow; vec3 gP; float gK;
 vec3 rx(vec3 q,float a){ float c=cos(a), s=sin(a); return vec3(q.x,q.y*c+q.z*s,q.z*c-q.y*s); }
 vec3 ry(vec3 q,float a){ float c=cos(a), s=sin(a); return vec3(q.x*c+q.z*s,q.y,q.z*c-q.x*s); }
@@ -98,7 +98,7 @@ vec3 objectNormal=normal; gP=position; {
   // Partes que só alguns têm.
   if(part>17.5) gone=gone||hs<1.5||(hs>2.5&&hs<3.5); else if(part>14.5&&part<15.5) gone=gone||aKind.w<7.5; else if(part>11.5&&part<12.5) gone=gone||dress<3.5; else if(part>5.5&&part<6.5) gone=gone||aKind.x<.5; else if(part>6.5&&part<7.5) gone=gone||aKind.y<31.5; else if(part>1.5&&part<2.5&&aPart.z<.5) gone=gone||(hs>.5&&hs<1.5)||aKind.x>3.5;
   if((part>7.5&&part<8.5)||(part>12.5&&part<14.5)){ float it=chan(gK>.4?aNow.xyz:aOld.xyz,5.).w; gone=gone||abs(it-(part<8.5?6.:part>13.5?5.:aPart.z))>.5; }
-  if(part>8.5&&part<9.5) gone=gone||uMosaic<.01||aKind.z<.5;
+  if(part>8.5&&part<9.5) gone=gone||uMosaic<.01||aKind.z<.5; if(aAnim.w>uIn) gone=true;
   if(gone) p=vec3(0.,-60.,0.); else {
     vec3 ip=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz; float sc=length(instanceMatrix[0].xyz);
     // Clarão da confusão: cada um escorrega de lado no próprio degrau, e quem ficou na borda empurra. uHole = x, z, meia-largura, quanto; uHoleU = eixo da fileira e normal; uHole2 = profundidade, briga, meio.
@@ -176,7 +176,7 @@ class Layer {
 export class Mass {
   constructor(max, near = 360, walk = 72) {
     const v4 = () => new THREE.Vector4(0, 0, 0, 0); this.max = max; this.full = 0; this.density = 1;
-    this.U = { uClips: { value: clipTexture() }, uT: { value: 0 }, uBeat: { value: 0 }, uMosaic: { value: 0 }, uCalm: { value: 1 }, uP: { value: [v4(), v4(), v4()] }, uHole: { value: v4() }, uHoleU: { value: new THREE.Vector4(1, 0, 0, 1) }, uHole2: { value: v4() }, uCover: { value: new THREE.Vector4(1, 0, 0, -1) }, uCover2: { value: new THREE.Vector4(-1, 0, 0, 0) }, uCard: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color('#f4f1e8')] } };
+    this.U = { uClips: { value: clipTexture() }, uT: { value: 0 }, uBeat: { value: 0 }, uMosaic: { value: 0 }, uIn: { value: 2 } /* na proporção real, quem já entrou na camada de perto (crowd-real.js) */, uCalm: { value: 1 }, uP: { value: [v4(), v4(), v4()] }, uHole: { value: v4() }, uHoleU: { value: new THREE.Vector4(1, 0, 0, 1) }, uHole2: { value: v4() }, uCover: { value: new THREE.Vector4(1, 0, 0, -1) }, uCover2: { value: new THREE.Vector4(-1, 0, 0, 0) }, uCard: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color('#f4f1e8')] } };
     this.mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }); this.mat.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.U); s.vertexShader = HEAD + s.vertexShader.replace('#include <color_vertex>', COLOR).replace('#include <beginnormal_vertex>', BODY).replace('#include <begin_vertex>', 'vec3 transformed=gP;'); s.fragmentShader = 'varying float vGlow;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vGlow;'); }; this.mat.customProgramCacheKey = () => 'atm-mass';
     const g = nearGeo(), f = farGeo(); this.bodyLite = liteGeo(); this.bodyNear = g.clone(); this.bodyFar = f.clone(); this.far = new Layer(f, this.mat, max, 'torcida'); this.near = new Layer(g, this.mat, near, 'torcida-perto'); this.walk = new Layer(this.bodyFar, this.mat, walk, 'torcida-andando'); for (const k of ATTR) { this.bodyNear.setAttribute(k, this.walk.A[k]); this.bodyLite.setAttribute(k, this.far.A[k]); } this.bodyFull = f;
     this.cap = near; this.high = false; this.force = false; this.cam = { on: false, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1, k: 1, cone: 0 }; this.was = { ...this.cam, x: 1e6 }; const see = (r, s, c) => { if (!c.isPerspectiveCamera) return; const q = this.cam, m = c.matrixWorld.elements, t = Math.tan(c.fov * Math.PI / 360) / (c.zoom || 1), a = Math.max(1, c.aspect || 1); q.on = true; q.x = m[12]; q.y = m[13]; q.z = m[14]; q.fx = -m[8]; q.fy = -m[9]; q.fz = -m[10]; q.k = 0.5 / t; q.cone = 1 / Math.sqrt(1 + (t * t) * (1 + a * a) * 1.2); }; this.far.mesh.onBeforeRender = this.near.mesh.onBeforeRender = see; this.walk.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

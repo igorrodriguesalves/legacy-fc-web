@@ -104,7 +104,7 @@ export function openTalk(ctx, id, { queue = [], onDone } = {}) {
       body.append(h('p', { class: 'swap__none tk-none' }, icon('hourglass', 18), h('span', null, ctx.state.match ? 'Agora é hora de jogo. Converse depois do apito final.' : leftNow() === 0 ? 'As conversas desta semana acabaram. Depois da rodada tem mais.' : 'Vocês já conversaram nesta semana. Dê um tempo a ele.')));
       foot(true);
     }
-    box.replaceChildren(stage, moral, body);
+    box.replaceChildren(stage, moral, mood.talkEffect ? h('p', { class: 'tk-lift' }, icon('message-circle', 16), mood.talkEffect) : '', body);
     sheet.body.scrollTop = 0;
   }
   async function speak(p, o, stage, moral, body, from) {

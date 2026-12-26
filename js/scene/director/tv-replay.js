@@ -1,11 +1,13 @@
 // Ângulos do replay do gol: atrás do gol, beira do campo e rasteira perto da linha de fundo. Módulo puro: sem Three.js e sem DOM.
 // Para cada ângulo há alguns pontos de câmera; escolhe-se aquele em que nada fica colado na lente nem na frente da bola durante o trecho
 // inteiro que vai ser reexibido: trave, travessão, rede, placa (a câmera baixa não sai do gramado), gente e bandeira de torcida.
-import { GX, BZ, GW, GH, clamp, hyp } from './const.js';
+import { clamp, hyp } from './const.js';
+import { REAL, GX, BZ, GW, GH, NET as FUNDO } from './tv-frame.js';
 
 export const ANGLES = ['atrás do gol', 'beira do campo', 'rasteira'];
-const LX = GX + 1.1, LZ = BZ + 1;                // a câmera baixa não sai daqui: além disso há placas, alambrado e gente (os limites de shots.js)
-const NET = 1.5;                                 // fundo da rede atrás da linha
+const LX = GX + (REAL ? 3 : 1.1), LZ = BZ + (REAL ? 2.5 : 1);                // a câmera baixa não sai daqui: além disso há placas, alambrado e gente (os limites de shots.js)
+const NET = FUNDO, SLOPE = REAL ? 0.53 : 0.7, ENDZ = REAL ? 14 : 8;   // fundo da rede; inclinação da arquibancada (degrau de 0,42 por 0,8 na real); meia-largura da torcida de trás do gol
+//                                 // fundo da rede atrás da linha
 const NEAR = 3.4;                                // trave ou gente mais perto que isso, dentro do quadro, está colada na lente
 
 /** Pontos de câmera de cada ângulo. d: lado do gol (±1); s: lado em z de onde saiu o chute (±1).
@@ -17,6 +19,7 @@ const NEAR = 3.4;                                // trave ou gente mais perto qu
  *  da arquibancada; dentro de uma dessas faixas (com 2,5 de folga) teria bandeira na frente da lente (`flag`), e aí vale a do poste (`pole`):
  *  à frente da primeira fila, mais perto e mais de cima, com a torcida inteira atrás dela. */
 export function candidates(d, s, st = null) {
+  if (REAL) return reais(d, s, st);
   const hot = (z) => !!st && st.secs.some(([a, b]) => z > a - 2.5 && z < b + 2.5), ex = st ? clamp(st.x - 1, GX + 1.9, GX + 3.4) - GX : 0, ey = 5.4 - (ex - 2.2) * 0.55;
   const back = (x, y, z) => ({ n: 0, x: d * (GX + x), y, z, w: 4.3, far: 0.3, clip: 0.5, high: true, stop: GX - 0.9, flag: hot(z) });
   const side = (x, y = 1.15, k = 1) => ({ n: 1, x: d * x, y, z: k * (BZ + 0.9), w: 3.6, far: 0.24, clip: 0.5, stop: GX });
@@ -31,6 +34,21 @@ export function candidates(d, s, st = null) {
     side(9.2, 1.15, -1), side(11.4, 1.15, -1), side(13.4, 1.15, -1), side(7, 1.15, -1), side(9.2, 1.8, -1), side(11.4, 1.8, -1), side(13.4, 1.8, -1),
     // rasteira perto da linha de fundo, pela frente do gol: a bola na rede aparece pela boca do gol, não por trás da trave
     low(13.3, -s * 8.6), low(13.3, s * 8.6), low(12.2, -s * 9.7), low(12.2, s * 9.7), low(14.5, -s * 9.9), low(14.5, s * 9.9), low(10.8, -s * 9.4), low(10.8, s * 9.4), low(13.3, -s * 8.6, 1.5), low(13.3, s * 8.6, 1.5), low(12.2, -s * 9.7, 1.5), low(12.2, s * 9.7, 1.5),
+  ];
+}
+
+/** Os mesmos três ângulos na proporção real, em metros: o gol tem 7,32 m, a área 16,5 m de fundo e a primeira fila fica de 6 a 13 m da linha. */
+function reais(d, s, st) {
+  const hot = (z) => !!st && st.secs.some(([a, b]) => z > a - 3 && z < b + 3), ex = st ? clamp(st.x - 1.5, GX + 3.5, GX + 9) - GX : 0, ey = 7.8 - (ex - 3.5) * 0.3;
+  const back = (x, y, z) => ({ n: 0, x: d * (GX + x), y, z, w: 6.4, far: 0.3, clip: 0.5, high: true, stop: GX - 2, flag: hot(z) });
+  const side = (x, y = 1.3, k = 1) => ({ n: 1, x: d * (GX - x), y, z: k * (BZ + 2.2), w: 5, far: 0.24, clip: 0.5, stop: GX });
+  const low = (x, z, y = 0.9) => ({ n: 2, x: d * (GX - x), y, z, w: 5, far: 0.26, clip: 0.46, stop: GX });
+  return [
+    back(13, 9.5, -s * 3.8), back(13, 9.5, s * 3.8), back(15.5, 11, -s * 1.3), back(11.5, 8.5, -s * 6.5), back(15.5, 11, s * 1.3), back(11.5, 8.5, s * 6.5),
+    ...(st ? [[ey, -s * 2], [ey, s * 2], [ey + 0.5, -s * 0.6], [ey - 0.3, -s * 4.2], [ey - 0.3, s * 4.2]].map(([y, z]) => ({ ...back(ex, y, z), flag: false, pole: true, stop: GX + 0.5, clip: 0.22 })) : []),
+    side(20), side(13), side(27), side(7), side(34), side(2.5), side(20, 2.2), side(13, 2.2), side(7, 2.2), side(27, 2.2), side(20, 3.4), side(13, 3.4), side(7, 3.4),
+    side(20, 1.3, -1), side(13, 1.3, -1), side(7, 1.3, -1), side(27, 1.3, -1), side(20, 2.2, -1), side(13, 2.2, -1), side(7, 2.2, -1),
+    low(6, -s * 14), low(6, s * 14), low(9, -s * 16), low(9, s * 16), low(3.5, -s * 17), low(3.5, s * 17), low(12, -s * 15), low(12, s * 15), low(6, -s * 14, 1.6), low(6, s * 14, 1.6), low(9, -s * 16, 1.6), low(9, s * 16, 1.6),
   ];
 }
 
@@ -74,9 +92,9 @@ export function cost(c, d, S, st = null, a = 1, below = 1) {
     // torcida entre a lente e o lance: a arquibancada é uma cunha da primeira fila para trás. Bandeira (até uns 4 acima do degrau) nas faixas
     // dos setores animados; cabeça e braço de quem está nas filas da frente da câmera, que o quadro em pé pega na borda de baixo
     if (st && c.high) seek: {
-      const surf = (x) => Math.min(st.top, (x - st.x) * 0.7);
+      const surf = (x) => Math.min(st.top, (x - st.x) * SLOPE);
       for (const [z0, z1] of st.secs) for (let x = st.x; x < st.x + 7.6; x += 1.5) for (let z = z0; z < z1 + 0.76; z += 1.5) for (const h of [1.2, 3.6]) if (seen(d * x - c.x, surf(x) + h - c.y, Math.min(z, z1) - c.z, 9, 1.05)) { o.flag += k; break seek; }
-      for (let x = st.x; x < st.x + 6.1; x += 1.5) for (let z = Math.max(-8, c.z - 4.5); z <= Math.min(8, c.z + 4.5); z += 1.5) if (seen(d * x - c.x, surf(x) + 2 - c.y, z - c.z, 7, 1)) { o.flag += k; break seek; }
+      for (let x = st.x; x < st.x + 6.1; x += 1.5) for (let z = Math.max(-ENDZ, c.z - 4.5); z <= Math.min(ENDZ, c.z + 4.5); z += 1.5) if (seen(d * x - c.x, surf(x) + 2 - c.y, z - c.z, 7, 1)) { o.flag += k; break seek; }
     }
     const N = net(d, c.x, c.y, c.z, q.x, q.y, q.z); if (N.t === 0) o.net += 40; else if (N.t > 0 && !N.front) o.net += k * (N.t * l < NEAR ? 5 : 0.12); // pela boca do gol é de graça; de longe, através da malha, quase; rede perto da lente, não
     const P = q.P; if (P) for (let i = 0; i < P.length; i += 2) {

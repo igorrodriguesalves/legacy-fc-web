@@ -26,6 +26,11 @@ const unit = (p) => { const l = Math.hypot(p.nx, p.nz) || 1; return { x: p.x, z:
 export function spot(s, u, off = 0) { const n = s.pts.length - 1, k = Math.min(n - 1, Math.max(0, Math.floor(u * n))), p = unit(lerpP(s.pts[k], s.pts[k + 1], u * n - k)); return { x: p.x + p.nx * off, z: p.z + p.nz * off, nx: p.nx, nz: p.nz, ry: Math.atan2(-p.nx, -p.nz) || 0 }; }
 export function span(s, off = 0) { let L = 0; for (let i = 1; i < s.pts.length; i++) { const p = P(s.pts[i - 1], off, 0), q = P(s.pts[i], off, 0); L += Math.hypot(q[0] - p[0], q[2] - p[2]); } return L; }
 
+/** Quantos blocos cabem numa seção, para um lance que começa em off0. */
+export const columns = (s, off0, block = 11) => Math.max(1, Math.round(span(s, off0 + 6) / block));
+/** A seção quebrada nas divisas dos blocos: mureta, laje e fita da curva seguem a frente reta de cada bloco, senão a arquibancada atravessa o muro. */
+export const facets = (secs, off0, block) => secs.map((s) => { if (s.straight) return lite([s])[0]; const n = columns(s, off0, block); return { ...s, pts: Array.from({ length: n + 1 }, (_, i) => { const q = spot(s, i / n); return { x: q.x, z: q.z, nx: q.nx, nz: q.nz }; }) }; });
+
 // ---- Lance
 /**
  * Um lance de arquibancada ao longo das seções. o: { rows, step, rise, off0 (afastamento da frente), y0 (piso da primeira fileira), yb (base da mureta), kind, seat, c1, c2,
@@ -35,9 +40,9 @@ export function span(s, off = 0) { let L = 0; for (let i = 1; i < s.pts.length; 
 export function terrace(K, secs, o) {
   const { rows, step = GENTE.degrau.d, rise = GENTE.degrau.h, off0 = 0, y0, yb = 0, kind = SEATS, seat = GENTE.assento.w, c1 = K.c1, c2 = K.c2, block = 11, mouths = null, parapet = 0.8, front = K.c1, cap = null, crowd = true, away = null, org = null, roof = false, ring = false, caps = null, back = 0, backCol = null, tier = 0, near = false, stair = ['#a39d90', '#f1ecdf'], paint = null } = o;
   const b = near ? K.nb : K.b, sl = near ? K.slab.nb : K.slab.b, Y = (v) => y0 + (v - 1) * rise, offE = off0 + rows * step, yE = y0 + (rows - 1) * rise, out = []; let col = 0;
-  if (parapet !== null) loft(b, lite(secs), [[off0 - 0.14, yb], [off0 - 0.14, y0 + parapet], [off0 + 0.04, y0 + parapet], [off0 + 0.04, y0 - 0.1]], (k) => (k === 0 ? front : k === 1 ? cap || shade(CONC, 1.12) : shade(CONC, 0.8)));
+  if (parapet !== null) loft(b, facets(secs, off0, block), [[off0 - 0.14, yb], [off0 - 0.14, y0 + parapet], [off0 + 0.04, y0 + parapet], [off0 + 0.04, y0 - 0.1]], (k) => (k === 0 ? front : k === 1 ? cap || shade(CONC, 1.12) : shade(CONC, 0.8)));
   for (const s of secs) {
-    const n = Math.max(1, Math.round(span(s, off0 + rows * step * 0.3) / block)), p0 = spot(s, 0), p1 = spot(s, 1), turn = Math.acos(Math.max(-1, Math.min(1, p0.nx * p1.nx + p0.nz * p1.nz))) / n, M = mouths && (!mouths.only || mouths.only.includes(s.name)) ? mouths : null;
+    const n = columns(s, off0, block), p0 = spot(s, 0), p1 = spot(s, 1), turn = Math.acos(Math.max(-1, Math.min(1, p0.nx * p1.nx + p0.nz * p1.nz))) / n, M = mouths && (!mouths.only || mouths.only.includes(s.name)) ? mouths : null;
     const door = (k) => !!M && k > 0 && k < n && (k + (M.phase || 0)) % (M.every || 2) === 0, cuts = new Set([0, rows]), deep = turn > 0.02 ? Math.max(4, Math.min(rows, Math.round(1.5 / (turn * step)))) : rows; for (let r = deep; r < rows - 2; r += deep) cuts.add(r);
     if (M) { const list = [...cuts].filter((r) => r === 0 || r === rows || (Math.abs(r - M.r0) > 1 && Math.abs(r - M.r1) > 1)); cuts.clear(); for (const r of [...list, M.r0, M.r1]) cuts.add(r); } const R = [...cuts].sort((x, y) => x - y);
     for (let k = 0; k < n; k++, col++) for (let j = 0; j < R.length - 1; j++) {
@@ -70,8 +75,8 @@ function gateway(b, s, u, { off, step, rise, y0, r0, r1, col }) {
 /** Camarotes: faixa de vidro entre dois lances, com a laje e a fita luminosa. A fita vai na malha da publicidade (LED) quando o porte tem painel. Devolve a altura do piso do lance de cima. */
 export function boxes(K, secs, t, { h = 3.4, over = 4, near = false, ribbon = true, lip = 0.9, led = K.ads.led } = {}) {
   const b = near ? K.nb : K.b, o = t.off, y = t.y, o1 = t.off - over, y1 = y + h; loft(b, secs, [[o + 0.3, y - 0.2], [o + 0.3, y + 0.7], [o + 0.3, y1 - 0.25]], (k, g) => (k === 0 ? shade(CONC, 0.82) : g % 5 === 2 ? grad('#c98a3e', '#ffe0a0', 'glow') : grad('#1b333f', '#7fb6c8', 'glass')));
-  loft(b, lite(secs), [[o + 0.4, y1 - 0.25], [o1 - 0.14, y1 - 0.25]], () => grad('#6c7579', '#474f54')); loft(b, lite(secs), [[o1 - 0.14, y1 - 0.3], [o1 - 0.14, y1 + lip]], () => WHITE);
-  if (ribbon) band(K, secs, o1 - 0.2, y1 - 0.18, lip + 0.02, near, led); return { off0: o1, y0: y1 + 0.35, yb: y1 - 0.3 };
+  const Fc = facets(secs, o1); loft(b, Fc, [[o + 0.4, y1 - 0.25], [o1 - 0.14, y1 - 0.25]], () => grad('#6c7579', '#474f54')); loft(b, Fc, [[o1 - 0.14, y1 - 0.3], [o1 - 0.14, y1 + lip]], () => WHITE);
+  if (ribbon) band(K, Fc, o1 - 0.2, y1 - 0.18, lip + 0.02, near, led); return { off0: o1, y0: y1 + 0.35, yb: y1 - 0.3 };
 }
 /** Fita de LED ao longo das seções: marcas em rodízio, junto com as placas do gramado (e grita gol com elas). Sem painel, uma faixa pintada na cor do clube. */
 export function band(K, secs, off, y, h, near = false, led = K.ads.led) {
@@ -113,17 +118,20 @@ export function display(K, x, y, z, ry, w, h, { tilt = 0, legs = 0, near = false
   if (legs) b.at(x, 0, z, ry, () => { for (const q of [-w * 0.34, w * 0.34]) { beam(b, [q, 0, -0.9], [q, y + h, -0.9], 0.6, 0.6, STEEL); beam(b, [q, 0, -3.2], [q, y + h * 0.5, -1.1], 0.4, 0.4, STEEL); } });
 }
 
+/** Nome do estádio (o vendido, se houver) em letreiro de pé na borda da cobertura do lado N, de frente para o campo e para a câmera. */
+export function nameplate(K, x, y, z, w = 24, h = 2.5, ry = 0, text = `${K.arena ? 'ARENA' : 'ESTÁDIO'} ${K.short}`) { const { b } = K, s = Math.sin(ry), c = Math.cos(ry); b.at(x, y, z, ry, () => { b.box(0, 0, -0.2, w + 0.5, h + 0.4, 0.3, '#20272c', { r: 0, ao: 0 }); for (const q of [-0.36, 0.36]) beam(b, [q * w, -1.2, -0.6], [q * w, h * 0.8, -0.35], 0.24, 0.24, STEEL); }); K.ads.venue(text, x + s * 0.02, y + 0.2, z + c * 0.02, ry, w, h); }
+
 // ---- Beira do campo
 /** Placas em volta do gramado, em RECUO[porte].placa: módulos fixos de 6 m até o porte 3, painel de LED contínuo dos grandes. O lado N abre para os bancos e o túnel; as quinas fecham em diagonal nos grandes. */
 export function hoardings(K, lv, o = {}) {
-  const r = RECUO[lv].placa; if (!r) return; const { b, ads } = K, h = GENTE.placa.h, zs = B + r[0], xe = A + r[1], { X = A - 2.5, Z = B - 1.5, sides = 'NSEW', gapN = lv > 2 ? [[-16.4, -5.6], [-2.6, 2.6], [5.6, 16.4]] : [[-16.4, -5.6], [5.6, 16.4]], corner = lv > 3 } = o; let i = 0;
+  const r = RECUO[lv].placa; if (!r) return; const { b, ads } = K, h = GENTE.placa.h, zs = B + r[0], xe = A + r[1], { X = lv > 3 ? A + 5.2 : A - 2.5, Z = lv > 3 ? B + 3.8 : B - 1.5, sides = 'NSEW', gapN = lv > 2 ? [[-16.4, -5.6], [-2.6, 2.6], [5.6, 16.4]] : [[-16.4, -5.6], [5.6, 16.4]], corner = lv > 3 } = o; let i = 0;
   const run = (x0, z0, x1, z1) => {
     const L = Math.hypot(x1 - x0, z1 - z0); if (L < 1.4) return; const ry = Math.atan2(-(z1 - z0), x1 - x0), nx = Math.sin(ry), nz = Math.cos(ry), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, d = { x0, z0, x1, z1, L, ry, h, led: ads.led }; K.runs.push(d);
     if (ads.led) { b.at(cx - nx * 0.1, 0, cz - nz * 0.1, ry, () => b.box(0, 0.02, 0, L, h + 0.06, 0.18, '#171c21', { r: 0, ao: 0 })); ads.strip(x0, z0, x1, z1, 0.06, h - 0.02, Math.max(1, Math.round(L / 7.6))); return; }
     const n = Math.max(1, Math.round(L / GENTE.placa.w)), w = L / n; d.n = n; for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t; b.at(x - nx * 0.08, 0, z - nz * 0.08, ry, () => b.box(0, 0.04, 0, w - 0.08, h, 0.12, '#e9e6dd', { r: 0, ao: 0 })); ads.board(i++, x + nx * 0.005, 0.08, z + nz * 0.005, ry, w - 0.18, h - 0.08); }
   };
   if (sides.includes('N')) { let x = -X; for (const [p, q] of [...gapN, [X, X]]) { run(x, -zs, p, -zs); x = q; } } if (sides.includes('S')) run(X, zs, -X, zs); if (sides.includes('E')) run(xe, -Z, xe, Z); if (sides.includes('W')) run(-xe, Z, -xe, -Z);
-  if (corner) { if (sides.includes('N')) { run(X + 0.6, -zs, xe, -Z - 0.6); run(-xe, -Z - 0.6, -X - 0.6, -zs); } if (sides.includes('S')) { run(xe, Z + 0.6, X + 0.6, zs); run(-X - 0.6, zs, -xe, Z + 0.6); } }
+  if (corner) { if (sides.includes('N')) { run(X, -zs, xe, -Z); run(-xe, -Z, -X, -zs); } if (sides.includes('S')) { run(xe, Z, X, zs); run(-X, zs, -xe, Z); } }
 }
 /** Banco de reservas de 9 × 1,7 × 2,2 (GENTE.banco), com a frente em BEIRA.banco: visto de cima. O de perto é de stadium-real-near.js. */
 export function shelter(b, x, z, c1, d = GENTE.banco.d) {

@@ -212,6 +212,24 @@ export const TOPICS = [
     ],
   },
   {
+    id: 'pancadaria', moment: 'post', score: 4.2, when: (f) => f.storm,
+    asks: ['Foram {stormN} expulsos depois do apito. O que aconteceu com {t} e {r}?', 'O jogo tinha acabado, e os bancos invadiram o campo. Faltou comando?', [(f) => f.stormMine > 0, 'O {t} vai ter desfalque por causa da confusão. Valeu a pena?']],
+    answers: [
+      ['blindar', 'Assumir a bronca', ['Quem responde por eles sou eu. A bronca é minha', 'Meus jogadores erraram juntos, e eu respondo por todos']],
+      ['franco', 'Pedir desculpa', ['Foi feio, e criança estava vendo. Peço desculpa', 'Futebol se ganha na bola. Hoje a gente esqueceu']],
+      ['provocar', 'O {r} começou', ['O {r} não sabe perder nem ganhar', 'Quem procura, acha. O {r} procurou']],
+    ],
+  },
+  {
+    id: 'brigaCampo', moment: 'post', score: 2.6, player: 'brigaoId', when: (f) => f.fight && !f.storm && !!f.brigaoId,
+    asks: ['{brigao} e {brigaoR} se estranharam, e o {t} ficou com um a menos. Tem perdão?', 'A expulsão de {brigao} foi raça ou falta de juízo?'],
+    answers: [
+      ['bancar', 'Defender {p}', ['{p} não leva desaforo para casa, e eu gosto disso', 'Ele defendeu a camisa. Do jeito errado, mas defendeu']],
+      ['expor', 'Puxar a orelha de {p}', ['Quem quer brigar que lute. Aqui se joga bola', '{p} sabe o que fez, e vai ouvir de mim']],
+      ['piada', 'Levar no bom humor', ['Vou contratar um porteiro para o meio-campo', 'Pedi mais pegada no treino, e ele entendeu errado']],
+    ],
+  },
+  {
     id: 'lider', moment: 'post', score: 1.2, when: (f) => f.lead && f.climbed && f.share >= 0.15,
     asks: ['O {t} é líder. Vira o time a ser batido?', 'Primeiro lugar. Assusta olhar para baixo?'],
     answers: [
@@ -239,7 +257,7 @@ export const TOPICS = [
     ],
   },
   {
-    id: 'expulsao', moment: 'post', score: 0, player: 'expulsoId', when: (f) => !!f.expulsoId,
+    id: 'expulsao', moment: 'post', score: 0, player: 'expulsoId', when: (f) => !!f.expulsoId && !f.fight,
     asks: ['A expulsão de {expulso} mudou o jogo. Vai ter punição interna?', '{expulso} deixou o time com um a menos. Faltou cabeça?'],
     answers: [
       ['bancar', 'Defender {p}', ['{p} errou por querer demais', 'Prefiro segurar um bravo a empurrar um desligado']],

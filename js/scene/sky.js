@@ -8,6 +8,7 @@ import { recipeOf, mixRecipe, WEATHER, kindAt, lampHour } from './sky-recipe.js'
 import { makeSkyDome } from './sky-dome.js';
 import { Lamps } from './sky-lamps.js';
 import { Rain } from './sky-rain.js';
+import { ENTORNO } from './scale.js';
 
 // A consulta é da simulação (js/sim/weather.js, pura). Sem ela, o céu fica limpo e a hora é a do relógio.
 const SIM = await import('../sim/weather.js').catch((e) => { console.warn('Céu sem a tabela de horários:', e?.message || e); return null; });
@@ -28,7 +29,7 @@ export function createSky(o) {
   let state = null, mode = 'club', forced = null, P = null, target = null, shown = null, fast = 0, settled = false, clock = 0, cueKey = '', lit = true, lightKey = '', wetOn = -1, fogK = 0, cityDome = null, fogWas = null, dead = false, aimT = 0, last = null, owed = false, lowWas = false, seek = 0, lifeWas = null, aimK = [0.81, -0.88, 0.36];
 
   // O céu da cidade sai de cena enquanto este existe; a conta da névoa por quadro, que era dele, passa para cá.
-  dome.mesh.onBeforeRender = (_r, _s, cam) => { try { const f = world.fog; if (!f || !f.isFog) return; const far = cam.far || 500, d = Math.max(20, far - 260); f.far = far - 8 + (d * 2.1 - (far - 8)) * fogK; f.near = Math.max(70, far - 246) + (d * 0.5 - Math.max(70, far - 246)) * fogK; } catch { /* dentro do desenho nada pode estourar */ } };  // neblina: cobre um terço do caminho até o foco, para o lance continuar legível
+  dome.mesh.onBeforeRender = (_r, _s, cam) => { try { const f = world.fog; if (!f || !f.isFog) return; const far = cam.far || 500, big = mode === 'match' && ENTORNO > 1, d = Math.max(big ? 62 : 20, far - 260 * (big ? ENTORNO : 1)); f.far = far - 8 + (d * 2.1 - (far - 8)) * fogK; f.near = Math.max(70, far - 246) + (d * 0.5 - Math.max(70, far - 246)) * fogK; } catch { /* dentro do desenho nada pode estourar */ } };  // neblina: cobre um terço do caminho até o foco, para o lance continuar legível
   function takeOver(dt = 1) { if (!cityDome && (seek -= dt) <= 0) { seek = 0.8; cityDome = world.getObjectByName('city-sky') || null; if (cityDome) cityDome.visible = false; } if (world.fog && fogWas !== world.fog) { fogWas = world.fog; day.fog = world.fog.color.clone(); settled = false; } if (world.background) { day.bg = world.background; world.background = null; } }
 
   /** Hora e tempo de agora: da partida (simulação), da maquete (relógio e próximo jogo em casa) ou forçados pela bancada. */
@@ -61,7 +62,7 @@ export function createSky(o) {
     // Estádio: refletores, poças de luz, placas, manto do nível 6 e gramado molhado são dele; aqui só se diz a hora e a chuva.
     const k = Math.max(r.night, r.lamps), key = `${Math.round(k * 50)}|${Math.round(r.wet * 25)}|${inside}`; if (st && (st !== last || key !== lightKey)) { last = st; lightKey = key; try { const q = st.setLight?.({ hour: lampHour(k), rain: r.wet, inside }); if (q && q.lit !== lit) { lit = q.lit; P = read(); target = recipe(P); settled = false; } } catch (e) { console.warn('Céu: o estádio não acendeu.', e?.message || e); } }
     if (lamps.set(r.lamps, st, SKY_KEYS.raiz && !lit && (P?.level ?? 3) < 2 && r.night > 0.1 ? P.level : -1)) o.shadow?.();      // a gambiarra da várzea só sobe com a noite chegando, nunca numa tarde de chuva
-    rain.set(r, { wind: P?.wind, lit, inside, level: P?.level, low: st?.lens?.state === 'low', cap: SKY_KEYS.rain ? { alta: 1, media: 0.72, baixa: 0 }[quality.level] ?? 0.72 : 0 });
+    rain.set(r, { wind: P?.wind, lit, inside, level: P?.level, real: inside && ENTORNO > 1, low: st?.lens?.state === 'low', cap: SKY_KEYS.rain ? { alta: 1, media: 0.72, baixa: 0 }[quality.level] ?? 0.72 : 0 });
     const w = cl(r.rain * 1.3 + (inside ? r.wet * 0.2 : 0)); if (Math.abs(w - wetOn) > (w === 0 || w === 1 ? 0.001 : 0.12)) { wetOn = w; try { if (inside) o.getMatch?.()?.actors?.setWet?.(w); else o.getLife?.()?.setWet?.(w); } catch { /* sem roupa molhada */ } }      // na chuva, uniforme e cabelo molhados: na partida e no treino
   }
   function sync(s, md) { if (dead) return; const jump = md !== mode || !state; state = s; mode = md; if (jump) wetOn = -1; takeOver(); retarget(jump); if (jump) lamps.touch(); }

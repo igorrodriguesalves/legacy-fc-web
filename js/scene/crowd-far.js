@@ -110,7 +110,7 @@ const b8 = (v) => Math.max(0, Math.min(255, Math.round((v <= 0.0031308 ? v * 12.
 export class Far {
   /** o: { atlas: largura do retrato em px, rows: fileiras por raio, seats: lugares vistos em cada fileira }. */
   constructor(o = {}) {
-    const v4 = (...a) => new THREE.Vector4(...a), c3 = () => new THREE.Color(); this.atlas = new Atlas(o.atlas || 2048); this.pal = new THREE.DataTexture(new Uint8Array(SLOTS * 6 * 4), SLOTS, 6, THREE.RGBAFormat); this.pal.magFilter = this.pal.minFilter = THREE.NearestFilter; this.pal.needsUpdate = true;
+    const v4 = (a = 0, b = 0, c = 0, d = 0) => new THREE.Vector4(a, b, c, d), c3 = () => new THREE.Color(); this.atlas = new Atlas(o.atlas || 2048); this.pal = new THREE.DataTexture(new Uint8Array(SLOTS * 6 * 4), SLOTS, 6, THREE.RGBAFormat); this.pal.magFilter = this.pal.minFilter = THREE.NearestFilter; this.pal.needsUpdate = true;
     const blank = this.blank = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat); blank.needsUpdate = true;
     this.U = {
       uAt: { value: null }, uPal: { value: this.pal }, uMos: { value: blank }, uT: { value: 0 }, uBeat: { value: 0 }, uPix: { value: 0.001 }, uTex: { value: new THREE.Vector3(47, 64, 0) },
@@ -145,7 +145,7 @@ export class Far {
     const P = [], A = { aSec: [], aDim: [], aFrm: [], aMet: [], aMos: [], aCut: [] }, I = []; let n = 0, seats = 0; this.S = []; const G4 = 0.22; // sobra dos lados: ombro e braço de quem senta na ponta
     S.forEach((q, k) => {
       const rows = Math.max(1, Math.round(q.rows)), ns = Math.max(1, Math.floor(q.w / q.seat + 1e-6)), w = ns * q.seat, c = Math.cos(q.ry), s = Math.sin(q.ry), X = o.x + q.x, Z = o.z + q.z, Y = (o.y || 0) + q.y, g = q.away ? 1 : q.org ? 2 : 0, ht = heat(q, k), rb = Math.min(rows - 1, front(q, k)), seed = (k * 7.13 + 1.7) % 61; this.S.push({ q, k, g, ns, rows, base: n, X, Y, Z, w, rb }); seats += ns * rows;
-      const at = (a, b, y) => { const lx = a, lz = b * q.step - q.step / 2 + (b ? 0 : 0.06); return [X + c * lx - s * lz, Y + y, Z - s * lx - c * lz]; }, l = w / 2 + G4, y0 = 0, y1 = (rows - 1) * q.rise, base = n;
+      const at = (a, b, y) => { const lx = a, lz = b * q.step - q.step / 2 + (b ? 0 : 0.16); return [X + c * lx - s * lz, Y + y, Z - s * lx - c * lz]; }, l = w / 2 + G4, y0 = 0, y1 = (rows - 1) * q.rise, base = n;
       // 0-3 frente (baixo e cima), 4-5 alto da última fileira na frente dela, 6-9 fundo.
       const cut = [-s * rb * q.step, rb * q.rise, -c * rb * q.step]; [at(-l, 0, y0 - 0.05), at(l, 0, y0 - 0.05), at(l, 0, y0 + TOP), at(-l, 0, y0 + TOP), at(-l, rows, y1 + TOP + q.rise), at(l, rows, y1 + TOP + q.rise), at(-l, rows, y1 - 0.05), at(l, rows, y1 - 0.05)].forEach((v, j) => { P.push(...v); A.aCut.push(...(j < 4 ? cut : [0, 0, 0]), 0); A.aSec.push(g, ht, seed, rb); A.aDim.push(ns, rows, q.rise, q.rise / q.step); A.aFrm.push(X, Y, Z, q.ry); A.aMet.push(q.seat, q.step, q.roof ? 1 : 0, q.stand ? 1 : 0); A.aMos.push(0, 0, 0, 0); n++; });
       for (const f of [[0, 1, 2, 3], [3, 2, 5, 4], [0, 3, 4, 6], [1, 7, 5, 2], [7, 6, 4, 5]]) I.push(base + f[0], base + f[1], base + f[2], base + f[0], base + f[2], base + f[3]);
@@ -153,6 +153,8 @@ export class Far {
     this.mesh.geometry.dispose(); const N = this.mesh.geometry = new THREE.BufferGeometry(); N.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); for (const k in A) N.setAttribute(k, new THREE.Float32BufferAttribute(A[k], 4)); N.setIndex(I);
     this.seats = seats; this.mesh.visible = I.length > 0; return { sectors: S.length, seats, tris: I.length / 3 };
   }
+  /** Outra malha com o mesmo material, retrato, cores e humor: para os setores que o estádio liga e desliga sozinho (anéis do lado da câmera). Devolve { mesh, set, dispose }. */
+  twin(S, o) { const own = this.mesh, L = this.S, n = this.seats, m = new THREE.Mesh(new THREE.BufferGeometry(), this.mat); m.frustumCulled = false; m.renderOrder = 1; m.name = 'torcida-longe-s'; m.onBeforeRender = own.onBeforeRender; this.mesh = m; try { this.build(S, o); } finally { this.mesh = own; this.S = L; this.seats = n; } return { mesh: m, set() {}, dispose() { m.geometry.dispose(); m.removeFromParent(); } }; }
   /** Cores: home e away são { primary, secondary }. A organizada veste a casa. */
   colors(home, away) { const U = this.U, h = [solid(home.primary), solid(home.secondary)], a = [solid(away.primary), solid(away.secondary)]; [h, a, h].forEach((c, i) => { U.uCA.value[i].setRGB(...c[0]); U.uCB.value[i].setRGB(...c[1]); }); }
   /** Lotação de cada grupo (0 a 1) e quantos vestem a camisa. */
@@ -160,6 +162,7 @@ export class Far {
   turned(g, k) { this.U.uLay.value[g].z = k; }
   /** Humor do grupo g (0 mandante, 1 visitante, 2 organizada), pelos nomes de crowd.js. o: { I: calor do jogo 0 a 1, x, z: de onde a notícia parte, speed: m/s, snap: já }. */
   mood(g, name, o = {}) {
+    if (o.fill !== undefined) this.fill(g, o.fill);
     const q = MOODS[name] || MOODS.base, U = this.U, I = o.I ?? 0.4, sit = g === 2 && !o.snap && name !== 'rest' && name !== 'lost' ? 0 : Math.max(0, q[2] - q[3] * Math.max(0, I - 0.2)), d = this.pal.image.data, W = SLOTS * 4, a = g * 2 * W, b = a + W;
     if (!o.same) { d.copyWithin(b, a, a + W); U.uOld.value[g].copy(U.uNow.value[g]); U.uSw.value[g].set(o.snap ? -99 : this.t, o.x || 0, o.z || 0, o.speed ? 1 / o.speed : 0); }
     spread(SIT[q[0]], d, g * 2 * SLOTS); spread(UP[q[1]], d, g * 2 * SLOTS + HALF); U.uNow.value[g].set(sit, q[4], /goal|party|sing|win|entrance/.test(name) ? 1 : 0, o.snap ? 0 : q[5]); this.pal.needsUpdate = true; this.name[g] = name;

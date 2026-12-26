@@ -2,12 +2,12 @@
 // A rede que se vê de perto é de keyplays-fx.js (classe Net); a de longe é a malha 'net' dentro de cada grupo de stadium.nets. Medidas do vão e do fundo: as de GOAL, iguais nas duas redes e na física da bola.
 import * as THREE from './three.js';
 import { C, rng } from './geo.js';
-import { FIELD } from './layout.js';
+import { MAQUETE } from './scale.js';
 import { STEEL } from './props.js';
 import { beam } from './stadium-kit.js';
 
 const PI = Math.PI;
-export const GOAL = { a: 2.5, h: 2.05, y: 0.05, t: 0.675, d: 1.5 };  // meia-largura, altura, base, fundo em cima e fundo embaixo
+export const GOAL = MAQUETE.goal;                  // o gol da MAQUETE: meia-largura a, altura h, base y, fundo em cima t, fundo embaixo d, raio da trave r. O da partida é CAMPO.goal (scale.js)
 
 // ---- Tubos lisos: normal suave, uma malha só para tudo que é cano, corda e mastro.
 export class Tubes {
@@ -24,16 +24,16 @@ export class Tubes {
 
 // ---- De cima
 /** Traves e suportes no construtor do estádio, no trecho que some de perto. s: +1 gol da direita. */
-export function farFrame(b, s) { const { a, h, y, t, d } = GOAL, r = 0.1, col = '#ffffff', o = { seg: 5, ao: 0, cap: false }; b.push(s * FIELD.a, y, 0, s > 0 ? 0 : PI); for (const q of [-a, a]) { b.cyl(0, 0, q, r, r, h, col, o); beam(b, [0, h, q], [t, h, q], 0.09, 0.09, STEEL); beam(b, [t, h, q], [d, 0, q], 0.09, 0.09, STEEL); } b.push(0, h, -a - 0.1, 0, PI / 2); b.cyl(0, 0, 0, r, r, 2 * a + 0.2, col, o); b.pop(); b.pop(); }
-export function farNet(gb) { const { a, h, y, t, d } = GOAL; gb.push(0, y, 0); gb.net([0, h, -a], [0, h, a], [t, h, a], [t, h, -a], '#ffffff', 0.25); gb.net([d, 0, -a], [d, 0, a], [t, h, a], [t, h, -a], '#ffffff', 0.25); for (const q of [-a, a]) gb.net([0, 0, q], [d, 0, q], [t, h, q], [0, h, q], '#ffffff', 0.25); gb.pop(); }
+export function farFrame(b, s, R = MAQUETE) { const { a, h, y, t, d, r } = R.goal, col = '#ffffff', o = { seg: R.real ? 7 : 5, ao: 0, cap: false }, st = R.real ? 0.05 : 0.09; b.push(s * R.a, y, 0, s > 0 ? 0 : PI); for (const q of [-a, a]) { b.cyl(0, 0, q, r, r, h, col, o); beam(b, [0, h, q], [t, h, q], st, st, STEEL); beam(b, [t, h, q], [d, 0, q], st, st, STEEL); } b.push(0, h, -a - 0.1, 0, PI / 2); b.cyl(0, 0, 0, r, r, 2 * a + 0.2, col, o); b.pop(); b.pop(); }
+export function farNet(gb, R = MAQUETE) { const { a, h, y, t, d } = R.goal, m = R.real ? 0.2 : 0.25; gb.push(0, y, 0); gb.net([0, h, -a], [0, h, a], [t, h, a], [t, h, -a], '#ffffff', m); gb.net([d, 0, -a], [d, 0, a], [t, h, a], [t, h, -a], '#ffffff', m); for (const q of [-a, a]) gb.net([0, 0, q], [d, 0, q], [t, h, q], [0, h, q], '#ffffff', m); gb.pop(); }
 
 // ---- De perto
 /** Suporte por nível: 'stay' é o ferro soldado de sempre; 'pole', estaca atrás com a corda esticada. */
 const BACK = [null, 'stay', 'stay', 'pole', 'pole', 'pole', 'pole'];
 const RUST = ['#7d4a2c', '#94592f', '#6a4431'];
 /** Traves de perto, com pintura descascada na várzea. */
-export function nearFrame(T, s, lv, c1) {
-  const { a, h, y, t, d } = GOAL, back = BACK[lv], x0 = s * FIELD.a, r = lv === 1 ? 0.072 : 0.078, top = y + h, W = (x, yy, z) => [x0 + s * x, yy, z], P = [], e = 0.055, step = lv === 1 ? 0.11 : 9, add = (A, B) => { const n = Math.max(1, Math.round(Math.hypot(A[1] - B[1], A[2] - B[2]) / step)); for (let i = 0; i < n; i++) P.push(A.map((v, k) => v + (B[k] - v) * i / n)); };
+export function nearFrame(T, s, lv, c1, U = MAQUETE) {
+  const { a, h, y, t, d } = U.goal, back = BACK[lv], x0 = s * U.a, r = U.real ? U.goal.r : lv === 1 ? 0.072 : 0.078, top = y + h, W = (x, yy, z) => [x0 + s * x, yy, z], P = [], e = 0.055, step = lv === 1 ? 0.11 : 9, add = (A, B) => { const n = Math.max(1, Math.round(Math.hypot(A[1] - B[1], A[2] - B[2]) / step)); for (let i = 0; i < n; i++) P.push(A.map((v, k) => v + (B[k] - v) * i / n)); };
   add(W(0, 0.02, -a), W(0, top - e, -a)); add(W(0, top - e, -a), W(0, top - e * 0.3, -a + e * 0.3)); add(W(0, top - e * 0.3, -a + e * 0.3), W(0, top, -a + e)); add(W(0, top, -a + e), W(0, top, a - e)); add(W(0, top, a - e), W(0, top - e * 0.3, a - e * 0.3)); add(W(0, top - e * 0.3, a - e * 0.3), W(0, top - e, a)); add(W(0, top - e, a), W(0, 0.02, a)); P.push(W(0, 0.02, a));
   const R = T.rand, old = new Map(), white = [0.93, 0.93, 0.9], peel = (l, q, i) => { const j = Math.round(q / (PI * 2) * 14) % 14, k = `${i}|${j}`; if (!old.has(k)) { const near = P[i][1] < 0.45 ? 0.36 : 0.13, up = old.get(`${i - 1}|${j}`), side = old.get(`${i}|${(j + 13) % 14}`), stay = (up?.rust || side?.rust) ? 0.3 : 0; old.set(k, { rust: R() < near * 0.45 + stay, t: R() }); } const o = old.get(k); return o.rust ? RUST[Math.floor(o.t * 3)] : white.map((v) => v * (0.86 + o.t * 0.12)); };
   T.run(P, r, lv === 1 ? peel : '#ffffff', lv === 1 ? 14 : 20, false);
@@ -46,8 +46,8 @@ export function nearFrame(T, s, lv, c1) {
   T.run([W(d, 0.075, -a), W(d, 0.075, a)], lv > 3 ? 0.02 : 0.014, lv > 3 ? '#c9d1d6' : '#e8e6da', 8); for (const q of [-a, a]) T.run([W(0.04, 0.075, q), W(d, 0.075, q)], lv > 3 ? 0.02 : 0.012, lv > 3 ? '#c9d1d6' : '#e8e6da', 8, false);
 }
 /** Traves de pau do terreno herdado: tronco torto, casca, nó e amarração de corda. */
-export function logFrame(T, s) {
-  const a = 2.4, h = 1.95, y = 0.05, wonky = s > 0 ? 1 : -0.7, R = T.rand, W = (x, yy, z) => [s * 16 + s * x, y + yy, s * z], bark = ['#8a6038', '#a3764a', '#7a5230', '#b08352', '#94693f'];
+export function logFrame(T, s, U = MAQUETE) {
+  const a = U.real ? U.goal.a - 0.05 : 2.4, h = U.real ? U.goal.h - 0.07 : 1.95, y = 0.05, wonky = s > 0 ? 1 : -0.7, R = T.rand, W = (x, yy, z) => [s * U.a + s * x, y + yy, s * z], bark = ['#8a6038', '#a3764a', '#7a5230', '#b08352', '#94693f'];
   const log = (A, B, r0, r1, bow) => { const n = 13, P = Array.from({ length: n + 1 }, (_, i) => { const u = i / n, k = Math.sin(u * PI) * bow; return W(A[0] + (B[0] - A[0]) * u + k * 0.4, A[1] + (B[1] - A[1]) * u + (Math.abs(A[1] - B[1]) < 1 ? -k : 0), A[2] + (B[2] - A[2]) * u + (Math.abs(A[1] - B[1]) < 1 ? 0 : k)); }), knob = Array.from({ length: n + 1 }, () => R()); T.run(P, (l, i) => (r0 + (r1 - r0) * i / n) * (0.93 + knob[i] * 0.17), (l, q, i) => bark[(Math.round(q * 2.2) * 3 + (i >> 2) + Math.floor(knob[i] * 2)) % 5], 11); };
   const L = [wonky * 0.2, h, -a + wonky * 0.15], Q = [-wonky * 0.15, h - wonky * 0.12, a + wonky * 0.2]; log([0, -0.05, -a], [L[0], L[1] + 0.12, L[2]], 0.1, 0.08, 0.05); log([0, -0.05, a], [Q[0], Q[1] + 0.1, Q[2]], 0.095, 0.082, -0.06); log([L[0] - 0.12, L[1], L[2] - 0.28], [Q[0] - 0.12, Q[1], Q[2] + 0.3], 0.085, 0.07, 0.05);
   for (const E of [L, Q]) for (let i = 0; i < 5; i++) { const k = (i - 2) * 0.028, t = i % 2 ? 1 : -1; T.run([W(E[0] - 0.24, E[1] - 0.05 * t + k, E[2] - 0.09), W(E[0] - 0.02, E[1] + k, E[2] - 0.115), W(E[0] + 0.12, E[1] + 0.04 * t + k, E[2]), W(E[0] - 0.02, E[1] - k, E[2] + 0.115), W(E[0] - 0.24, E[1] + 0.05 * t + k, E[2] + 0.09)], 0.012, '#d9c9a0', 5, false); }

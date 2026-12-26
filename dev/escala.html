@@ -1,0 +1,74 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Legacy FC: bancada da escala</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;font:12px system-ui,sans-serif;background:#0d1620}#scene{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;left:8px;right:8px;bottom:8px;max-height:46%;overflow:auto;display:flex;flex-wrap:wrap;gap:4px;padding:8px;border-radius:16px;background:#101a24c8;color:#fff}body.limpo #ui{display:none}
+#ui button{border:0;border-radius:9px;padding:7px 9px;background:#ffffff2b;color:#fff;font:inherit}#log{width:100%;white-space:pre-wrap;line-height:1.35}</style></head>
+<body><canvas id="scene"></canvas><div id="ui"><div id="log">carregando…</div></div>
+<script type="module">
+// Bancada da escala (docs/ESCALA.md). Abre a cena de verdade em modo partida, na proporção do endereço, e serve para olhar e medir:
+//   dev/escala.html                    proporção antiga (a que está no ar)
+//   dev/escala.html?escala=real        campo de 105 × 68, gol de 7,32 × 2,44
+//   &nivel=0..6 (porte do estádio)  &cam=tv|tatica  &fora (jogo fora de casa)  &limpo (sem painel)  &ritmo=1|2|4
+// Pela fila de navegadores (tools/shot.py), com o laço de desenho parado:
+//   python3 tools/shot.py --path 'dev/escala.html?escala=real&nivel=2&limpo' --w 416 --h 537 --actions '[{"save":["out/escala/x.jpg","E.tira({tipo:\"goal\",lance:\"counter\",n:8,dt:1.2})"]}]'
+// E.tira(o)      roda um lance e devolve a tira (JPEG em base64): o = { tipo, lance, lado: 'home', n: 8, dt: 1.0 (ou lista), cols: 4, cam: 'tv', antes: 0 (segundos de jogo antes do lance) }
+// E.corrido(o)   tira do jogo corrido: o = { n: 6, dt: 2, cam: 'tatica' }
+// E.medidas()    o que a cena tem de fato: gramado, gol, bola, corpo, velocidades agora (para conferir com a régua)
+import { createScene } from '../js/scene/index.js';
+import { scale, CAMPO, ENTORNO } from '../js/scene/scale.js';
+const Q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s), log = (t) => { $('#log').textContent = t; }, ids = ['stadium', 'pitch', 'gym', 'medical', 'academy', 'store', 'office'];
+if (Q.has('limpo')) document.body.classList.add('limpo');
+const T = (id, name, short, primary, secondary, isPlayer = false) => ({ id, name, short, colors: { primary, secondary }, atk: 30, mid: 30, def: 30, fans: 200, isPlayer });
+const state = window.state = { version: 1, club: { name: 'Legacy FC', short: 'LEG', colors: { primary: '#0b7a80', secondary: '#f2c14e' } }, teams: [T('t0', 'Legacy FC', 'LEG', '#0b7a80', '#f2c14e', true), T('t1', 'União da Serra', 'UDS', '#b3262e', '#f5f1e6')], buildings: Object.fromEntries(ids.map((i) => [i, { level: 0, buildWeeksLeft: 0 }])), match: null };
+state.squad = Array.from({ length: 18 }, (_, i) => ({ id: 'p' + i, nick: 'J' + i, pos: i === 0 || i === 17 ? 'GK' : i < 5 || i === 11 || i === 12 ? 'DEF' : i < 9 || i === 13 || i === 14 ? 'MID' : 'ATT', injuredWeeks: 0 }));
+state.lineup = { formation: '4-4-2', starters: state.squad.slice(0, 11).map((p) => p.id), mentality: 'balanced' };
+let rs = 20261226; Math.random = () => { rs = (rs + 0x6d2b79f5) | 0; let t = Math.imul(rs ^ (rs >>> 15), 1 | rs); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };   // mesma semente, mesma partida
+const scene = window.scene = await createScene($('#scene'), { reducedMotion: Q.has('reduced'), autoResolution: false });
+const E = window.E = { cues: [], erros: [] }; scene.onCue = (c) => { E.cues.push({ ...c, t: scene.match.D.t }); if (E.cues.length > 600) E.cues.shift(); };
+window.addEventListener('error', (e) => E.erros.push(String(e.message))); window.addEventListener('unhandledrejection', (e) => E.erros.push(String(e.reason?.message || e.reason)));
+
+/** Começa a partida no porte pedido e passa da entrada e da saída de bola. */
+E.jogo = (nivel = +(Q.get('nivel') ?? 2), casa = !Q.has('fora'), lotacao = 0.8) => {
+  ids.forEach((i) => { state.buildings[i] = { level: i === 'stadium' ? nivel : Math.min(3, nivel), buildWeeksLeft: 0 }; });
+  state.match = { round: 0, homeId: casa ? 't0' : 't1', awayId: casa ? 't1' : 't0', isHome: casa, half: 1, minute: 3, score: [0, 0], attendance: Math.round(1000 * lotacao), capacity: 1000, venueLevel: nivel, events: [{ type: 'kickoff', minute: 0 }, { type: 'foul', minute: 2 }], onPitch: state.lineup.starters.slice(), bench: [], stats: { possession: [55, 45] } };
+  scene.sync(state); scene.setMode('match'); scene.setInsets(Q.has('limpo') ? {} : { top: 60, bottom: innerWidth < 900 ? innerHeight * 0.45 : 0 }); scene.setMatchCamera(Q.get('cam') === 'tatica' ? 'tatica' : 'tv'); scene.setMatchPace(+(Q.get('ritmo') || 1)); scene.setReplays(false); scene.step(3); return E.medidas();
+};
+const D = () => scene.match.D, vmax = () => Math.max(0, ...D().P.filter((p) => p.i < 22 && !p.out).map((p) => p.speed));
+/** Folha de contato: n quadros, um a cada dt segundos de jogo (dt pode ser lista). Legenda: tempo do lance, câmera, bola e gente (m/s). */
+function folha(n, dt, cols, t0, fim = () => false) {
+  const c = $('#scene'), o = document.createElement('canvas'), w = Math.round(Math.min(c.width, 1664 / cols)), h = Math.round(w * c.height / c.width); o.width = w * cols; o.height = h * Math.ceil(n / cols); const g = o.getContext('2d'); g.fillStyle = '#0d1620'; g.fillRect(0, 0, o.width, o.height);
+  for (let i = 0; i < n; i++) { const a = Array.isArray(dt) ? dt[i] ?? dt.at(-1) : dt; if (a > 0) scene.step(a); else scene.step(1 / 30); const x = (i % cols) * w, y = Math.floor(i / cols) * h, B = D().ball, q = scene.debugMatch(); g.drawImage(c, 0, 0, c.width, c.height, x, y, w, h);
+    const s = `${(D().t - t0).toFixed(1)} s · ${q.cam} · bola ${Math.hypot(B.vx, B.vz, B.vy || 0).toFixed(0)} · gente ${vmax().toFixed(1)}${fim() ? ' · fim' : ''}`; g.font = '600 13px system-ui'; g.lineWidth = 3; g.strokeStyle = '#0d1620'; g.strokeText(s, x + 7, y + 17); g.fillStyle = '#fff'; g.fillText(s, x + 7, y + 17); }
+  return o.toDataURL('image/jpeg', 0.88).split(',')[1];
+}
+E.tira = ({ tipo = 'goal', lance = 'area-finish', lado = 'home', n = 8, dt = 1, cols = 4, cam = null, antes = 0, texto = '' } = {}) => {
+  if (!state.match) E.jogo(); if (cam) scene.setMatchCamera(cam); if (antes > 0) scene.step(antes); let fim = false; const t0 = D().t; E.cues.length = 0;
+  scene.playHighlight({ type: tipo, kind: lance, side: lado, minute: 30, playerId: null, score: [tipo === 'goal' ? 1 : 0, 0], text: texto }).then(() => { fim = true; }); E.ultimo = { tipo, lance, t0 };
+  return folha(n, dt, cols, t0, () => fim);
+};
+E.corrido = ({ n = 6, dt = 2, cols = 3, cam = 'tatica', antes = 2 } = {}) => { if (!state.match) E.jogo(); scene.setMatchCamera(cam); scene.step(antes); return folha(n, dt, cols, D().t); };
+/** Primeiro quadro de cada descida ao gramado: roda o lance quadro a quadro (1/30 s) e, toda vez que a câmera troca para um plano de cena (câmera com '/' no nome),
+ *  guarda esse quadro e o seguinte, lado a lado. Em E.desc fica a cor média da metade de baixo de cada um: quadro bege sem grama aparece como diferença grande. */
+E.descida = ({ tipo = 'goal', lance = 'area-finish', lado = 'home', max = 16, pares = 3 } = {}) => {
+  if (!state.match) E.jogo(); scene.setMatchCamera('tv'); scene.step(2); let fim = false; const t0 = D().t; scene.playHighlight({ type: tipo, kind: lance, side: lado, minute: 30, playerId: null, score: [tipo === 'goal' ? 1 : 0, 0], text: '' }).then(() => { fim = true; });
+  const c = $('#scene'), w = Math.round(Math.min(c.width, 416)), h = Math.round(w * c.height / c.width), o = document.createElement('canvas'), t = document.createElement('canvas'); o.width = w * 2; o.height = h * pares; t.width = t.height = 16; const g = o.getContext('2d'), k = t.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#0d1620'; g.fillRect(0, 0, o.width, o.height); E.desc = [];
+  const cor = () => { k.drawImage(c, 0, c.height * 0.5, c.width, c.height * 0.5, 0, 0, 16, 16); const d = k.getImageData(0, 0, 16, 16).data, m = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) m[j] += d[i + j]; return m.map((v) => Math.round(v / 256)); };
+  const put = (x, y, s) => { g.drawImage(c, 0, 0, c.width, c.height, x, y, w, h); g.font = '600 13px system-ui'; g.lineWidth = 3; g.strokeStyle = '#0d1620'; g.strokeText(s, x + 7, y + 17); g.fillStyle = '#fff'; g.fillText(s, x + 7, y + 17); };
+  let last = scene.debugMatch().cam, n = 0; for (let i = 0; i < max * 30 && n < pares && !fim; i++) { scene.step(1 / 30); const q = scene.debugMatch().cam; if (q !== last && q.includes('/')) { const a = cor(); put(0, n * h, `${(D().t - t0).toFixed(2)} s · ${last} → ${q} · 1º quadro`); scene.step(1 / 30); const b = cor(); put(w, n * h, `2º quadro · cor ${a.join(',')} → ${b.join(',')}`); E.desc.push({ t: +(D().t - t0).toFixed(2), de: last, para: q, primeiro: a, segundo: b, dif: Math.max(...a.map((v, j) => Math.abs(v - b[j]))) }); n++; } last = scene.debugMatch().cam; }
+  return o.toDataURL('image/jpeg', 0.88).split(',')[1];
+};
+/** Um quadro só, do jeito que está (JPEG em base64). */
+E.foto = () => { scene.step(1 / 30); return $('#scene').toDataURL('image/jpeg', 0.9).split(',')[1]; };
+/** O que a cena tem de fato, para conferir com a régua. */
+E.medidas = () => {
+  const m = scene.match, A = m.actors, P = D().P, alt = [], cut = D().cam.cut || 0; for (let i = 0; i < 22; i++) { const a = A.a?.[i]; if (a && !P[i].out) alt.push(+(1.75 * a.scale).toFixed(2)); }
+  const o = { chave: scale, regua: { gramado: [CAMPO.a * 2, CAMPO.b * 2], area: [CAMPO.box.z * 2, CAMPO.box.d], pequena: [CAMPO.six.z * 2, CAMPO.six.d], marca: CAMPO.spot.d, circulo: CAMPO.circle, gol: [CAMPO.goal.a * 2, CAMPO.goal.h], bola: CAMPO.ball, pique: CAMPO.v.sprint, entorno: ENTORNO },
+    cena: { bola: m.ballMesh.radius, corpo: alt.length ? [Math.min(...alt), Math.max(...alt)] : null, redes: (m.nets || []).map((n) => +n.position.x.toFixed(2)), corposNoComprimento: alt.length ? +(CAMPO.a * 2 / (alt.reduce((x, y) => x + y, 0) / alt.length)).toFixed(1) : null, corposNoGol: alt.length ? +(CAMPO.goal.a * 2 / (alt.reduce((x, y) => x + y, 0) / alt.length)).toFixed(2) : null },
+    agora: { t: +D().t.toFixed(1), bola: +Math.hypot(D().ball.vx, D().ball.vz).toFixed(1), gente: +vmax().toFixed(1), cortes: cut, info: scene.info() }, erros: E.erros.slice(0, 8) };
+  log(JSON.stringify(o, null, 1)); return o;
+};
+const ui = $('#ui'), btn = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; ui.append(b); };
+btn(scale.real ? 'proporção: REAL (trocar)' : 'proporção: antiga (trocar)', () => { Q.set('escala', scale.real ? 'antiga' : 'real'); location.search = Q.toString(); });
+for (let i = 0; i <= 6; i++) btn('porte ' + i, () => { Q.set('nivel', i); location.search = Q.toString(); }); btn('câmera tática', () => scene.setMatchCamera('tatica')); btn('câmera TV', () => scene.setMatchCamera('tv')); for (const k of [1, 2, 4]) btn(k + '×', () => scene.setMatchPace(k)); btn('medidas', () => E.medidas());
+import('../js/scene/director/selftest.js').then(({ KINDS }) => { for (const t of ['goal', 'save', 'miss', 'foul']) for (const k of KINDS[t]) btn(`${t}: ${k}`, () => scene.playHighlight({ type: t, kind: k, side: Math.random() < 0.5 ? 'home' : 'away', minute: 30, score: [t === 'goal' ? 1 : 0, 0], text: '' })); });
+if (!Q.has('parado')) E.jogo(); E.pronto = window.ready = true;
+</script></body></html>

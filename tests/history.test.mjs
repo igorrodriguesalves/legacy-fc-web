@@ -298,9 +298,9 @@ test('temporadas, recordes e listas de todos os tempos batem com o que aconteceu
     assert.equal(timeline.length, seasons + 1);
     assert.equal(timeline.slice(1).reduce((n, t) => n + t.games.length, 0), games.length);
     assert.ok(timeline.slice(1).every((t) => !t.live && t.text && t.scorer && t.star));
-    // Tamanho sob controle.
+    // Tamanho sob controle. Em 14 sementes do dedicado com 3 temporadas: média de 11,6 KB e máximo de 12,5 KB (sem as brigas, 11,5 e 12,2).
     const size = JSON.stringify(L).length;
-    assert.ok(size < 9000 + seasons * 900, `${profile}: memória com ${size} bytes em ${seasons} temporadas`);
+    assert.ok(size < 10000 + seasons * 900, `${profile}: memória com ${size} bytes em ${seasons} temporadas`);
   }
 });
 

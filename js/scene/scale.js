@@ -11,7 +11,7 @@
 // no endereço, a preferência gravada (Ajustes → Tela; vale na próxima carga), ESCALA=real no ambiente do node, e por fim PADRAO.
 
 /** Proporção de quem não escolheu nada. Para virar a chave do jogo publicado, é só aqui. */
-const PADRAO = false;
+const PADRAO = true;
 const PREF = 'legacyfc.escala';
 
 function ler() {
@@ -67,7 +67,7 @@ function campo(o) {
 /** Proporção antiga (no ar hoje) e, sempre, a da MAQUETE do clube. Os números são os que estavam espalhados pelo código. */
 export const ANTIGA = campo({
   real: false, a: 16, b: 10.5, box: [4.9, 6], six: [1.8, 3.3], spot: 3.4, spotR: 0.2, circle: 2.9, arc: 2.7, arcA: 0.98, corner: 0.62, line: 0.2, apron: [0.8, 0.7],
-  goal: [2.5, 2.05, 0.05, 0.675, 1.5, 0.1], ball: 0.2, flag: [1.5, 0.03, 0.42, 0.3], out: [2.4, 1.6], edge: [2.2, 1.6],
+  goal: [2.5, 2.05, 0.05, 0.675, 1.5, 0.1], ball: 0.2, flag: [1.18, 0.02, 0.44, 0.3], out: [2.4, 1.6], edge: [2.2, 1.6],
   v: { limp: 0.95, walk: 1.35, jog: 2.8, run: 4.3, fast: 5.3, sprint: 6.3 }, vmax: 6.9, g: 11, roll: 2.4,
   kick: { pass: [6, 12], long: [9, 16], shot: [14, 24], max: 26 },   // só referência: na proporção antiga a bola segue as contas de sempre
 });

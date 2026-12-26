@@ -1,6 +1,7 @@
 // Ajustes → Som: volumes por grupo, mudo, música, onde se ouve, narração e vibração. Tudo fica guardado no aparelho.
 import { h, icon } from '../kit.js';
 import { audio } from '../../audio/index.js';
+import { lyricsOn, setLyrics } from './chant.js';
 
 const VOLUMES = [
   ['master', 'sliders-horizontal', '#2f86d6', 'Geral'],
@@ -65,6 +66,7 @@ export function soundSection() {
     const face = tile('#8a5cf0');
     paints.push(() => face.replaceChildren(icon(audio.muted ? 'volume-x' : 'volume-2')));
     rows.push(line(face, 'Som do jogo', null, toggle('set-mute', 'Som do jogo', () => !audio.muted, (on) => { audio.setMuted(!on); audio.unlock(); })), ...VOLUMES.map(volume), where());
+    rows.push(line(tile('#c2457a', icon('music')), 'Letra do canto', 'Na partida, o verso que a torcida está cantando', toggle('set-lyrics', 'Letra do canto', lyricsOn, setLyrics)));
   }
   if (audio.canNarrate) {
     rows.push(line(tile('#d7791e', icon('radio')), 'Narração de rádio', audio.narrationSilent ? 'Este aparelho não tem voz em português' : 'Fala os gols, as expulsões, o intervalo e o fim',

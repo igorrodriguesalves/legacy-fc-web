@@ -73,7 +73,10 @@ Estáveis: mude o visual à vontade, não estes nomes. Prefira o seletor ao text
 | Aviso | Desfazer | `.toast__act` |
 | Partida | Trocar; pausar; todos os lances | `[data-act="sub"]`; `[data-act="pause"]`; `[data-act="all-events"]` |
 | Partida | Só o jogo: recolher o menu; trazer de volta | `[data-act="solo"]` (no painel, ao lado de Trocar); `[data-act="solo-off"]` (na barra mínima) |
-| Partida | Barra mínima do só o jogo: a barra; pausa; velocidade | `.solobar`; `[data-act="solo-pause"]`; `[data-act="solo-speed"]` (cada toque: 1×, 2×, 4×) |
+| Partida | Barra mínima do só o jogo: a barra; minuto (mostra o placar); pausa; velocidade | `.solobar`; `[data-act="solo-score"]`; `[data-act="solo-pause"]`; `[data-act="solo-speed"]` (cada toque: 1×, 2×, 4×) |
+| Partida | Placar sobre o campo; quem marcou; faixa da rodada | `.board__main`; `.bug__tag`; `.mw-strip` (estados na seção "Placar nos lances") |
+| Partida | Linha do placar no painel: a linha; minuto; posição (abre a rodada) | `.livehead`; `.livehead__c strong`; `.livehead [data-act="round"]` |
+| Ajustes | Placar na partida | `#score-lances`; `#score-sempre` (`aria-pressed` diz a escolha) |
 | Partida e intervalo | Sugestão: trocar, abrir, dispensar | `[data-act="advice-swap"]`; `[data-act="advice-open"]`; `[data-act="advice-hush"]` |
 | Intervalo | Mais cansado; ver o time todo | `[data-tired="<id>"]`; `[data-act="halfsub"]` |
 | Troca | Folha | `.sheet-layer--swap .sheet` |
@@ -87,6 +90,13 @@ Estáveis: mude o visual à vontade, não estes nomes. Prefira o seletor ao text
 | Rodízio | Rodar o time; abrir a folha; aceitar tudo | `[data-act="rotate"]` ou `[data-tutor="rodizio"]`; `[data-act="rotation"]`; `[data-act="rotate-all"]` |
 | Rodízio | Linha; poupar; dar chance | `[data-rot="<id>"]`; `[data-act="spare"]`; `[data-act="chance"]` |
 | Dilema | Opção; saída quando nada vale agora | `#event-option-<n>`; `[data-act="event-later"]` |
+| Patrocínios | Linha da proposta, que abre a vitrine (com cena 3D; sem ela ou no tutorial, segue o cartão `.cm-offer[data-offer]` com os botões) | `.vt-row[data-offer="<id>"]` ou `[data-k="see-<id>"]` |
+| Vitrine | Camada; cartão da proposta; fechar | `.sheet-layer--vitrine`; `.sheet[data-offer="<id>"]`; `.sheet-layer--vitrine [aria-label="Fechar"]` |
+| Vitrine | Câmera em voo ou parada; pular | `.vt-stage[data-state="fly"]` ou `"still"`; `[data-act="vt-skip"]` |
+| Vitrine | Como está; como fica; detalhes | `[data-side="now"]`; `[data-side="next"]`; `[data-act="vt-more"]` |
+| Vitrine | Recusar; contraproposta; assinar (os mesmos da lista) | `[data-k="no-<id>"]`; `[data-k="counter-<id>"]`; `[data-k="ok-<id>"]` |
+| Vitrine | Anterior e próxima; depois de assinar; continuar | `[data-act="vt-prev"]`, `[data-act="vt-next"]`; `[data-act="vt-after"]`; `[data-act="vt-close"]` |
+| Vitrine | Contrato em vigor; próximo espaço | `[data-act="vt-deal"]`; `[data-act="vt-other"]` |
 
 O título da folha de troca é "Quem sai?" ou "Quem entra?" na estreita e "Substituição" na larga.
 
@@ -95,12 +105,32 @@ O título da folha de troca é "Quem sai?" ou "Quem entra?" na estreita e "Subst
 Pedido do dono em 25/12/2026: "ver somente o jogo e ocultar o menu". Código em `js/ui/screens/solo.js`, estilo em `css/polimento.css`.
 
 - **Estado**: `.shell[data-solo="on"]` com o painel recolhido e `data-solo="off"` com ele à vista (o atributo só existe durante a partida ao vivo); a classe `.is-solo` acompanha. A escolha é do aparelho, fora do save: `localStorage["legacyfc.sojogo.v1"]` vale `"1"` ou `"0"` e é lembrada de uma partida para a outra.
-- **O que fica na tela**: o placar com o relógio e a faixa da rodada (topo), a legenda dos lances e das cenas de corte, e a barra mínima (`.solobar`): pausa, velocidade e "Menu". No celular em pé ela fica embaixo, no meio; na tela larga (dobrável aberto, computador), no canto de baixo à direita, de onde o menu volta e longe do vinco. No dobrável o placar não muda de lugar; no computador ele vai para o meio da janela.
+- **O que fica na tela**: a legenda dos lances e das cenas de corte, e a barra mínima (`.solobar`): minuto, pausa, velocidade e "Menu". O placar entra só nos lances (seção seguinte). No celular em pé ela fica embaixo, no meio; na tela larga (dobrável aberto, computador), no canto de baixo à direita, de onde o menu volta e longe do vinco. No dobrável o placar não muda de lugar; no computador ele vai para o meio da janela.
 - **Volta**: toque em "Menu" (`[data-act="solo-off"]`) ou Esc no computador (com cena de corte ou folha aberta, o Esc é delas primeiro).
 - **Ninguém fica preso**: o painel volta sozinho, sem mudar a escolha, no intervalo, no apito final, quando o auxiliar tem sugestão urgente e enquanto o tutorial está na tela; passado o motivo, recolhe de novo. Folhas (troca forçada por lesão, aviso do auxiliar, rodada ao vivo) abrem por cima de tudo, com ou sem painel.
-- **A cena reenquadra**: a casca passa para `scene.setInsets` a tela toda menos o placar e a barra (`freeArea` em `js/ui/shell.js`).
+- **A cena reenquadra**: a casca passa para `scene.setInsets` a tela toda menos a barra e, com "Sempre visível", o placar (`freeArea` em `js/ui/shell.js`).
 - **Uma regra só**: pausa e velocidade da barra apertam os botões de verdade do painel recolhido (`[data-act="pause"]`, `[data-speed]`). O painel fica transparente, sem toque e `inert`, mas no lugar: os atalhos do teclado (P, 1, 2, 4, S, V, R) seguem valendo. Em teste, com `data-solo="on"`, toque nos seletores da barra, não nos do painel.
 - **Mesa** (dobrável meio aberto): fora por enquanto; o botão não aparece e a escolha é ignorada.
+
+## Placar nos lances
+
+Pedido do dono em 26/12/2026: "mostrar somente o placar durante os gols, e não deixar algo fixo". Código em `js/ui/screens/scorebug.js`, estilo em `css/polimento.css`.
+
+- **Escolha**: Ajustes → Tela → "Placar na partida": "Só nos lances" (padrão) ou "Sempre visível" (o cartão fixo de antes). Fica no aparelho: `localStorage["legacyfc.placar.v1"]` = `"lances"` ou `"sempre"`. Vale na hora, até no meio do jogo.
+- **Estado no `.board`**: `data-score` = `lances` ou `sempre`; `data-bug` = `off`, `on`, `out` (saindo, 0,3 s) ou `hint` (dica "Toque no campo"); `data-why` = `start`, `goal`, `half`, `end` ou `peek`; `data-side` = quem fez o último gol; `data-round` = `off`, `on` ou `out` para a faixa da rodada.
+- **Quando entra** (em 1×; em 2× e 4× fica menos): começo de cada tempo 4,6 s; gol 6,2 s; intervalo 5,2 s; apito final 6,4 s; toque no campo ou no minuto da barra 4,2 s, junto com a faixa. Outro toque, ou tocar no placar, dispensa.
+- **Expulsão**: `data-why="red"`, 5,2 s, com o nome (ou "3 jogadores" na confusão geral).
+- **Faixa da rodada**: vem sozinha só quando um gol em outro jogo muda a sua posição (4,6 s). Os outros placares mudam calados. A folha da rodada abre pela posição na linha do painel ou pela faixa.
+- **Com o painel aberto**: placar, minuto e posição ficam na `.livehead`, presa no alto do painel.
+- **Para teste**: os nós de sempre seguem no DOM e certos com o placar escondido (`.board__clock strong`, `.board .score b`, `.board__cap`): leia o texto, não a visibilidade. O `.board` tem 1 px de altura, então a câmera não pula quando o placar entra. O toque no campo só conta em `#scene`, `.backdrop` ou no fundo da página, parado (até 10 px e 450 ms).
+
+## Fechamento da rodada, contratação e canto
+
+- **Relatório em sequência** (`roundup.js`): placar, tabela andando, renda, recado do auxiliar, em 2,6 s. O relatório nasce inteiro e o Continuar vale desde o começo; um toque em qualquer lugar mostra tudo. Seletores: `[data-rnd="table"]`, `[data-rnd="income"]`, `[data-rnd="note"]`; quem já entrou tem `.is-in`. A linha do seu time é `.rnd-row--me`.
+- **Contratar abre a cena** (`signing.js`): folha "Contrato assinado", `.sg-stage`; fecha em "Bem-vindo ao clube" (`.sheet__actions .btn--primary`) ou no X. A compra já valeu antes dela.
+- **Letra do canto** (`chant.js`): `.chant`, embaixo do placar, com o verso de `audio.onChant`. Liga e desliga em `#set-lyrics` (Ajustes → Som).
+- **Clube**: na primeira abertura, "Gente do clube", "Memória" e "Notícias" entram logo depois da tela (o lugar deles é `.later`). Espere o seletor em vez de ler na hora.
+- **Troca de aba**: `.panel__root[data-dir]` = `1`, `-1` ou `0`, o lado de onde a tela entra.
 
 ## Movimento e rosto
 
@@ -112,3 +142,7 @@ Pedido do dono em 25/12/2026: "ver somente o jogo e ocultar o menu". Código em 
 ## Tamanhos
 
 A folha da troca mostra um passo por vez abaixo de 640 px de largura e os dois lado a lado acima disso, com a divisão no vinco. Quem decide é o CSS (`@container swap`), então abrir ou fechar o aparelho no meio da escolha não perde nada.
+
+## Vitrine dos patrocínios
+
+Detalhe em `docs/VITRINE.md`. Enquanto ela está aberta, `<html>` tem a classe `has-vitrine` (a casca fica transparente e sem toque) e a folha de Finanças fica com `.is-under`, escondida e no mesmo ponto da rolagem. O voo dura uns 2,2 s e nunca segura os botões do cartão.

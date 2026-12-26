@@ -8,7 +8,7 @@ Nesta ordem, do mais rápido ao mais lento. Se um falhar, conserte antes de ir a
 
 ```bash
 node tools/check-imports.mjs                  # 1 s: import de arquivo ou nome que não existe (quebraria a página inteira)
-node --test tests/                            # regras da simulação
+node --test tests/                            # regras da simulação (tests/index.js carrega todas as suítes da pasta)
 node tools/check-saves.mjs                    # 15 s: saves de todas as versões antigas, no Node
 python3 tools/e2e.py --autoteste              # 1 min: o detector detecta? planta 11 defeitos e exige que todos sejam pegos
 python3 tools/e2e.py                          # tudo, nos quatro tamanhos, sem WebGL
@@ -50,6 +50,9 @@ Opções úteis: `--calmo` (com "reduzir movimento" ligado no aparelho), `--deva
 | `nervoso` | Toque duplo em construir, contratar, simular, continuar e jogar: nada pode acontecer duas vezes; dilema cuja opção o caixa não paga |
 | `dobra` | Vira entre 416×537, 932×640 e 640×880 em cada aba, com Finanças aberta, com a bola rolando, com a folha de troca, no intervalo e no relatório |
 | `site` | O jogo servido por `python3 -m http.server`, na raiz e numa subpasta, sem `window.claude`: joga, salva, recarrega, todas as gravações do manifesto respondem 200, abre com o servidor desligado e joga com as gravações bloqueadas; exporta o progresso num aparelho e importa em outro (texto cortado é recusado) |
+| `placar` | Placar só nos lances: entra no começo, no gol (com o autor) e no toque, sai sozinho; relatório em sequência; "Sempre visível" |
+| `confusao` | Briga entre jogadores e confusão no apito final, forçadas na página pelas constantes de `js/sim/fight-data.js`: lances, tribunal, ganchos com motivo, onze para escalar e as rodadas seguintes até todos cumprirem |
+| `vitrine` | Patrocínio: sem a cena, os cartões de sempre; com `--gl`, a câmera até a placa, comparar, negociar, assinar, recusar e fechar |
 | `explorar` | Toca em tudo o que aparece nas abas e dentro das folhas, menos o que joga, vende ou apaga. Pega cartão novo que nenhum outro cenário conhece |
 
 Cada cenário começa de um estado preparado na hora pela simulação atual (`tools/fixtures/preparar.mjs`) e não depende dos outros. Dilema que aparece no caminho é respondido, alternando as opções.

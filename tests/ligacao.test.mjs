@@ -176,7 +176,7 @@ test('dilemas comerciais: entram na fila comum, com três semanas de respiro', (
       for (const o of sim.sponsorOffers(s)) if (!o.blocked && !o.replaces) sim.acceptSponsor(s, o.id);
       week(s);
       if (!s.pendingEvent) continue;
-      if (!/^(torcida|juiz):/.test(s.pendingEvent.id)) assert.ok(n - last >= 3);   // assunto do jogo e do tribunal tem prazo
+      if (!/^(torcida|juiz|briga):/.test(s.pendingEvent.id)) assert.ok(n - last >= 3);   // assunto do jogo e do tribunal tem prazo
       last = n;
       if (!s.pendingEvent.id.startsWith('com:')) continue;
       found += 1;

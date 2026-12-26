@@ -202,13 +202,12 @@ test('suspensão por três amarelos e por vermelho', () => {
     const s = start(`cartao${i}`);
     for (const p of s.squad) p.yellows = 2;
     sim.startMatch(s);
-    const events = [];
-    let e;
-    while ((e = sim.stepMatch(s))) if (e.playerId) events.push(e);
+    while (sim.stepMatch(s));
+    const cards = sim.matchCards(s);      // a briga dá mais de um cartão no mesmo lance
     sim.finishMatch(s);
     for (const p of s.squad) {
-      const mine = events.filter((x) => x.playerId === p.id).map((x) => x.type);
-      if (mine.includes('red')) { red += 1; assert.ok(p.suspended >= 1); } else if (mine.includes('yellow')) { third += 1; assert.equal(p.suspended, 1); assert.equal(p.yellows, 0); } else assert.equal(p.suspended, 0);
+      const mine = cards.filter((x) => x.playerId === p.id).map((x) => x.color);
+      if (mine.includes('red')) { red += 1; assert.ok(p.suspended >= 1 || sim.suspensionInfo(s, p.id).waiting > 0); } else if (mine.includes('yellow')) { third += 1; assert.equal(p.suspended, 1); assert.equal(p.yellows, 0); } else assert.equal(p.suspended, 0);
       if (!p.suspended) continue;
       assert.ok(!sim.availablePlayers(s).includes(p));
       refused(sim.setStarter(s, 0, p.id));

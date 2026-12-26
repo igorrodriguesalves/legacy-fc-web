@@ -279,6 +279,7 @@ test('partida: lances coerentes com o placar, no limite de eventos, e incidentes
       if (/^goal-off/.test(e.kind)) seen.add(e.kind);
       assert.ok(m.incidents.some((x) => isDeepStrictEqual(x, inc)), 'o incidente do lance está na lista da partida');
       assert.ok(!m.incidents.includes(inc), 'cópia: o save não guarda o mesmo objeto em dois lugares');
+      if (inc.kind.startsWith('fight:')) continue;      // briga em campo: tests/confusao.test.mjs
       assert.ok([...REF, ...CROWD].includes(inc.kind));
       assert.ok(['home', 'away'].includes(inc.side) && [null, 'home', 'away'].includes(inc.favors) && Number.isInteger(inc.stops) && inc.stops >= 0);
       text(inc.text);
@@ -772,7 +773,7 @@ test('frequências e saldos perto das metas do contrato (16.4)', () => {
   within(every(t.scored, t.games), 6.5, 14, 'erro no placar: 1 a cada 8 a 10');
   within(every(t.crowd, t.home), 3.4, 7, 'arquibancada em casa: 1 a cada 4 a 6');
   assert.ok(t.party > t.crowd * 0.55, 'a maioria é festa');
-  assert.ok(t.brawl < t.home / 25, 'briga é rara');
+  assert.ok(t.brawl < t.home / 14, 'briga é rara: fica para clássico e jogo que decide');
   within(t.events.reduce((a, b) => a + b, 0) / t.seasons, 0.9, 2.1, 'eventos por temporada');
   within((t.points - t.truth) / t.games, -0.06, 0.06, 'pontos por jogo');
   within(t.forMe / (t.forMe + t.against), 0.38, 0.62, 'erros a favor');

@@ -162,7 +162,7 @@ function seasonCard(ctx, t) {
 
 // ---------- álbum de figurinhas da temporada ----------
 /** A porta do álbum no cartão da temporada. Desligada até a conferência visual nos três tamanhos; openAlbum já funciona. */
-export const ALBUM_DOOR = false;
+export const ALBUM_DOOR = true;
 const SECTORS = [['GK', 'Goleiros'], ['DEF', 'Defesa'], ['MID', 'Meio-campo'], ['ATT', 'Ataque']];
 /** Uma figurinha: retrato, número, posição, nome e a conta da temporada. Brilhante para o craque e o artilheiro; vaga para quem não estreou. */
 function sticker(ctx, x, order = 0) {

@@ -458,9 +458,11 @@ export function liveTableCard(ctx, v, { around = 0 } = {}) {
 /**
  * Faixa da rodada durante a partida: selo do jogo, sua posição agora e os outros placares.
  * open: quem abre folha durante a partida (o da tela pausa o relógio). tick(v) a cada minuto e a cada gol seu;
- * o primeiro tick só acerta os placares, sem aviso nem som. Devolve { el, tick, destroy } ou null.
+ * o primeiro tick só acerta os placares, sem aviso nem som. Devolve { el, tick, open, destroy } ou null.
+ * Para o placar que só aparece nos lances (scorebug.js): picky() verdadeiro = só avisa gol que mudou a sua posição (os outros placares
+ * mudam calados); onNews(gol) a cada aviso; onPlace({ pos, dir, cls, label }) quando a sua posição muda.
  */
-export function roundStrip(ctx, { open = openSheet } = {}) {
+export function roundStrip(ctx, { open = openSheet, picky, onNews, onPlace } = {}) {
   if (!has(ctx, 'liveRound')) return null;
   const { sim } = ctx, me = myId(ctx), rival = sim.playerTeam(ctx.state).rivalId;
   const was = ctx.state.season.round > 0 ? sim.leagueTable(ctx.state).find((r) => r.teamId === me)?.pos : null;
@@ -511,6 +513,7 @@ export function roundStrip(ctx, { open = openSheet } = {}) {
     place.textContent = pos + 'º';
     arrow.className = 'mw-pos__a ' + (d > 0 ? 'is-up' : d < 0 ? 'is-down' : '');
     arrow.replaceChildren(icon(d > 0 ? 'chevron-up' : d < 0 ? 'chevron-down' : 'minus', 15));
+    onPlace?.({ pos, dir: d, cls: posBtn.className, label: posBtn.getAttribute('aria-label') });
     if (moved && !quiet && posBtn.animate && !calm()) {
       posBtn.animate([{ transform: 'none' }, { transform: `translateY(${step > 0 ? -5 : 5}px) scale(1.16)`, offset: 0.3 }, { transform: 'none' }], { duration: 620, easing: 'cubic-bezier(.32, 1.42, .5, 1)' });
     }
@@ -531,6 +534,7 @@ export function roundStrip(ctx, { open = openSheet } = {}) {
     if (!g) { pop.classList.remove('is-on'); return; }
     const color = colorOf(g.teamId);
     settle();
+    onNews?.(g);
     pop.replaceChildren(h('div', { class: ['mw-flash', g.important && 'is-big', onColor(color) !== '#ffffff' && 'is-light'], style: { '--team': color } },
       h('b', { class: 'mw-flash__g' }, 'Gol'), h('span', { class: 'mw-flash__m num' }, g.minute + "'"), h('strong', { class: 'mw-flash__t' }, g.name),
       h('span', { class: 'mw-flash__s num' }, h('span', { class: g.side === 0 ? 'on' : '' }, g.short[0]), h('b', null, g.score[0]), h('small', null, '×'), h('b', null, g.score[1]), h('span', { class: g.side === 1 ? 'on' : '' }, g.short[1]))));
@@ -555,7 +559,7 @@ export function roundStrip(ctx, { open = openSheet } = {}) {
       chips.get(g.homeId).set(now);
       if (!first) for (const side of [0, 1]) for (let n = old[side]; n < now[side]; n++) goals.push({ homeId: g.homeId, awayId: g.awayId, side, teamId: side ? g.awayId : g.homeId, name: clubName({ name: side ? g.away : g.home }), short: [g.homeShort, g.awayShort], score: now, minute: g.lastGoal?.minute ?? v.minute });
     }
-    const mine = v.score.join(), table = (first || goals.length || mine !== mineScore) && query(ctx, 'liveTable', v);
+    const from = pos, mine = v.score.join(), table = (first || goals.length || mine !== mineScore) && query(ctx, 'liveTable', v);
     mineScore = mine;
     if (table) {
       const ahead = (t) => new Set(t.slice(0, t.findIndex((r) => r.teamId === me)).map((r) => r.teamId)), a = order, b = ahead(table);
@@ -563,34 +567,37 @@ export function roundStrip(ctx, { open = openSheet } = {}) {
       for (const g of goals) {
         g.rival = !!rival && (g.homeId === rival || g.awayId === rival);
         const crossed = [g.homeId, g.awayId].filter((id) => a && a.has(id) !== b.has(id));
-        g.important = g.rival || crossed.length > 0;
+        g.crossed = crossed.length > 0;
+        g.important = g.rival || g.crossed;
         // ajuda ou atrapalha sai da tabela ao vivo da simulação: quem ficou para trás ou passou à frente; sem cruzamento, vale de quem foi o gol no jogo do rival
         if (crossed.length) g.good = !crossed.some((id) => b.has(id)); else if (g.rival) g.good = g.teamId !== rival;
       }
       order = b;
       drawPos(table, first);
     }
-    if (goals.length) { const idle = !pop.classList.contains('is-on'); queue.push(...goals); if (idle) flash(); } else turn();
+    const news = picky?.() ? (pos === from ? [] : goals.filter((g) => g.crossed)) : goals;
+    if (news.length) { const idle = !pop.classList.contains('is-on'); queue.push(...news); if (idle) flash(); } else turn();
   }
-  return { el, tick, destroy() { live = false; clearTimeout(timer); queue.length = 0; } };
+  return { el, tick, open: show, destroy() { live = false; clearTimeout(timer); queue.length = 0; } };
 }
 
 // ---------- incidentes da partida ----------
-const GROUP = { ref: ['Arbitragem', '#d99a16'], video: ['Vídeo', '#2f86e8'], crowd: ['Arquibancada', '#d4477e'] };
+const GROUP = { ref: ['Arbitragem', '#d99a16'], video: ['Vídeo', '#2f86e8'], crowd: ['Arquibancada', '#d4477e'], fight: ['Briga', '#c8372d'] };
 const INCIDENT = {
   'ref:penalty': ['whistle', 'Pênalti duvidoso'], 'ref:no-penalty': ['whistle', 'Pênalti não marcado'], 'ref:goal-off': ['flag', 'Gol anulado'], 'ref:goal-on': ['circle-help', 'Gol irregular'],
   'ref:red': ['card', 'Expulsão rigorosa'], 'ref:var': ['monitor-play', 'Árbitro de vídeo', 'video'], 'goal-off:offside': ['flag', 'Gol anulado'], 'goal-off:var': ['monitor-play', 'Anulado no vídeo', 'video'],
   'crowd:flares': ['flame', 'Sinalizador', 0, '#e2562f'], 'crowd:mosaic': ['layout-grid', 'Mosaico', 0, '#2c9f4b'], 'crowd:protest': ['megaphone', 'Protesto', 0, '#8a63e0'], 'crowd:brawl': ['siren', 'Confusão na arquibancada', 0, '#c8372d'],
   'crowd:objects': ['cup-soda', 'Objeto no gramado', 0, '#c8372d'], 'crowd:invasion': ['footprints', 'Invasão de campo', 0, '#c8372d'], 'crowd:chant': ['mic-vocal', 'Canto na mira do juiz', 0, '#d9711c'],
+  'fight:foul': ['swords', 'O tempo fechou', 'fight'], 'fight:goal': ['swords', 'Provocação e briga', 'fight'], 'fight:corner': ['swords', 'Briga na área', 'fight'], 'fight:talk': ['swords', 'Bate-boca e briga', 'fight'], 'fight:final': ['swords', 'Confusão depois do apito', 'fight'],
 };
 const RIGHT = { 'ref:penalty': 'Pênalti marcado', 'ref:no-penalty': 'Pediram pênalti', 'ref:red': 'Vermelho direto', 'ref:goal-on': 'Gol validado' };
 /** O que o vídeo decidiu (incident.decision). */
 const VIDEO = { goal: 'Vídeo: valeu o gol', 'goal-off': 'Vídeo: gol anulado', penalty: 'Vídeo: pênalti', 'no-penalty': 'Vídeo: não foi pênalti', red: 'Vídeo: vermelho', 'no-red': 'Vídeo: só amarelo', confirmed: 'Vídeo: decisão mantida' };
 /** De um lance (ou do próprio incidente) para { kind, group, groupLabel, icon, label, color }; null em lance comum. */
 export function incidentLook(ev) {
-  const inc = ev && (ev.incident || (/^(ref|crowd):/.test(ev.kind || '') && ev)), kind = inc ? inc.kind : /^goal-off:/.test(ev?.kind || '') ? ev.kind : null;
+  const inc = ev && (ev.incident || (/^(ref|crowd|fight):/.test(ev.kind || '') && ev)), kind = inc ? inc.kind : /^goal-off:/.test(ev?.kind || '') ? ev.kind : null;
   if (!kind) return null;
-  const base = kind.startsWith('crowd') ? 'crowd' : 'ref', [ic, label, group, color] = (ev.kind !== kind && INCIDENT[ev.kind]) || INCIDENT[kind] || [base === 'crowd' ? 'users' : 'whistle', GROUP[base][0]];
+  const base = kind.startsWith('crowd') ? 'crowd' : kind.startsWith('fight') ? 'fight' : 'ref', [ic, label, group, color] = (ev.kind !== kind && INCIDENT[ev.kind]) || INCIDENT[kind] || [base === 'crowd' ? 'users' : 'whistle', GROUP[base][0]];
   const g = group || base, right = base === 'ref' && !inc?.favors;      // sem ninguém favorecido, o juiz acertou
   const text = (g === 'video' && VIDEO[ev.type === 'goal' && inc?.decision === 'confirmed' ? 'goal' : inc?.decision]) || (right && RIGHT[kind]) || label;
   return { kind, group: g, groupLabel: GROUP[g][0], icon: ic, label: text, color: color || GROUP[g][1] };
@@ -602,6 +609,13 @@ const favorPill = (favors, isHome) => {
   const good = favors === 'us' || favors === (isHome ? 'home' : 'away');
   return h('span', { class: ['pill mw-favor', good ? 'pill--good' : 'pill--bad'] }, icon(good ? 'thumbs-up' : 'thumbs-down', 12), good ? 'A favor' : 'Contra');
 };
+
+/** Quem levou cartão na briga: o cartão e o nome, um ao lado do outro. */
+function cardPills(cards, max = 8) {
+  if (!cards?.length) return null;
+  const more = cards.length - max;
+  return h('span', { class: 'mw-cards' }, cards.slice(0, max).map((c) => h('span', { class: 'pill' }, h('i', { class: ['gcard', c.color === 'red' && 'gcard--red'] }), h('span', { class: 'sr' }, c.color === 'red' ? 'Vermelho: ' : 'Amarelo: '), c.playerName)), more > 0 && h('span', { class: 'pill' }, `e mais ${more}`));
+}
 
 /** Linha do lance com ícone e cor por tipo, na mesma grade do feed. null em lance comum: aí vale a linha de sempre. */
 export function incidentRow(ctx, ev, { isHome = ctx.state.match?.isHome } = {}) {
@@ -617,7 +631,7 @@ export function incidentRow(ctx, ev, { isHome = ctx.state.match?.isHome } = {}) 
       h('span', { class: 'score num', 'aria-label': `${ev.score[0]} a ${ev.score[1]}` }, h('b', null, ev.score[0]), h('i', null, '×'), h('b', null, ev.score[1])));
   }
   return h('div', { class: ['ev mw-ev', 'mw-ev--' + look.group], style: { '--tile': look.color } }, h('span', { class: 'ev__m num' }, ev.minute + "'"), h('span', { class: 'ev__i' }, lookIcon(look, 16)),
-    h('span', { class: 'ev__t' }, h('span', { class: 'mw-ev__h' }, h('strong', null, look.label), favor), h('span', null, text)));
+    h('span', { class: 'ev__t' }, h('span', { class: 'mw-ev__h' }, h('strong', null, look.label), favor), h('span', null, text), cardPills(inc.cards)));
 }
 
 /** Aviso de jogo parado para a legenda do placar. null quando o incidente não para o jogo. done: a decisão do vídeo já saiu. */
@@ -696,7 +710,7 @@ export function refereeReportCard(ctx, { isHome } = {}) {
 }
 
 // ---------- decisões ----------
-const SENDER = { mundo: ['newspaper', '#2f78dc', 'Mundo da bola'], torcida: ['drum', '#d4477e', 'Torcida organizada'], juiz: ['whistle', '#d99a16', 'Arbitragem'] };
+const SENDER = { mundo: ['newspaper', '#2f78dc', 'Mundo da bola'], torcida: ['drum', '#d4477e', 'Torcida organizada'], juiz: ['whistle', '#d99a16', 'Arbitragem'], briga: ['swords', '#c8372d', 'Vestiário'] };
 /** Diálogo dos ids `mundo:*`, `torcida:*` e `juiz:*`: quem fala, o contexto e as opções com ícone. Mesma resposta do askEvent; null se o evento não é daqui. */
 export function askWorldEvent(ctx) {
   const ev = ctx.state.pendingEvent, from = ev && SENDER[String(ev.id).split(':')[0]];

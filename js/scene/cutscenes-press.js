@@ -3,7 +3,7 @@
 // O cenário e a gente da imprensa vêm por M.press(comando, dados), que é MatchPress.hook() em press-set.js. Sem ela (testes), a cena roda sem painel e sem figurantes.
 import './press-poses.js';
 import './cutscenes-poses.js';
-import { V, AS2, COACH, hyp } from './director/const.js';
+import { V, AS2, COACH, hyp, X as FX, EZ } from './director/const.js';
 import { shot, close, low } from './director/shots.js';
 import { toneOf } from './press.js';
 
@@ -21,7 +21,7 @@ function restore(S) { const { D } = S; ask(S, 'close'); for (const p of D.P) { i
 /** X: { playerId, mood, h? }. mood: toneOf(). O craque suado na frente do painel; na vitória, o companheiro faz chifrinho; na derrota, resposta curta e cabeça baixa. */
 export function* interview(S, X) {
   const { D, M } = S, sad = toneOf(X.mood) < 0, L = S.team(M.my, true), h = X.h && !X.h.out ? X.h : L.find((p) => p.pid === X.playerId) || L.at(-1), mate = S.near(M.my, h, 1)[0], side = (M.tunnel?.x ?? -17) > 0 ? 1 : -1; if (!h) return; X.star = h;
-  const K = ask(S, 'open', { kind: 'interview', side }) || { x: side * 10.2, z: -8.9 }, at = (x, z) => ({ x: K.x + x, z: K.z + z }), Q = at(0.1, 1), [rep, radio, cam, pic] = cast(S, 4); clear(S, [h, mate]);
+  const K = ask(S, 'open', { kind: 'interview', side }) || { x: side * FX(10.2), z: -EZ(8.9) }, at = (x, z) => ({ x: K.x + x, z: K.z + z }), Q = at(0.1, 1), [rep, radio, cam, pic] = cast(S, 4); clear(S, [h, mate]);
   const near = (w) => (M.aspect < 1 ? w * 0.82 : w), R1 = at(-0.98, 1.62), R2 = at(1.72, 1.85), C = at(2.45, 3.7), P = at(-2.2, 3.4);
   rep.look('press', { color: '#f4f1e8', vest: '#1b4fa3' }).put(R1.x, R1.z, ang(R1, Q), 'pr-mic', { ask: 1 }).gear('mic', 0).gear('tag', 0).face(Q.x, Q.z); radio.look('press', { color: '#7fa3b8', vest: '#c8231f' }).put(R2.x, R2.z, ang(R2, Q), 'pr-mic', { ask: 0, reach: 0.43 }).gear('mic', 1).gear('tag', 1).face(Q.x, Q.z);
   cam.look('press', { color: '#3b434a', vest: '#2b333b' }).put(C.x, C.z, ang(C, Q), 'pr-cam').gear('cam').gear('tag', 2); pic.look('plain', { color: '#8a5a4a' }).put(P.x, P.z, ang(P, Q), 'pr-snap', { up: 1 }).gear('photo', 0);

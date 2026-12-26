@@ -13,7 +13,10 @@ const list = (v) => (Array.isArray(v) ? v : []);
 /** Dá para usar a vitrine agora? O tutorial aponta para os cartões da lista: enquanto ele conduz, vale a lista. */
 export const on = (ctx) => !broken && !ctx.state.match && typeof ctx.scene?.showcase === 'function' && !tutorBusy();
 /** Lista aberta com a vitrine e o tutorial começou por cima: redesenha com os cartões que ele sabe apontar. */
+const watched = new WeakSet();
 export function followTutor(hub) {
+  if (!hub.sheet || watched.has(hub.sheet)) return;
+  watched.add(hub.sheet);
   const id = setInterval(() => { if (!hub.sheet?.el.isConnected) clearInterval(id); else if (tutorBusy()) { clearInterval(id); hub.refresh(); } }, 500);
 }
 /** Adianta o módulo da cena e o detalhe do estádio enquanto o jogador lê a lista. */
@@ -86,7 +89,7 @@ export async function open(hub, kit, start) {
   under?.classList.add('is-under');
   document.documentElement.classList.add('has-vitrine');
   ro.observe(sheet.el);
-  draw();
+  try { draw(); } catch (err) { console.warn('Vitrine desligada:', err?.message || err); broken = true; sheet.close(); return false; }      // nada de camada pela metade: volta o formato antigo
   fly();
   return true;
 
@@ -125,12 +128,12 @@ export async function open(hub, kit, start) {
   // ---------- cartão ----------
   function draw() {
     const it = items[at];
-    count.textContent = it.kind === 'offer' ? `Proposta ${at + 1} de ${items.length}` : `${at + 1} de ${items.length}`;
+    count.textContent = items.every((x) => x.kind === 'offer') ? `Proposta ${at + 1} de ${items.length}` : `${at + 1} de ${items.length}`;
     layer.classList.toggle('has-many', items.length > 1);
     ({ offer: drawOffer, deal: drawDeal, free: drawEmpty, lock: drawEmpty, signed: drawSigned })[it.kind](it);
     measure();
   }
-  const missing = () => !found && h('p', { class: 'vt-note' }, icon('eye-off', 15), h('span', null, 'Este espaço ainda não aparece na maquete.'));
+  function missing() { return !found && h('p', { class: 'vt-note' }, icon('eye-off', 15), h('span', null, 'Este espaço ainda não aparece na maquete.')); }
 
   function drawOffer(it) {
     const o = offerOf(it.id);
@@ -165,7 +168,7 @@ export async function open(hub, kit, start) {
     head.replaceChildren(h('span', { class: 'tile tile--lg', style: { '--tile': lock ? '#55636d' : color } }, icon(lock ? 'lock' : ic, 26)), h('div', null, h('strong', { class: 'cm-offer__name' }, x.label), h('span', { class: 'cluster' }, h('span', { class: ['pill', !lock && 'pill--info'] }, icon(lock ? 'lock' : 'tag', 13), lock ? 'Bloqueado' : 'À venda'))));
     paint(h('p', { class: 'vt-note' }, h('span', null, lock ? x.lockText || 'Ainda não dá para vender este espaço.' : [x.where, ' Quando uma marca se interessar, a proposta aparece aqui.'])), missing(), items.length > 1 && h('div', { class: 'cm-offer__act' }, many()));
   }
-  const many = () => items.length > 1 && h('button', { class: 'btn btn--primary btn--sm', type: 'button', dataset: { act: 'vt-other' }, onClick: () => go(at + 1) }, 'Próximo espaço', icon('chevron-right', 17));
+  function many() { return items.length > 1 && h('button', { class: 'btn btn--primary btn--sm', type: 'button', dataset: { act: 'vt-other' }, onClick: () => go(at + 1) }, 'Próximo espaço', icon('chevron-right', 17)); }
   function drawSigned(it) {
     const d = dealOf(it.id), left = items.filter((x) => x.kind === 'offer').length, next = () => { items.splice(at, 1); go(at >= items.length ? 0 : at); };
     delete sheet.el.dataset.offer;
@@ -198,7 +201,7 @@ export async function open(hub, kit, start) {
   function leave() {
     if (closed) return;
     closed = true; token++;
-    offKeys(); offLayout(); ro.disconnect();
+    offKeys(); offLayout(); ro.disconnect();      // tudo o que a abertura ligou
     under?.classList.remove('is-under');
     document.documentElement.classList.remove('has-vitrine');
     try { ctx.refreshInsets?.(); scene.close(); } catch (err) { console.warn('Vitrine ao fechar:', err?.message || err); broken = true; }

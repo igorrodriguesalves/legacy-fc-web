@@ -92,7 +92,7 @@ function problemLook(ctx, it) {
   const p = it.playerId && ctx.sim.playerById(ctx.state, it.playerId), who = nickOf(p), many = Number((/\d+/.exec(it.text) || [1])[0]);
   switch (it.kind) {
     case 'injured': return ['cross', '#d8402f', `${who} está machucado`, `Volta em ${weeksText(p.injuredWeeks)}. Escolha outro.`];
-    case 'suspended': return ['card-red', '#16242c', `${who} está suspenso`, `Fica fora ${p.suspended === 1 ? 'nesta rodada' : `por ${p.suspended} rodadas`}. Escolha outro.`];
+    case 'suspended': return ['card-red', '#16242c', `${who} está suspenso`, `${ctx.sim.suspensionInfo?.(ctx.state, p.id)?.text || `Fica fora ${p.suspended === 1 ? 'nesta rodada' : `por ${p.suspended} rodadas`}.`} Escolha outro.`];
     case 'exhausted': return ['battery-warning', '#c25a12', `${who} não aguenta jogar`, 'Está esgotado, e há reserva descansado na posição.'];
     case 'keeper': return ['hand', '#b07a10', `${who} está no gol, mas não é goleiro`, 'Escolha um goleiro de verdade.'];
     case 'missing': return ['user-plus', '#3f7fc4', many === 1 ? 'Falta 1 jogador no time' : `Faltam ${many} jogadores no time`, 'Preencha a vaga aberta.'];
@@ -341,7 +341,7 @@ export function slotSheet(ctx, index) {
     ...same.map((c, i) => card(c, i, i === 0)),
     improvise(other, wild, () => { wild = !wild; draw(); if (wild) reveal(list.querySelector('.wild')); }, (c, i) => card(c, i, false)),
     out.length > 0 && h('div', { class: 'card card--flush' }, out.map((p) => h('div', { class: 'row outrow' }, h('span', { class: 'tile tile--sm', style: { '--tile': p.injuredWeeks > 0 ? '#d8402f' : '#16242c' } }, signIcon(p.injuredWeeks > 0 ? 'cross' : 'card-red')),
-      h('span', { class: 'row__main' }, h('strong', null, nickOf(p)), h('span', { class: 'row__sub' }, p.injuredWeeks > 0 ? `Machucado, volta em ${weeksText(p.injuredWeeks)}` : `Suspenso por ${p.suspended} ${p.suspended === 1 ? 'rodada' : 'rodadas'}`)), ovrBadge(p.ovr)))),
+      h('span', { class: 'row__main' }, h('strong', null, nickOf(p)), h('span', { class: 'row__sub' }, p.injuredWeeks > 0 ? `Machucado, volta em ${weeksText(p.injuredWeeks)}` : ctx.sim.suspensionInfo?.(ctx.state, p.id)?.text || `Suspenso por ${p.suspended} ${p.suspended === 1 ? 'rodada' : 'rodadas'}`)), ovrBadge(p.ovr)))),
   ].filter(Boolean));
   draw();
   sheet = openSheet({
@@ -422,7 +422,7 @@ function statusPills(ctx, p) {
   const { state } = ctx;
   const out = [];
   if (p.injuredWeeks > 0) out.push(h('span', { class: 'pill pill--bad' }, icon('cross', 13), `Lesionado · ${p.injuredWeeks} sem`));
-  if (suspended(p)) out.push(h('span', { class: 'pill pill--bad' }, h('i', { class: 'gcard gcard--red' }), 'Suspenso'));
+  if (suspended(p)) out.push(h('span', { class: 'pill pill--bad' }, h('i', { class: 'gcard gcard--red' }), `Suspenso · ${p.suspended} ${p.suspended === 1 ? 'rodada' : 'rodadas'}`));
   else if (onEdge(ctx, p)) out.push(h('span', { class: 'pill pill--warn' }, h('i', { class: 'gcard gcard--yellow' }), 'Pendurado'));
   if (state.lineup.starters.includes(p.id)) out.push(h('span', { class: 'pill pill--good' }, p.role ? 'Escalado' : 'Titular'));
   if (state.lineup.captainId === p.id) out.push(h('span', { class: 'pill' }, icon('crown', 13), 'Capitão'));
@@ -460,12 +460,13 @@ const stat = (ic, label, value) => h('div', { class: 'stat' }, h('span', { class
 const barLine = (ic, label, v, kind) => h('div', { class: 'sector' }, h('span', { class: 'sector__l' }, icon(ic, 15), label), meter(v, 100, kind), h('strong', { class: 'num' }, Math.round(v)));
 
 function playerHead(ctx, p, deep) {
-  const pills = statusPills(ctx, p);
+  const pills = statusPills(ctx, p), ban = ctx.sim.suspensionInfo?.(ctx.state, p.id);
   return h('div', { class: 'card card--tint pcard' },
     h('span', { class: 'pcard__s' }, headOf(p, { size: 74, colors: ctx.state.club.colors }) || shirt(ctx.state.club.colors, 74), deep && moodFace(p.morale, 30)),
     h('div', { class: 'pcard__t' }, h('strong', null, p.name), h('span', { class: 'muted' }, `${POS_NAME[p.pos]}, ${years(p.age)}`)),
     h('div', { class: 'pcard__ovr' }, ovrBadge(p.ovr), h('span', null, 'força')),
-    pills.length > 0 && h('div', { class: 'cluster pcard__p' }, pills));
+    pills.length > 0 && h('div', { class: 'cluster pcard__p' }, pills),
+    ban && h('p', { class: 'muted small pcard__p' }, ban.text));
 }
 const potCard = (p) => h('div', { class: 'card pot' }, h('div', null, h('span', { class: 'stat__label' }, 'Teto'), stars(p.pot)), h('div', { class: 'pot__t' }, potentialPill(p), h('span', { class: 'muted' }, potential(p).text)));
 const seasonStats = (p) => [stat('shirt', 'Jogos na temporada', p.apps), stat('goal', 'Gols na temporada', p.goals)];
@@ -554,10 +555,11 @@ function dealCard(ctx, p) {
         d && icon('arrow-right', 20),
         d && h('div', null, h('span', { class: 'stat__label' }, 'Ele pede'), h('strong', { class: ['num', d.wage > c.wage && 'is-warn'] }, money(d.wage)), h('span', { class: 'muted small' }, `por ${d.seasons} ${d.seasons === 1 ? 'temporada' : 'temporadas'}`))),
       c.text && h('p', { class: 'muted small' }, c.text),
-      d && h('button', { type: 'button', class: 'btn btn--primary btn--block', disabled: !c.willing, dataset: { act: 'renew' }, onClick: () => {
+      c.embargo && h('p', { class: 'why' }, icon('triangle-alert', 17), (ask(ctx, 'debtInfo')?.steps || []).find((x) => x.id === 'embargo')?.text || 'Embargo por dívida.'),
+      d && h('button', { type: 'button', class: 'btn btn--primary btn--block', disabled: !c.willing || c.embargo, dataset: { act: 'renew' }, onClick: () => {
         const r = run(ctx, 'renewContract', p.id);
         if (r) { toast(`${nickOf(p)} renovou por ${r.seasons} ${r.seasons === 1 ? 'temporada' : 'temporadas'}`, 'good'); if (card) card.render(); }
-      } }, icon('pen-line', 19), c.willing ? 'Renovar' : 'Não quer renovar agora')),
+      } }, icon('pen-line', 19), c.embargo ? 'Renovação travada pela dívida' : c.willing ? 'Renovar' : 'Não quer renovar agora')),
     h('div', { class: 'card grid-2' }, !c && stat('banknote', 'Salário por semana', money(p.wage)), stat('tag', 'Valor de mercado', money(p.value)), c && ctx.sim.sellPrice && stat('handshake', 'Venda hoje', noResale(ctx, p.id)
       ? h('span', { id: 'no-resale', style: { display: 'block', whiteSpace: 'normal', font: '600 14px/1.25 var(--font)', letterSpacing: '0' } }, 'Sem valor de revenda nesta temporada') : money(ctx.sim.sellPrice(ctx.state, p.id)))),
   ];

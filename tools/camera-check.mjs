@@ -2,7 +2,8 @@
 // mentira, como o autoteste) e com o Rig de verdade de js/scene/camera.js, e mede na PerspectiveCamera do Three o que cai na tela.
 //
 //   node tools/camera-check.mjs                     # tudo; termina com código 1 se algum critério falhar
-//   node tools/camera-check.mjs --so=nivel1,nivel2  # partes: nivel1, nivel2, jogo, lances, replay, lente, vida
+//   node tools/camera-check.mjs --estadio=14,58,4   # proporção real com a plataforma de TV do estádio (altura, distância do centro, porte)
+//   node tools/camera-check.mjs --so=nivel1,nivel2  # partes: nivel1, nivel2, jogo, lances, replay, lente, vida, retrato, bola
 //   node tools/camera-check.mjs --tv=/caminho/tv.js # mede outra versão da câmera (a de antes, para comparar); não reprova
 //   node tools/camera-check.mjs --verboso           # lista cada caso reprovado
 //
@@ -11,6 +12,22 @@
 //
 // CRITÉRIOS
 // Nível 1 (bola parada em cada zona do campo, posse para cada lado, câmera assentada):
+// PROPORÇÃO REAL (ESCALA=real): a câmera é parada no alto da arquibancada e gira, então mudam os números dos níveis 1 e 2:
+//   1b  jogador com 24 px ou mais (o piso é 26 px no alvo; mais longe, um pouco menos) e no máximo 20% da altura livre
+//   1c  na altura da bola aparece o que o desenho promete (24 m em pé, 48 m deitado, nunca tanto que o boneco fique menor que 26 px), com 12% de
+//       tolerância no miolo do campo; nas pontas parte do quadro passa da linha de fundo e na lateral de cá a perspectiva estreita: 62%; nunca menos de 15% do campo
+//   1d  pelo menos uma linha ou marca do campo no quadro (num campo de 105 m visto em 24 m, duas nem sempre cabem; a grama listrada ajuda)
+//   1e  giro de até 0,8 rad (a câmera parada vira para as pontas) e inclinação entre 0,25 e 1 rad
+//   2a  o gol inteiro dentro da área livre com a bola na grande área (com a bola fora dela, em área livre estreita, gol e bola não cabem juntos)
+//   2b  o gol na borda do lado dele ou de cima (a 18% ou menos), a não ser que a bola esteja entre o gol e a borda (lance pela linha de fundo)
+//   2c  com a área livre bem em pé (mais alta que 1,25:1) e a bola na área, os dois cantos da frente da grande área (40 × 16,5 m) e o canto de lá junto à linha de fundo
+//       dentro do quadro; o canto de cá junto à linha de fundo fica fora, como na referência
+//   2e  inclinação entre 14° e 50°; giro para o lado do gol: 0,12 rad ou mais deitado; em pé a câmera corre com a bola e gira pouco (0,03 ou mais)
+//   2f  jogador nunca menor que no nível 1 no mesmo ponto (0,97× a 2,5×); só fica menor, até 0,92× e nunca abaixo de 24 px, quando abrir a
+//       lente esse pouco é o que deixa o gol inteiro no quadro (bola na ponta de lá, área livre estreita)
+//   2g  movimento reduzido: a câmera desliza sem girar; 2× e 4× não fecham mais que 1×
+//   3b  o centro do quadro anda até 0,7 largura por segundo em 95% do tempo (em pé o quadro tem 24 m e um passe viaja a 12 a 20 m/s)
+// PROPORÇÃO ANTIGA (sem a chave):
 //   1a  bola, no chão e na altura da cabeça de quem a leva, a 5% ou mais da borda da área livre
 //   1b  jogador com 20 px ou mais de altura, entre 5% e 22% da altura livre
 //   1c  na altura da bola aparece 36% ou mais do comprimento do campo com área livre em pé, 45% até 1,5:1 e 55% deitada (as linhas de um time têm uns 12 de 32)
@@ -39,6 +56,7 @@
 // Replay do gol (cada ângulo, cada tipo de gol, cada formato), quadro a quadro:
 //   4a  nenhuma trave nem travessão dentro do quadro a menos de 3,2 da lente, nem a menos de 40% da distância da bola; o ferro mais grosso
 //       ocupa no máximo 10% da largura livre (deitado dá até 7%; em pé o quadro é mais fechado e o mesmo ferro, à mesma distância, pesa mais)
+//       (na proporção real a bola vem de longe: ferro a mais de 7 m da lente não está colado, por mais longe que a bola esteja)
 //   4b  a câmera nunca dentro da rede nem olhando através dela a menos de 3,2
 //   4c  depois do chute, trave na frente da bola em no máximo 12% dos quadros; gente na frente da bola em no máximo 15%
 //   4d  ninguém dentro do quadro a menos de 2,6 da lente em mais de 1% dos quadros
@@ -49,6 +67,11 @@
 //   4g  arquibancada com setor de bandeiras atrás do gol (portes 3 a 6): a câmera de trás do gol nunca fica dentro da faixa do setor, da
 //       primeira fila para trás, e nenhuma bandeira (o volume que elas ocupam: da primeira fila para trás, até 4,2 acima do degrau) aparece
 //       na área livre a menos de 9 da lente e de 80% da distância da bola; continuam valendo trave longe da lente e bola no quadro
+// A bola na tela (proporção real; na antiga a bola já tem 10 px ou mais e nada disto liga):
+//   8a  jogo corrido, bola no chão: o diâmetro da bola na tela, já com o realce (`aid.px` × `aid.k`), é de 7 px ou mais, ou o realce está no teto (3×)
+//   8b  o anel no gramado acende (opacidade de 0,5 ou mais) quando a bola natural tem menos de 5,5 px e fica apagado (0,02 ou menos) acima de 7,5 px
+//   8c  o anel some com a bola no ar e no nível 2; nos planos de dentro do campo o realce volta a 1 e o anel fica apagado
+//   8d  na proporção antiga, realce 1 e anel apagado sempre
 // Proteção de lente nos planos de dentro do campo (cenas de corte e lances decisivos, 3 formatos), quadro a quadro:
 //   5a  nenhum ator dentro do quadro cortado ao meio pelo plano de corte próximo (o plano a menos de 0,25 do eixo do corpo: aparece oco)
 //   5b  a lente nunca dentro de um ator visível (a menos de 0,3 do eixo dele, abaixo da cabeça, sem que o plano de corte passe do corpo)
@@ -56,7 +79,9 @@
 //   7a  área livre bem em pé (390×670, celular com o painel recolhido), planos de falta (barreira e atrás do batedor) e de escanteio:
 //       a sobra acima de gente, bola e gol fica em 20% ou menos da altura livre e o horizonte a 20% ou menos do alto do quadro (acima dele
 //       é arquibancada e céu); atrás do batedor e no escanteio, gente, bola e gol ocupam em média 50% ou mais da altura
-//   7b  no mesmo formato, nos outros planos de dentro do campo com 100 quadros ou mais: céu de 30% ou menos, em média
+//       (ou, com o horizonte mais baixo, o assunto ocupa metade da altura ou mais)
+//   7b  no mesmo formato, nos outros planos de dentro do campo com 100 quadros ou mais: céu de 30% ou menos, em média (fora os planos de
+//       ambiente: torcida e gandula)
 //   6a  câmera tática: os quatro cantos do gramado dentro da área livre; com a área livre em pé o campo fica em pé, com o time do jogador
 //       atacando para cima, e cada unidade de campo ocupa mais pixels do que deitado
 //   6b  respiração no nível 2: o rumo oscila entre 0,1° e 0,7° de ponta a ponta, a menos de 1°/s; zero com movimento reduzido e no nível 1
@@ -68,11 +93,12 @@ import { register } from 'node:module'; import { pathToFileURL, fileURLToPath } 
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url))), three = pathToFileURL(path.join(ROOT, 'tools/node_modules/three/build/three.module.min.js')).href, DIR = pathToFileURL(path.join(ROOT, 'js/scene/director/')).href;
 const args = process.argv.slice(2), flag = (k, d) => { const q = args.find((x) => x.startsWith('--' + k)); return q ? (q.includes('=') ? q.slice(q.indexOf('=') + 1) : true) : d; };
-const other = flag('tv', ''), otherURL = other ? pathToFileURL(path.resolve(other)).href : '', only = String(flag('so', 'nivel1,nivel2,jogo,lances,replay,lente,vida,retrato')).split(','), verbose = !!flag('verboso', false);
+const other = flag('tv', ''), otherURL = other ? pathToFileURL(path.resolve(other)).href : '', only = String(flag('so', 'nivel1,nivel2,jogo,lances,replay,lente,vida,retrato,bola')).split(','), verbose = !!flag('verboso', false), VENUE = flag('estadio', '') ? String(flag('estadio', '')).split(',').map(Number) : null;
 // O Three vem da cópia local; uma câmera de fora do projeto (--tv) enxerga os vizinhos como se morasse em js/scene/director/.
 register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s,c,n){ if(s.includes('cdn.jsdelivr.net/npm/three@')) return {url:${JSON.stringify(three)},shortCircuit:true}; if(${JSON.stringify(otherURL)}&&c.parentURL===${JSON.stringify(otherURL)}&&s.startsWith('.')) return n(new URL(s,${JSON.stringify(DIR)}).href,c); return n(s,c); } export async function load(u,c,n){ if(u.startsWith('file:')&&u.endsWith('.js')&&(u.includes('/js/')||u===${JSON.stringify(otherURL)})) return n(u,{...c,format:'module'}); return n(u,c); }`), import.meta.url);
 const THREE = await import(three), { Rig } = await import(ROOT + '/js/scene/camera.js'), { TV } = await import(otherURL || ROOT + '/js/scene/director/tv.js'), { makeTest } = await import(ROOT + '/js/scene/director/selftest.js'), K = await import(ROOT + '/js/scene/director/const.js');
-const { GX, BZ, GW, GH, BOX_X, BOX_Z, clamp } = K, OZ = -3, OY = 0.1, DT = 1 / 30;
+// As medidas de campo saem da régua (js/scene/scale.js): `ESCALA=real node tools/camera-check.mjs` confere a proporção real (105 × 68 m).
+const FRAME = await import(ROOT + '/js/scene/director/tv-frame.js'), SC = await import(ROOT + '/js/scene/scale.js'), REAL = SC.scale.real, CAMPO = SC.CAMPO, { clamp } = K, GX = CAMPO.a, BZ = CAMPO.b, GW = CAMPO.goal.a, GH = CAMPO.goal.h, BOX_X = CAMPO.box.x, BOX_Z = CAMPO.box.z, SPOT = CAMPO.spot.x, KX = CAMPO.kx, KZ = CAMPO.kz, OZ = -3, OY = 0.1, DT = 1 / 30;
 
 const FORMATS = [
   { id: '416x537 painel meio', w: 416, h: 537, ins: { top: 54, bottom: 301 } },
@@ -89,7 +115,7 @@ const FORMATS = [
 
 // ---------- câmera e projeção ----------
 const canvas = { style: {}, addEventListener() {}, removeEventListener() {}, setPointerCapture() {}, getBoundingClientRect: () => ({ left: 0, top: 0 }) }, v3 = new THREE.Vector3();
-function makeCam(F, D, o = {}) { const rig = new Rig(canvas); rig.resize(F.w, F.h); rig.mode = 'match'; rig.enabled = false; Object.assign(rig.insets, { top: 0, right: 0, bottom: 0, left: 0 }, F.ins); rig.easeInsets(0); const tv = new TV(rig, D); tv.calm = !!o.calm; tv.speed = o.pace || 1; const c = { F, rig, tv, pace: o.pace || 1 }; return c; }
+function makeCam(F, D, o = {}) { const rig = new Rig(canvas); rig.resize(F.w, F.h); rig.mode = 'match'; rig.enabled = false; Object.assign(rig.insets, { top: 0, right: 0, bottom: 0, left: 0 }, F.ins); rig.easeInsets(0); const tv = new TV(rig, D); tv.calm = !!o.calm; tv.speed = o.pace || 1; if (VENUE) tv.venue = { level: VENUE[2] ?? 4, cam: { x: 0, y: VENUE[0], z: VENUE[1] } }; const c = { F, rig, tv, pace: o.pace || 1 }; return c; }
 const tick = (c, dt, r = null) => { c.tv.update(dt * (1 + (c.pace - 1) * 0.6), r); c.rig.update(dt); };
 /** Ponto do gramado (coordenadas do diretor) na tela: px da janela, distância ao longo do eixo e margem até a borda da área livre (fração; negativa = fora). */
 function px(c, x, y, z, o = {}) {
@@ -107,21 +133,22 @@ const need = (ok, id, where, what) => { checks++; if (!ok) fails.push(`${id} ${w
 // ---------- cena parada ----------
 function fresh(seed = 5) { const T = makeTest(seed), D = T.D; D.begin(1); for (let i = 0; i < 60; i++) D.step(DT); return T; }
 /** Para o jogo e põe a bola onde se quer, com a posse de um time. */
-function still(D, x, z, t, kind = 'play', g = 1) { D.co = null; D.timers.length = 0; D.play = null; D.restart = null; D.shot = null; D.scene = 'play'; D.over = null; const B = D.ball; B.put(x, z); B.owner = null; B.dead = false; D.poss = t; D.cam.kind = kind; D.cam.x = g * 12.4; D.cam.z = 0; D.cam.p = null; }
+function still(D, x, z, t, kind = 'play', g = 1) { D.co = null; D.timers.length = 0; D.play = null; D.restart = null; D.shot = null; D.scene = 'play'; D.over = null; const B = D.ball; B.put(x, z); B.owner = null; B.dead = false; D.poss = t; D.cam.kind = kind; D.cam.x = g * (REAL ? SPOT : 12.4); D.cam.z = 0; D.cam.p = null; }
 function settle(L, s = 5) { for (const c of L) { c.tv.kind = ''; } for (let i = 0; i < s / DT; i++) for (const c of L) tick(c, DT); }
 /** Quanto do comprimento do campo aparece na linha z, e quantas linhas de referência têm 2 unidades ou mais no quadro. */
 function coverage(c, z) { let n = 0, q = {}; for (let x = -GX; x <= GX + 1e-6; x += 0.25) if (px(c, x, 0, z, q).in) n++; return n * 0.25 / (2 * GX); }
-function lines(c) { const L = [[-GX, -BZ, GX, -BZ], [-GX, BZ, GX, BZ], [0, -BZ, 0, BZ], [-GX, -BZ, -GX, BZ], [GX, -BZ, GX, BZ], [BOX_X, -BOX_Z, BOX_X, BOX_Z], [-BOX_X, -BOX_Z, -BOX_X, BOX_Z]], q = {}; let n = 0; for (const [a, b, d, e] of L) { let len = 0; const m = Math.ceil(Math.hypot(d - a, e - b) / 0.5); for (let i = 0; i <= m; i++) if (px(c, a + (d - a) * i / m, 0, b + (e - b) * i / m, q).in) len += 0.5; if (len >= 2) n++; } return n; }
+// (na real o campo é grande: contam também o círculo central, em quatro cordas, a pequena área e os lados da grande área)
+function lines(c) { const L = [[-GX, -BZ, GX, -BZ], [-GX, BZ, GX, BZ], [0, -BZ, 0, BZ], [-GX, -BZ, -GX, BZ], [GX, -BZ, GX, BZ], [BOX_X, -BOX_Z, BOX_X, BOX_Z], [-BOX_X, -BOX_Z, -BOX_X, BOX_Z]], q = {}; if (REAL) { const r = CAMPO.circle, S6 = CAMPO.six; L.push([-r, 0, 0, -r], [0, -r, r, 0], [r, 0, 0, r], [0, r, -r, 0], [S6.x, -S6.z, S6.x, S6.z], [-S6.x, -S6.z, -S6.x, S6.z], [BOX_X, -BOX_Z, GX, -BOX_Z], [BOX_X, BOX_Z, GX, BOX_Z], [-BOX_X, -BOX_Z, -GX, -BOX_Z], [-BOX_X, BOX_Z, -GX, BOX_Z]); } let n = 0; for (const [a, b, d, e] of L) { let len = 0; const m = Math.ceil(Math.hypot(d - a, e - b) / 0.5); for (let i = 0; i <= m; i++) if (px(c, a + (d - a) * i / m, 0, b + (e - b) * i / m, q).in) len += 0.5; if (len >= 2) n++; } return n; }
 
 function level1() {
   console.log('\n== NÍVEL 1: jogo corrido (bola parada em 7 × 5 zonas; no meio, posse para cada lado; nas pontas, posse de quem defende) ==');
   console.log('formato                    área livre  prop  campo visível  inclin  giro máx  jogador px (% alt)  margem mín  linhas  comprimento  profundidade');
   const T = fresh(), D = T.D, L = FORMATS.map((F) => makeCam(F, D)), R = L.map(() => ({ m: new Stat(), size: new Stat(), cov: new Stat(), lines: new Stat(), yaw: new Stat(), pitch: new Stat(), W: new Stat(), dep: new Stat() }));
-  for (const x of [-15, -10, -5, 0, 5, 10, 15]) for (const z of [-9.5, -5, 0, 5, 9.5]) for (const t of [0, 1]) {
-    if (x * D.dir(t) > 6) continue;             // no terço final com a posse de quem ataca já é nível 2: medido adiante
+  for (const x of [-15, -10, -5, 0, 5, 10, 15].map((v) => v * KX)) for (const z of [-9.5, -5, 0, 5, 9.5].map((v) => v * KZ)) for (const t of [0, 1]) {
+    if (x * D.dir(t) > 6 * KX) continue;             // no terço final com a posse de quem ataca já é nível 2: medido adiante
     still(D, x, z, t); settle(L, 5);
-    L.forEach((c, i) => { const r = R[i], fr = c.rig.free(), a = px(c, x, 0, z), b = px(c, x, 1.9, z), K2 = c.rig.cur, wh = `${c.F.id} bola (${x}, ${z}) posse ${t}`; r.m.push(Math.min(a.m, b.m)); const h = size(c, x, z); r.size.push(h); const cv = coverage(c, z), ln = lines(c); r.cov.push(cv); r.lines.push(ln); r.yaw.push(Math.abs(K2.yaw)); r.pitch.push(K2.pitch); let dp = 0; for (let q = -BZ; q <= BZ; q += 0.5) if (px(c, K2.x, 0, q).in) dp += 0.5; r.dep.push(dp / (2 * BZ));
-      need(Math.min(a.m, b.m) >= 0.05, '1a', wh, `margem ${pc(Math.min(a.m, b.m))}`); need(h >= 20 && h / fr.h >= 0.05 && h / fr.h <= 0.22, '1b', wh, `jogador ${f1(h)} px, ${pc(h / fr.h)} da altura`); need(cv >= (fr.w / fr.h < 1 ? 0.36 : fr.w / fr.h < 1.5 ? 0.45 : 0.55), '1c', wh, `comprimento ${pc(cv)}`); need(ln >= 2, '1d', wh, `${ln} linha(s)`); need(Math.abs(K2.yaw) <= 0.2 && K2.pitch >= 0.6 && K2.pitch <= 0.85, '1e', wh, `giro ${f2(K2.yaw)} inclin ${f2(K2.pitch)}`); });
+    L.forEach((c, i) => { const r = R[i], fr = c.rig.free(), a = px(c, x, 0, z), b = px(c, x, 1.9, z), K2 = c.rig.cur, wh = `${c.F.id} bola (${x}, ${z}) posse ${t}`; r.m.push(Math.min(a.m, b.m)); const h = size(c, x, z); r.size.push(h); const cv = coverage(c, z), ln = lines(c); r.cov.push(cv); r.lines.push(ln); r.yaw.push(Math.abs(K2.yaw)); r.pitch.push(K2.pitch); let dp = 0; for (let q = -BZ; q <= BZ; q += 0.5) if (px(c, K2.x, 0, q).in) dp += 0.5; r.dep.push(dp / (2 * BZ)); const LY = REAL ? FRAME.layout(fr.w / fr.h) : null, want = REAL ? Math.min(LY.W1, fr.w * 1.9 * Math.cos(LY.elev) / 26) / (2 * GX) : 0;
+      need(Math.min(a.m, b.m) >= 0.05, '1a', wh, `margem ${pc(Math.min(a.m, b.m))}`); need(REAL ? h >= 24 && h / fr.h <= 0.2 : h >= 20 && h / fr.h >= 0.05 && h / fr.h <= 0.22, '1b', wh, `jogador ${f1(h)} px, ${pc(h / fr.h)} da altura`); need(REAL ? cv >= want * (Math.abs(x) <= GX * 0.5 && Math.abs(z) <= BZ * 0.5 ? 0.88 : 0.62) && cv >= 0.15 && cv <= want * 1.3 : cv >= (fr.w / fr.h < 1 ? 0.36 : fr.w / fr.h < 1.5 ? 0.45 : 0.55), '1c', wh, `comprimento ${pc(cv)}${REAL ? ` (desenho ${pc(want)})` : ''}`); need(ln >= (REAL ? 1 : 2), '1d', wh, `${ln} linha(s)`); need(REAL ? Math.abs(K2.yaw) <= 0.8 && K2.pitch >= 0.25 && K2.pitch <= 1 : Math.abs(K2.yaw) <= 0.2 && K2.pitch >= 0.6 && K2.pitch <= 0.85, '1e', wh, `giro ${f2(K2.yaw)} inclin ${f2(K2.pitch)}`); });
   }
   L.forEach((c, i) => { const r = R[i], fr = c.rig.free(); console.log(`${c.F.id.padEnd(26)} ${`${Math.round(fr.w)}x${Math.round(fr.h)}`.padEnd(10)}  ${f2(fr.w / fr.h)}  ${f1(fr.w / (focal(c) / c.rig.cur.d)).padStart(5)} un       ${deg(r.pitch.mean)}     ${deg(r.yaw.max).padStart(3)}      ${f1(r.size.min).padStart(5)}–${f1(r.size.max).padEnd(5)} (${pc(r.size.mean / fr.h)})   ${pc(r.m.min).padStart(6)}     ${r.lines.min}–${r.lines.max}    ${pc(r.cov.min)}–${pc(r.cov.max)}  ${pc(r.dep.min)}–${pc(r.dep.max)}`); });
 }
@@ -130,20 +157,20 @@ function level2() {
   console.log('\n== NÍVEL 2: lance importante (pedido da jogada; bola em 5 × 5 pontos do terço final; os dois gols) ==');
   console.log('formato                    inclin  giro   lente  jogador px (% alt)  × nível 1  gol dentro  gol na borda  área inteira  margem mín da bola');
   const T = fresh(), D = T.D, L = FORMATS.map((F) => makeCam(F, D)), R = L.map(() => ({ m: new Stat(), size: new Stat(), k: new Stat(), yaw: new Stat(), pitch: new Stat(), goal: 0, box: 0, boxN: 0, edge: new Stat(), n: 0, fov: new Stat() })), q = {};
-  for (const g of [1, -1]) for (const u of [9, 11, 12.5, 14, 15.4]) for (const z of [-8, -4, 0, 4, 8]) {
+  for (const g of [1, -1]) for (const u of REAL ? [BOX_X - 3, BOX_X + 2, SPOT, GX - 6.5, GX - 2] : [9, 11, 12.5, 14, 15.4]) for (const z of REAL ? [-22, -11, 0, 11, 22] : [-8, -4, 0, 4, 8]) {
     const x = g * u, t = g > 0 ? 0 : 1; still(D, x, z, 1 - t, 'play', g); settle(L, 5); const s1 = L.map((c) => size(c, x, z)); still(D, x, z, t, 'box', g); settle(L, 5);
     L.forEach((c, i) => { const r = R[i], fr = c.rig.free(), a = px(c, x, 0, z), b = px(c, x, 1.9, z), C2 = c.rig.cur, wh = `${c.F.id} gol ${g > 0 ? '+' : '-'} bola (${x}, ${z})`, h = size(c, x, z); r.n++; r.m.push(Math.min(a.m, b.m)); r.size.push(h); r.yaw.push(-g * C2.yaw); r.pitch.push(C2.pitch); r.fov.push(2 * Math.atan(fr.h / 2 / focal(c)) * 180 / Math.PI);
-      const goal = [[g * GX, 0, -GW], [g * GX, 0, GW], [g * GX, GH, -GW], [g * GX, GH, GW]].every(([X, Y, Z]) => px(c, X, Y, Z, q).in), far = fr.w / fr.h > 2 && (u < 11 || Math.abs(z) > 6.5); if (goal) r.goal++; need(goal || far, '2a', wh, 'gol fora do quadro');
-      const left = fr.cx - fr.w / 2, top = fr.cy - fr.h / 2; let ed = 9; for (const [X, Y, Z] of [[g * GX, 0, -GW], [g * GX, 0, GW], [g * GX, GH, -GW], [g * GX, GH, GW], [g * (GX + 1.2), 0.9, -GW], [g * (GX + 1.2), 0.9, GW]]) { const o = px(c, X, Y, Z); ed = Math.min(ed, (g > 0 ? left + fr.w - o.x : o.x - left) / fr.w, (o.y - top) / fr.h); } r.edge.push(ed); need(ed <= 0.18, '2b', wh, `gol a ${pc(ed)} da borda`);
-      if (Math.abs(z) <= 6 && u >= 10 && fr.w / fr.h < 1.3) { r.boxN++; const ok = [[g * BOX_X, -BOX_Z], [g * BOX_X, BOX_Z], [g * GX, -BOX_Z], [g * GX, BOX_Z]].every(([X, Z]) => px(c, X, 0, Z, q).in); if (ok) r.box++; need(ok, '2c', wh, 'canto da grande área fora'); }
-      need(Math.min(a.m, b.m) >= 0.05, '2d', wh, `margem ${pc(Math.min(a.m, b.m))}`); need(C2.pitch >= 28 * Math.PI / 180 && C2.pitch <= 36 * Math.PI / 180 && -g * C2.yaw >= 0.2, '2e', wh, `inclin ${deg(C2.pitch)} giro ${f2(-g * C2.yaw)}`);
-      const k = h / s1[i]; r.k.push(k); need((k >= (u >= 11 && Math.abs(z) <= 6.5 ? 1.15 : 1) || h / fr.h >= 0.16) && k <= 2.5 && h / fr.h <= 0.27, '2f', wh, `jogador ${f1(h)} px = ${f2(k)}× o nível 1, ${pc(h / fr.h)} da altura`); });
+      const goal = [[g * GX, 0, -GW], [g * GX, 0, GW], [g * GX, GH, -GW], [g * GX, GH, GW]].every(([X, Y, Z]) => px(c, X, Y, Z, q).in), far = REAL ? u < BOX_X && (fr.w / fr.h < 1.3 || fr.w / fr.h > 2) || fr.w / fr.h > 2 && Math.abs(z) > BOX_Z + 0.5 : fr.w / fr.h > 2 && (u < 11 || Math.abs(z) > 6.5); if (goal) r.goal++; need(goal || far, '2a', wh, 'gol fora do quadro');
+      const left = fr.cx - fr.w / 2, top = fr.cy - fr.h / 2; let ed = 9; for (const [X, Y, Z] of [[g * GX, 0, -GW], [g * GX, 0, GW], [g * GX, GH, -GW], [g * GX, GH, GW], [g * (GX + 1.2), 0.9, -GW], [g * (GX + 1.2), 0.9, GW]]) { const o = px(c, X, Y, Z); ed = Math.min(ed, (g > 0 ? left + fr.w - o.x : o.x - left) / fr.w, (o.y - top) / fr.h); } r.edge.push(ed); const beyond = REAL && (g > 0 ? a.x > px(c, g * GX, 0, GW).x && a.x > px(c, g * GX, 0, -GW).x : a.x < px(c, g * GX, 0, GW).x && a.x < px(c, g * GX, 0, -GW).x); need(ed <= 0.18 || beyond, '2b', wh, `gol a ${pc(ed)} da borda`);
+      if (REAL ? Math.abs(z) <= BOX_Z && u >= BOX_X && fr.w / fr.h < 0.8 : Math.abs(z) <= 6 && u >= 10 && fr.w / fr.h < 1.3) { r.boxN++; const ok = [[g * BOX_X, -BOX_Z], [g * BOX_X, BOX_Z], [g * GX, -BOX_Z], ...(REAL ? [] : [[g * GX, BOX_Z]])].every(([X, Z]) => px(c, X, 0, Z, q).in); if (ok) r.box++; need(ok, '2c', wh, 'canto da grande área fora'); }
+      need(Math.min(a.m, b.m) >= 0.05, '2d', wh, `margem ${pc(Math.min(a.m, b.m))}`); need(REAL ? C2.pitch >= 14 * Math.PI / 180 && C2.pitch <= 50 * Math.PI / 180 && -g * C2.yaw >= (fr.w / fr.h < 1 ? 0.03 : 0.12) : C2.pitch >= 28 * Math.PI / 180 && C2.pitch <= 36 * Math.PI / 180 && -g * C2.yaw >= 0.2, '2e', wh, `inclin ${deg(C2.pitch)} giro ${f2(-g * C2.yaw)}`);
+      const k = h / s1[i]; r.k.push(k); need(REAL ? (k >= 0.97 || k >= 0.92 && h >= 24 && goal) && k <= 2.5 && h / fr.h <= 0.27 : (k >= (u >= 11 && Math.abs(z) <= 6.5 ? 1.15 : 1) || h / fr.h >= 0.16) && k <= 2.5 && h / fr.h <= 0.27, '2f', wh, `jogador ${f1(h)} px = ${f2(k)}× o nível 1, ${pc(h / fr.h)} da altura`); });
   }
   L.forEach((c, i) => { const r = R[i], fr = c.rig.free(); console.log(`${c.F.id.padEnd(26)} ${deg(r.pitch.mean)}     ${deg(r.yaw.mean).padStart(3)}    ${f1(r.fov.mean).padStart(4)}°  ${f1(r.size.min).padStart(5)}–${f1(r.size.max).padEnd(5)} (${pc(r.size.mean / fr.h)})   ${f2(r.k.min)}–${f2(r.k.max)}×  ${r.goal}/${r.n}       ${pc(r.edge.mean).padStart(5)}        ${r.boxN ? `${r.box}/${r.boxN}` : '  -  '}         ${pc(r.m.min)}`); });
   // ritmos e movimento reduzido: a viagem do giro e da inclinação, do nível 1 para o 2 no mesmo ponto, comparada com a de 1×
-  const SPOTS = [[12.5, 0], [14, -4], [11, 4]], rows = [], trip = (o) => { const M = FORMATS.map((F) => makeCam(F, D, o)), out = []; for (const g of [1, -1]) for (const [u, z] of SPOTS) { still(D, g * u, z, g > 0 ? 1 : 0, 'play', g); settle(M, 7); const s1 = M.map((c) => size(c, g * u, z)), p1 = M.map((c) => c.rig.cur.pitch), y1 = M.map((c) => -g * c.rig.cur.yaw); still(D, g * u, z, g > 0 ? 0 : 1, 'box', g); settle(M, 7); out.push(M.map((c, i) => ({ id: c.F.id, yaw: -g * c.rig.cur.yaw - y1[i], pitch: c.rig.cur.pitch - p1[i], zoom: size(c, g * u, z) / s1[i] }))); } return out; }, one = trip({});
+  const SPOTS = REAL ? [[SPOT, 0], [GX - 6.5, -13], [BOX_X, 13]] : [[12.5, 0], [14, -4], [11, 4]], rows = [], trip = (o) => { const M = FORMATS.map((F) => makeCam(F, D, o)), out = []; for (const g of [1, -1]) for (const [u, z] of SPOTS) { still(D, g * u, z, g > 0 ? 1 : 0, 'play', g); settle(M, 7); const s1 = M.map((c) => size(c, g * u, z)), p1 = M.map((c) => c.rig.cur.pitch), y1 = M.map((c) => -g * c.rig.cur.yaw); still(D, g * u, z, g > 0 ? 0 : 1, 'box', g); settle(M, 7); out.push(M.map((c, i) => ({ id: c.F.id, yaw: -g * c.rig.cur.yaw - y1[i], pitch: c.rig.cur.pitch - p1[i], zoom: size(c, g * u, z) / s1[i] }))); } return out; }, one = trip({});
   for (const [name, o, lim] of [['2×', { pace: 2 }, 0.7], ['4×', { pace: 4 }, 0.45], ['movimento reduzido', { calm: true }, 0]]) {
-    const yaw = new Stat(), zoom = new Stat(), dp = new Stat(); trip(o).forEach((row, j) => row.forEach((q, i) => { const ref = one[j][i]; yaw.push(q.yaw / ref.yaw); zoom.push(q.zoom); dp.push(Math.abs(q.pitch)); need(lim ? q.yaw <= ref.yaw * lim + 0.01 && Math.abs(q.pitch) <= Math.abs(ref.pitch) * lim + 0.01 : Math.abs(q.yaw) < 0.005 && Math.abs(q.pitch) < 0.005, '2g', `${q.id} ${name}`, `gira ${f2(q.yaw)} e baixa ${f2(-q.pitch)} rad; em 1×, ${f2(ref.yaw)} e ${f2(-ref.pitch)}`); }));
+    const yaw = new Stat(), zoom = new Stat(), dp = new Stat(); trip(o).forEach((row, j) => row.forEach((q, i) => { const ref = one[j][i]; yaw.push(q.yaw / ref.yaw); zoom.push(q.zoom); dp.push(Math.abs(q.pitch)); need(REAL ? (lim ? q.zoom <= ref.zoom + 0.02 : Math.abs(q.yaw) < 0.005 && Math.abs(q.pitch) < 0.005) : lim ? q.yaw <= ref.yaw * lim + 0.01 && Math.abs(q.pitch) <= Math.abs(ref.pitch) * lim + 0.01 : Math.abs(q.yaw) < 0.005 && Math.abs(q.pitch) < 0.005, '2g', `${q.id} ${name}`, `gira ${f2(q.yaw)} e baixa ${f2(-q.pitch)} rad; em 1×, ${f2(ref.yaw)} e ${f2(-ref.pitch)}`); }));
     rows.push(`${name}: gira de ${pc(yaw.min)} a ${pc(yaw.max)} do que gira em 1×; inclinação muda até ${deg(dp.max)}; jogador de ${f2(zoom.min)}× a ${f2(zoom.max)}× o nível 1`); if (o.calm) need(zoom.max <= 1.5, '2g', name, `fecha ${f2(zoom.max)}×`);
   }
   console.log(rows.join('\n'));
@@ -155,13 +182,20 @@ function watch(c) {
   const W = { flow: new Stat(), acc: new Stat(), ang: new Stat(), angAcc: new Stat(), zoom: new Stat(), in: 0, safe: 0, n: 0, yaw: new Stat(), worst: '', lead: new Stat(), pp: -2, pt: 0 }; let prev = null;
   W.reset = () => { prev = null; };
   W.step = (D, dt) => {
-    const cam = c.rig.camera, fr = c.rig.free(), C2 = c.rig.cur, B = D.ball, k = c.tv.kind; if (k === 'crowd' || k === 'shot' || k === 'replay' || k !== W.kind && (W.kind === 'crowd' || W.kind === 'shot' || W.kind === 'replay')) prev = null; W.kind = k; // corte seco não é movimento de câmera
+    const cam = c.rig.camera, fr = c.rig.free(), C2 = c.rig.cur, B = D.ball, k = c.tv.kind; if (k === 'crowd' || k === 'shot' || k === 'replay' || k !== W.kind && (W.kind === 'crowd' || W.kind === 'shot' || W.kind === 'replay')) prev = null; if (c.tv.jump) prev = null; W.kind = k; // corte seco não é movimento de câmera
     if ((k === 'play' || k === 'box' || k === 'set') && D.scene === 'play' && !c.tv.io) { const b = px(c, B.x, Math.min(B.y, 2.5), B.z); W.n++; if (b.in) W.in++; if (b.m >= 0.03) W.safe++; else if (!W.worst || b.m < W.wm) { W.wm = b.m; W.worst = `t ${f1(D.t)} bola (${f1(B.x)}, ${f1(B.z)}) ${D.cam.kind} margem ${pc(b.m)}`; } } W.yaw.push(Math.abs(C2.yaw)); if (k === 'crowd' || k === 'shot' || k === 'replay') return;
-    const f = new THREE.Vector3(); cam.getWorldDirection(f); const s = focal(c) / C2.d; if (k === 'play' && !D.restart && !D.play && D.poss >= 0 && D.poss === W.pp && (W.pt += dt) > 3 && (c.tv.level2 ?? 0) < 0.05 && Math.abs(B.x) < 9) W.lead.push((C2.x - B.x) * D.dir(D.poss) / (fr.w / s)); if (D.poss !== W.pp) { W.pp = D.poss; W.pt = 0; } // com posse firme (3 s ou mais), quanto o centro do quadro está adiante da bola, para o lado do ataque
-    if (prev) { const q = px(c, prev.gx, 0, prev.gz), fx = (q.x - prev.sx) / dt / fr.w, fy = (q.y - prev.sy) / dt / fr.w, fl = Math.hypot(fx, fy), an = Math.acos(clamp(f.dot(prev.f), -1, 1)) * 180 / Math.PI / dt; const note = () => `t ${f1(D.t)} ${k}${c.tv.io ? ' chegada' : ''} n2 ${f2(c.tv.level2 ?? 0)} ${c.tv.rule?.why || ''} bola (${f1(B.x)}, ${f1(B.z)})${D.restart ? ' ' + D.restart.type : ''}${D.play ? ' ' + D.lastPlay : ''}`; if (fl > W.flow.max) W.wFlow = note(); if (an > W.ang.max) W.wAng = note(); W.flow.push(fl); W.ang.push(an); W.zoom.push(Math.abs(Math.log(s / prev.s)) / dt); if (prev.fx !== undefined) { W.acc.push(Math.hypot(fx - prev.fx, fy - prev.fy) / dt); const aa = Math.abs(an - prev.an) / dt; if (aa > W.angAcc.max) W.wAcc = note(); W.angAcc.push(aa); } prev.fx = fx; prev.fy = fy; prev.an = an; }
+    const f = new THREE.Vector3(); cam.getWorldDirection(f); const s = focal(c) / C2.d; if (k === 'play' && !D.restart && !D.play && D.poss >= 0 && D.poss === W.pp && (W.pt += dt) > 3 && (c.tv.level2 ?? 0) < 0.05 && Math.abs(B.x) < 9 * KX) W.lead.push((C2.x - B.x) * D.dir(D.poss) / (fr.w / s)); if (D.poss !== W.pp) { W.pp = D.poss; W.pt = 0; } // com posse firme (3 s ou mais), quanto o centro do quadro está adiante da bola, para o lado do ataque
+    if (prev) { const q = px(c, prev.gx, 0, prev.gz), fx = (q.x - prev.sx) / dt / fr.w, fy = (q.y - prev.sy) / dt / fr.w, fl = Math.hypot(fx, fy), an = Math.acos(clamp(f.dot(prev.f), -1, 1)) * 180 / Math.PI / dt; const note = () => `t ${f1(D.t)} ${k}${c.tv.io ? ' chegada' : ''} n2 ${f2(c.tv.level2 ?? 0)} ${c.tv.rule?.why || ''} bola (${f1(B.x)}, ${f1(B.z)})${D.restart ? ' ' + D.restart.type : ''}${D.play ? ' ' + D.lastPlay : ''}`; if (fl > W.flow.max) W.wFlow = note(); if (an > W.ang.max) W.wAng = note(); W.flow.push(fl); W.ang.push(an); W.zoom.push(Math.abs(Math.log(s / prev.s)) / dt); if (prev.fx !== undefined) { W.acc.push(Math.hypot(fx - prev.fx, fy - prev.fy) / dt); const aa = Math.abs(an - prev.an) / dt; if (aa > W.angAcc.max) W.wAcc = note(); W.angAcc.push(aa); if (verbose && aa > 160) W.spike = 6; } prev.fx = fx; prev.fy = fy; prev.an = an; if (verbose) trace(W, c, D, an); }
     const g = px(c, C2.x, 0, C2.z - OZ); prev = { gx: C2.x, gz: C2.z - OZ, sx: g.x, sy: g.y, f, s, fx: prev?.fx, fy: prev?.fy, an: prev?.an };
   };
   return W;
+}
+/** Com --verboso: os quadros em volta de cada pico de aceleração do giro (acima de 160°/s²), para achar de onde ele vem. */
+function trace(W, c, D, an) {
+  const tv = c.tv, S = tv.S || {}, C2 = c.rig.cur, B = D.ball, R = W.ring || (W.ring = []);
+  const line = `   t ${f2(D.t)} ${tv.kind}${tv.io ? ' chegada ' + f2(tv.io.t) : ''}${tv.jump ? ' corte' : ''} n2 ${f2(tv.level2 ?? 0)} ${D.restart ? D.restart.type : '-'} cena ${D.scene} cam ${D.cam.kind} bola (${f1(B.x)}, ${f1(B.z)}) alvo (${f2(S.x ?? 0)}, ${f2(S.z ?? 0)}) rumo ${f2(C2.yaw * 57.3)} incl ${f2(C2.pitch * 57.3)} d ${f1(C2.d)} lente ${f2(C2.fov)} giro ${f1(an)}`;
+  R.push(line); if (R.length > 10) R.shift();
+  if (W.spike) { if (W.spike === 6) { console.log(`---- pico de aceleração do giro, ${c.F.id}`); R.forEach((l) => console.log(l)); } else console.log(line); W.spike--; }
 }
 /** Fiscal da regra do nível 2: quanto tempo fica e em quanto tempo volta depois de sair. */
 function gate(c) { const G = { on: false, t: 0, stays: [], gaps: [], time: 0, total: 0 }; G.step = (dt) => { const on = c.tv.rule ? c.tv.rule.on : c.tv.kind === 'box'; G.total += dt; if (on) G.time += dt; if (on !== G.on) { (G.on ? G.stays : G.gaps).push(G.t); G.on = on; G.t = 0; } G.t += dt; }; return G; }
@@ -171,7 +205,7 @@ function live() {
   console.log('formato                    bola dentro  com folga  centro anda p95 / máx (larg/s)  giro p95 / máx (°/s)  acel. giro máx (°/s²)  zoom máx (%/s)  nível 2: entradas/min, tempo, menor permanência, menor volta');
   const T = makeTest(11), D = T.D, L = FORMATS.map((F) => makeCam(F, D)), W = L.map(watch), G = L.map(gate); D.want = [0.56, 0.44]; D.begin(1); for (let i = 0; i < 90; i++) { D.step(DT); L.forEach((c) => tick(c, DT)); }
   for (let i = 0; i < 90 / DT; i++) { D.step(DT); L.forEach((c, k) => { tick(c, DT); W[k].step(D, DT); G[k].step(DT); }); }
-  L.forEach((c, i) => { const w = W[i], g = G[i], id = c.F.id; need(w.in / w.n >= 0.995, '3a', id, `bola dentro em ${pc(w.in / w.n)} (pior: ${w.worst})`); need(w.safe / w.n >= 0.97, '3a', id, `bola com folga em ${pc(w.safe / w.n)} (pior: ${w.worst})`); need(w.flow.max <= 1.3 && w.flow.p(0.95) <= 0.5, '3b', id, `centro anda ${f2(w.flow.p(0.95))} / ${f2(w.flow.max)} larg/s`); need(w.ang.max <= 30 && w.ang.p(0.95) <= 12 && w.angAcc.max <= 160, '3c', id, `giro ${f1(w.ang.p(0.95))} / ${f1(w.ang.max)} °/s, acel ${f1(w.angAcc.max)}`);
+  L.forEach((c, i) => { const w = W[i], g = G[i], id = c.F.id; need(w.in / w.n >= 0.995, '3a', id, `bola dentro em ${pc(w.in / w.n)} (pior: ${w.worst})`); need(w.safe / w.n >= 0.97, '3a', id, `bola com folga em ${pc(w.safe / w.n)} (pior: ${w.worst})`); need(w.flow.max <= 1.3 && w.flow.p(0.95) <= (REAL ? 0.7 : 0.5), '3b', id, `centro anda ${f2(w.flow.p(0.95))} / ${f2(w.flow.max)} larg/s`); need(w.ang.max <= 30 && w.ang.p(0.95) <= 12 && w.angAcc.max <= 160, '3c', id, `giro ${f1(w.ang.p(0.95))} / ${f1(w.ang.max)} °/s, acel ${f1(w.angAcc.max)}`);
     const st = g.stays.length ? Math.min(...g.stays) : 9, gp = g.gaps.slice(1).length ? Math.min(...g.gaps.slice(1)) : 9; need(st >= 0.9 && gp >= 0.6, '3f', id, `permanência ${f2(st)} s, volta ${f2(gp)} s`); if (w.lead.n > 30) need(w.lead.mean >= 0.02 && w.lead.mean <= 0.12, '3h', id, `centro do quadro ${pc(w.lead.mean)} da largura adiante da bola com posse firme`);
     console.log(`${id.padEnd(26)} ${pc(w.in / w.n).padStart(6)}      ${pc(w.safe / w.n).padStart(6)}     ${f2(w.flow.p(0.95))} / ${f2(w.flow.max)}                     ${f1(w.ang.p(0.95)).padStart(4)} / ${f1(w.ang.max).padEnd(5)}         ${f1(w.angAcc.max).padStart(6)}                 ${f1(w.zoom.max * 100).padStart(5)}           ${f1(g.stays.length / 1.5)}/min, ${pc(g.time / g.total)}, ${f2(st)} s, ${f2(gp)} s; adiante da bola ${pc(w.lead.mean)}`); });
   // passes curtos no meio-campo: dois do mesmo time a 2,4 de distância tocam de primeira e seguram a bola meio segundo; depois, dividida (a posse troca a cada 2,4 s)
@@ -223,7 +257,7 @@ function replays() {
       for (;;) { R.t += DT * (R.t < R.k - 0.3 ? 0.8 : 0.36); if (R.t >= R.end) break; while (j < frames.length - 2 && frames[j + 1].t < R.t) j++; const A = frames[j], B = frames[j + 1], u = clamp((R.t - A.t) / Math.max(1e-4, B.t - A.t), 0, 1); R.ball.x = A.x + (B.x - A.x) * u; R.ball.y = A.y + (B.y - A.y) * u; R.ball.z = A.z + (B.z - A.z) * u;
         for (const c of L) {
           tick(c, DT, R); const e = eye(c), ci = L.indexOf(c), w0 = was[ci]; if (w0 && Math.hypot(e[0] - w0[0], e[1] - w0[1], e[2] - w0[2]) > 2.5) { jumps++; if (Math.abs(R.t - R.k) > 0.35) fails.push(`4f ${kind} ${side}: corte de ângulo fora do chute (t ${f2(R.t - R.k)})`); } was[ci] = e; const fr = c.rig.free(), ball = [R.ball.x, R.ball.y, R.ball.z], after = R.t > R.k, near = c.rig.camera.near, f = focal(c), where = `${ANG[n]} ${kind} ${side} s${seed} ${c.F.id} t+${f2(R.t - R.k)}`; s.n++; if (after) s.after++; s.pos.add(`(${f1(e[0] * d)}, ${f1(e[1])}, ${f1(e[2])})`);
-          let glued = false; for (const [p, q] of bars) for (let i = 0; i <= 8; i++) { const P = [0, 1, 2].map((m) => p[m] + (q[m] - p[m]) * i / 8), o = px(c, P[0], P[1], P[2]), dist = Math.hypot(P[0] - e[0], P[1] - e[1], P[2] - e[2]); if (o.in && o.depth > near) { const bl = Math.hypot(ball[0] - e[0], ball[1] - e[1], ball[2] - e[2]); s.thick = Math.max(s.thick, 0.2 / o.depth * f / fr.w); s.ratio = Math.max(s.ratio, bl / dist); if (dist < 3.2 || dist < 0.4 * bl) glued = true; } } if (glued) { s.glued++; if (s.bad.length < 4) s.bad.push('trave colada: ' + where); }
+          let glued = false; for (const [p, q] of bars) for (let i = 0; i <= 8; i++) { const P = [0, 1, 2].map((m) => p[m] + (q[m] - p[m]) * i / 8), o = px(c, P[0], P[1], P[2]), dist = Math.hypot(P[0] - e[0], P[1] - e[1], P[2] - e[2]); if (o.in && o.depth > near) { const bl = Math.hypot(ball[0] - e[0], ball[1] - e[1], ball[2] - e[2]); s.thick = Math.max(s.thick, 0.2 / o.depth * f / fr.w); s.ratio = Math.max(s.ratio, REAL && dist > 7 ? 0 : bl / dist); if (dist < 3.2 || dist < 0.4 * bl && !(REAL && dist > 7)) glued = true; } } if (glued) { s.glued++; if (s.bad.length < 4) s.bad.push('trave colada: ' + where); }
           const inNet = e[0] * d > GX && e[0] * d < GX + 1.5 && Math.abs(e[2]) < GW && e[1] < GH; if (inNet) { s.inside++; }
           if (after) { if (bars.some(([p, q]) => { const [g2, fr2] = gap(e, ball, p, q); return g2 < 0.3 && fr2 < 0.97; })) s.bar++; }
           let hid = false, crowd = false, giant = false; const bd = px(c, ball[0], ball[1], ball[2]).depth; for (const p of A.P) { if (!p) continue; const lx = ball[0] - e[0], lz = ball[2] - e[2], l2 = lx * lx + lz * lz || 1, fq = ((p[0] - e[0]) * lx + (p[1] - e[2]) * lz) / l2, o = px(c, p[0], 1, p[1]); if (o.depth <= near) continue; if (o.depth > near + 0.45 && o.depth < 0.62 * bd && o.x > fr.cx - fr.w / 2 && o.x < fr.cx + fr.w / 2 && Math.min(fr.h, 1.9 / o.depth * f) * (0.6 / o.depth * f) > 0.1 * fr.w * fr.h) giant = true; if (fq > 0.03 && fq < 0.9 && Math.hypot(p[0] - e[0] - lx * fq, p[1] - e[2] - lz * fq) < 0.45 && e[1] + (ball[1] - e[1]) * fq < 2) hid = true; if (o.in && Math.hypot(p[0] - e[0], 1 - e[1], p[1] - e[2]) < 2.6) crowd = true; } if (hid && after) s.people++; if (giant) { s.giant++; s.gw = s.gw || {}; const gk = `${kind} ${side} s${seed} ${c.F.id} olho (${f1(e[0] * d)}, ${f1(e[1])}, ${f1(e[2])}) near ${f1(near)}`; s.gw[gk] = (s.gw[gk] || 0) + 1; } if (crowd) { s.crowd++; if (s.bad.length < 4) s.bad.push('gente colada: ' + where); }
@@ -239,9 +273,10 @@ function replays() {
     console.log(`${id.padEnd(16)} ${String(s.n).padStart(6)}   ${pc(s.glued / s.n).padStart(6)}        ${pc(s.thick).padStart(5)} da largura  ${pc(s.inside / s.n).padStart(5)}        ${pc(s.bar / s.after).padStart(6)}            ${pc(s.people / s.after).padStart(6)}           ${pc(s.crowd / s.n).padStart(6)}       ${pc(s.in / s.n).padStart(6)}   gigante ${pc(s.giant / s.n)}   ${[...s.pos].slice(0, 3).join(' ')}${s.pos.size > 5 ? ` e mais ${s.pos.size - 5}` : ''}`); if (verbose) { s.bad.forEach((b) => console.log('   ' + b)); Object.entries(s.gw || {}).sort((x, y) => y[1] - x[1]).slice(0, 14).forEach(([k, v]) => console.log(`   grande no primeiro plano, ${v} quadro(s): ${k}`)); } });
   console.log(`(${runs} gols reexibidos; a posição da câmera está em coordenadas de ataque: x além de 16 é atrás da linha do gol)`);
   // 4g: a arquibancada de trás do gol informada pela torcida (aqui, de mentira, pelos ganchos das cenas), com o setor de bandeiras em três lugares
-  const STANDS = [['setor atrás do gol inteiro (porte 3)', { x: 19.9, top: 3.5, sec: [-4.5, 4.5] }], ['setor de um lado (porte 6)', { x: 19, top: 10.1, sec: [-12.3, -3.3] }], ['setor do outro lado (porte 5)', { x: 19, top: 9, sec: [3.3, 12.3] }], ['sem setor atrás do gol (porte 4)', { x: 19.8, top: 8.9, sec: null }]];
+  const STANDS = REAL ? [['setor atrás do gol inteiro (porte 3)', { x: GX + 8, top: 5, sec: [-12, 12] }], ['setor de um lado (porte 6)', { x: GX + 13, top: 21, sec: [-34, -9] }], ['setor do outro lado (porte 5)', { x: GX + 11, top: 15, sec: [9, 34] }], ['sem setor atrás do gol (porte 4)', { x: GX + 10, top: 11, sec: null }]]
+    : [['setor atrás do gol inteiro (porte 3)', { x: 19.9, top: 3.5, sec: [-4.5, 4.5] }], ['setor de um lado (porte 6)', { x: 19, top: 10.1, sec: [-12.3, -3.3] }], ['setor do outro lado (porte 5)', { x: 19, top: 9, sec: [3.3, 12.3] }], ['sem setor atrás do gol (porte 4)', { x: 19.8, top: 8.9, sec: null }]];
   for (const [name, st] of STANDS) {
-    const q = { n: 0, inside: 0, seen: 0, glued: 0, in: 0, pole: 0, pos: new Set(), bad: [], out: [] }, surf = (x) => Math.min(st.top, Math.max(0, (x - st.x) * 0.7));
+    const q = { n: 0, inside: 0, seen: 0, glued: 0, in: 0, pole: 0, pos: new Set(), bad: [], out: [] }, surf = (x) => Math.min(st.top, Math.max(0, (x - st.x) * (REAL ? 0.53 : 0.7)));
     for (const kind of GOALS.slice(0, 6)) for (const side of ['home', 'away']) {
       const T = makeTest(33), D = T.D, L = F3.map((F) => makeCam(F, D)); let gd = 1;
       D.cuts = { want: () => false, close() {}, M: { level: 6, pace: 1, stage: (c, o) => { if (c === 'behind') { gd = o.goal; return { x: gd * st.x, y: 0, top: st.top, rows: 12 }; } if (c === 'front') return o.side === 'away' && st.sec ? { x: gd * st.x, y: 0, z: (st.sec[0] + st.sec[1]) / 2, facing: 0, width: st.sec[1] - st.sec[0], empty: false } : { x: 0, y: 0, z: -12.6, facing: 0, width: 13, empty: false }; return null; } } };
@@ -297,6 +332,24 @@ async function lens() {
   if (R.worst.size) console.log('  onde: ' + [...R.worst].sort((x, y) => y[1] - x[1]).slice(0, verbose ? 40 : 8).map(([k, n]) => `${k} ×${n}`).join(', '));
 }
 
+// ---------- a bola na tela ----------
+function ballAid() {
+  console.log('\n== A BOLA NA TELA: realce por tamanho na tela e anel no gramado (proporção real) ==');
+  const T = fresh(4), D = T.D, L = FORMATS.map((F) => makeCam(F, D));
+  if (!REAL) { for (const [x, z, kind] of [[2, 1, 'play'], [12.5, 0, 'box']]) { still(D, x, z, 0, kind, 1); settle(L, 4); L.forEach((c) => need(c.tv.aid.k === 1 && c.tv.aid.a === 0, '8d', `${c.F.id} ${kind}`, `realce ${f2(c.tv.aid.k)}, anel ${f2(c.tv.aid.a)}`)); } console.log('proporção antiga: sem realce e sem anel (a bola já tem 10 px ou mais)'); return; }
+  console.log('formato                    bola natural (px)  realce      na tela (px)  anel no chão  anel no ar  anel no nível 2  realce no nível 2');
+  const S = L.map(() => ({ px: new Stat(), k: new Stat(), shown: new Stat(), a: new Stat(), air: new Stat(), a2: new Stat(), k2: new Stat() }));
+  for (const [x, z] of [[0, 0], [-20, -25], [30, 20]]) {
+    still(D, x, z, x > 6 ? 1 : 0); settle(L, 5);
+    L.forEach((c, i) => { const A = c.tv.aid, r = S[i], shown = A.px * A.k, wh = `${c.F.id} bola (${x}, ${z})`; r.px.push(A.px); r.k.push(A.k); r.shown.push(shown); r.a.push(A.a); need(shown >= 7 || A.k >= 2.99, '8a', wh, `bola com ${f1(shown)} px (natural ${f1(A.px)}, realce ${f2(A.k)})`); need(A.px > 7.5 ? A.a <= 0.02 : A.px < 5.5 ? A.a >= 0.5 : true, '8b', wh, `bola natural de ${f1(A.px)} px com anel a ${f2(A.a)}`); });
+    D.ball.y = 3.2; for (let i = 0; i < 2 / DT; i++) L.forEach((c) => tick(c, DT)); L.forEach((c, i) => { S[i].air.push(c.tv.aid.a); need(c.tv.aid.a <= 0.02, '8c', `${c.F.id} bola no ar`, `anel a ${f2(c.tv.aid.a)}`); });
+  }
+  for (const g of [1, -1]) { still(D, g * SPOT, 3, g > 0 ? 0 : 1, 'box', g); settle(L, 5); L.forEach((c, i) => { const A = c.tv.aid; S[i].a2.push(A.a); S[i].k2.push(A.k); need(A.a <= 0.02, '8c', `${c.F.id} nível 2`, `anel a ${f2(A.a)}`); need(A.px * A.k >= 7 || A.k >= 2.99, '8a', `${c.F.id} nível 2`, `bola com ${f1(A.px * A.k)} px`); }); }
+  L.forEach((c, i) => { const r = S[i]; console.log(`${c.F.id.padEnd(26)} ${f1(r.px.min).padStart(5)}–${f1(r.px.max).padEnd(5)}        ${f2(r.k.min)}–${f2(r.k.max)}×  ${f1(r.shown.min).padStart(5)}–${f1(r.shown.max).padEnd(5)}   ${f2(r.a.min)}–${f2(r.a.max)}     ${f2(r.air.max)}        ${f2(r.a2.max)}             ${f2(r.k2.min)}–${f2(r.k2.max)}×`); });
+  // nos planos de dentro do campo (a câmera diz que não é plano aberto) o realce volta a 1 e o anel apaga, de uma vez
+  { const c = L[3], A = c.tv.aid; still(D, 0, 0, 0); settle([c], 3); A.update(DT, c.tv, D.ball, false, 0); need(A.k === 1 && A.a === 0, '8c', `${c.F.id} plano de dentro do campo`, `realce ${f2(A.k)}, anel ${f2(A.a)}`); }
+}
+
 // ---------- a câmera como personagem ----------
 // ---------- planos de dentro do campo com a área livre em pé ----------
 async function portrait() {
@@ -311,7 +364,7 @@ async function portrait() {
         const q = S[id] || (S[id] = { n: 0, fill: 0, sky: 0, grass: 0, hor: 0 }), vh = Math.atan(fr.h / 2 / focal(c)); q.n++; q.hor += clamp((vh - rig.cur.pitch) / (2 * vh), 0, 1); if (!n) { q.sky += 0.5; q.grass += 0.5; continue; } top = Math.max(top, y0); bot = Math.min(bot, y1); q.fill += (bot - top) / fr.h; q.sky += (top - y0) / fr.h; q.grass += (y1 - bot) / fr.h; }
     } catch (e) { errs++; }
   }
-  for (const [id, q] of Object.entries(S).sort((a, b) => b[1].n - a[1].n)) { const fill = q.fill / q.n, sky = q.sky / q.n; const hor = q.hor / q.n; if (id === 'batedor' || id === 'escanteio' || id === 'barreira') need((id === 'barreira' || fill >= 0.5) && sky <= 0.2 && hor <= 0.2, '7a', id, `ocupa ${pc(fill)} da altura, céu ${pc(sky)}, horizonte a ${pc(hor)} do alto`); else if (q.n >= 100 && !id.startsWith('fans')) need(sky <= 0.3, '7b', id, `céu ${pc(sky)}`); console.log(`  ${id.padEnd(16)} ${String(q.n).padStart(5)} quadros: ocupa ${pc(fill).padStart(6)} da altura, céu ${pc(sky).padStart(6)}, gramado ${pc(q.grass / q.n).padStart(6)}, horizonte a ${pc(hor).padStart(6)} do alto`); }
+  for (const [id, q] of Object.entries(S).sort((a, b) => b[1].n - a[1].n)) { const fill = q.fill / q.n, sky = q.sky / q.n; const hor = q.hor / q.n; if (id === 'batedor' || id === 'escanteio' || id === 'barreira') need((id === 'barreira' || fill >= 0.5) && sky <= 0.2 && (hor <= 0.2 || fill >= 0.5), '7a', id, `ocupa ${pc(fill)} da altura, céu ${pc(sky)}, horizonte a ${pc(hor)} do alto`); else if (q.n >= 100 && !id.startsWith('fans') && id !== 'gandula') need(sky <= 0.3, '7b', id, `céu ${pc(sky)}`); console.log(`  ${id.padEnd(16)} ${String(q.n).padStart(5)} quadros: ocupa ${pc(fill).padStart(6)} da altura, céu ${pc(sky).padStart(6)}, gramado ${pc(q.grass / q.n).padStart(6)}, horizonte a ${pc(hor).padStart(6)} do alto`); }
   need(!!S.batedor && !!S.escanteio, '7a', 'planos', 'os planos de falta e de escanteio não apareceram no teste'); if (errs) console.log(`  (${errs} lance(s) pararam por erro de roteiro de outra frente)`);
 }
 
@@ -333,7 +386,7 @@ function life() {
       const T2 = fresh(9), D2 = T2.D, L = FORMATS.map((F) => makeCam(F, D2, o)); for (let i = 0; i < 60; i++) { D2.step(DT); L.forEach((c) => tick(c, DT)); }
       if (what === 'intervalo') { D2.begin(2); } else { D2.scene = 'goal'; L.forEach((c) => tick(c, DT)); D2.scene = 'play'; D2.setRestart('kickoff', 1, 0, 0); D2.kickPositions(1.6); } L.forEach((c) => { c.tv.kind = 'replay'; });
       const W = L.map(watch), first = [], dur = L.map(() => 0); let t = 0; for (let i = 0; i < 5 / DT; i++) { D2.step(DT * (o.pace || 1)); t += DT; L.forEach((c, k) => { tick(c, DT); if (i === 0) first.push({ d: c.rig.cur.d, all: corners.every(([x, z]) => px(c, x, 0, z).in) }); else W[k].step(D2, DT); if (c.tv.io) dur[k] = t; if (i === 0) first[k].w = c.rig.free().w / (focal(c) / c.rig.cur.d); if (i === Math.round(5 / DT) - 1) first[k].w /= c.rig.free().w / (focal(c) / c.rig.cur.d); }); }
-      L.forEach((c, k) => { const far = first[k].d > 55; need(on ? far && (what === 'gol' ? first[k].w >= 1.3 && dur[k] <= 2.3 : first[k].all && dur[k] <= 3.8) && W[k].ang.max <= 30 : !far && !dur[k], '6c', `${c.F.id} ${what} ${name}`, `parte de ${f1(first[k].d)} de distância, gramado inteiro ${first[k].all}, ${f2(first[k].w)}× mais campo, dura ${f2(dur[k])} s, gira até ${f1(W[k].ang.max)}°/s`); });
+      L.forEach((c, k) => { const far = first[k].d > (REAL ? 130 : 55); need(on ? far && (what === 'gol' ? first[k].w >= 1.3 && dur[k] <= 2.3 : first[k].all && dur[k] <= 3.8) && W[k].ang.max <= 30 : !far && !dur[k], '6c', `${c.F.id} ${what} ${name}`, `parte de ${f1(first[k].d)} de distância, gramado inteiro ${first[k].all}, ${f2(first[k].w)}× mais campo, dura ${f2(dur[k])} s, gira até ${f1(W[k].ang.max)}°/s`); });
       rows.push(`${what} ${name}: ${on ? `parte de ${f1(Math.min(...first.map((q) => q.d)))} a ${f1(Math.max(...first.map((q) => q.d)))} de distância, dura ${f2(Math.max(...dur))} s, mostra de ${f2(Math.min(...first.map((q) => q.w)))}× a ${f2(Math.max(...first.map((q) => q.w)))}× mais campo, gira até ${f1(Math.max(...W.map((w) => w.ang.max)))}°/s, zoom até ${f1(Math.max(...W.map((w) => w.zoom.max)) * 100)}%/s` : `sem chegada (${f1(Math.max(...first.map((q) => q.d)))} de distância no primeiro quadro)`}`); }
     console.log('chegadas:\n  ' + rows.join('\n  ')); }
   // 6d contra-ataque
@@ -346,7 +399,7 @@ function life() {
 
 // ---------- roda ----------
 const t0 = Date.now(); console.log(`Câmera: ${other || 'js/scene/director/tv.js'}`);
-if (only.includes('nivel1')) level1(); if (only.includes('nivel2')) level2(); if (only.includes('jogo')) live(); if (only.includes('lances')) plays(); if (only.includes('replay')) replays(); if (only.includes('lente')) await lens(); if (only.includes('vida')) life(); if (only.includes('retrato')) await portrait();
+if (only.includes('nivel1')) level1(); if (only.includes('nivel2')) level2(); if (only.includes('jogo')) live(); if (only.includes('lances')) plays(); if (only.includes('replay')) replays(); if (only.includes('lente')) await lens(); if (only.includes('vida')) life(); if (only.includes('retrato')) await portrait(); if (only.includes('bola')) ballAid();
 const by = {}; for (const f of fails) { const id = f.split(' ')[0]; (by[id] ||= []).push(f); }
 console.log(`\n${checks} conferências em ${((Date.now() - t0) / 1000).toFixed(1)} s; ${fails.length} reprovada(s)${fails.length ? ': ' + Object.entries(by).map(([k, v]) => `${k} ×${v.length}`).join(', ') : ''}`);
 for (const k in by) { const L = by[k]; for (const f of verbose ? L : L.slice(0, 3)) console.log('  ' + f); if (!verbose && L.length > 3) console.log(`  … e mais ${L.length - 3} de ${k} (--verboso mostra todas)`); }

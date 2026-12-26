@@ -46,6 +46,9 @@ export { worldInfo } from './world.js';
 export { matchStakes } from './world-core.js';
 export { supportersInfo, disciplineInfo, setSupport, setStandPolicy, talkToSupporters, appealPunishment } from './stands.js';
 export { refereeInfo, refereeReport } from './referee.js';
+// Briga em campo e confusão no apito final (docs/CONTRATO.md, seção 24).
+export { fightRisk } from './fights.js';
+export { matchCards, suspensionInfo, suspensions } from './bans.js';
 export { liveRound, liveTable } from './live.js';
 export {
   pressInfo, pressFeed, matchPress, conferenceInfo, rumorMill, tvOffer, pressActions, pressCrew, pressForm, matchRatings,
@@ -60,3 +63,4 @@ export {
 export { STAFF_ROLES, staffInfo, staffMember, staffFor, staffForAlert } from './staff.js';
 // Hora e tempo de cada jogo (docs/CLIMA.md). Só sabor: nenhum efeito em resultado, público ou dinheiro.
 export { matchSky, clubSky, skyReport, sunTimes } from './weather.js';
+export { mascotInfo, mascotOf } from './mascot.js';        // mascote do clube: identidade pura, derivada da semente e do clube (sem campo no save)
