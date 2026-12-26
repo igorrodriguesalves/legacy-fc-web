@@ -6,8 +6,8 @@ Criado em 25/12/2026 pela frente RETRATOS. Cada pessoa do jogo tem um rosto, e �
 
 | Arquivo | O que tem |
 | --- | --- |
-| `js/scene/appearance.js` (frente dos bonecos) | `appearanceOf(id, { skin, hair, role })`: pele, corte, cor, barba. Pura. É a fonte única; a cena veste o ator com ela |
-| `js/ui/face-look.js` | `lookFromId`, `lookOfPlayer`, `lookOfRival`, `lookOfPerson`: chama `appearanceOf` e repete o que a cena decide ao vestir (só a camisa de linha descolore; goleiro com boné; faixa em cinco cortes). Soma os traços que só o retrato tem (olho, nariz, boca, queixo), de outro sorteio. Pura |
+| `js/scene/appearance.js` (frente dos bonecos) | `appearanceOf(id, { skin, hair, role })`: pele, corte, cor, barba. A função pura `faceTraits(id)` também define olhos, nariz, boca, queixo e outros traços da mesma pessoa no retrato e em campo |
+| `js/ui/face-look.js` | `lookFromId`, `lookOfPlayer`, `lookOfRival`, `lookOfPerson`: chama `appearanceOf` e repete o que a cena decide ao vestir (só a camisa de linha descolore; goleiro com boné; faixa em cinco cortes). Usa os mesmos traços de `faceTraits(id)` que os closes da partida em Ultra. A sequência de sorteios do retrato foi mantida |
 | `js/ui/face-art.js` | `drawFace(look, opções)`: o SVG em texto. Sem DOM, sem id, sem gradiente. `MOODS`, `tileOf`, `keeperShirt`, `collarOf`. Pura |
 | `js/ui/portrait.js` | As peças para as telas: `face`, `rivalFace`, `staffFace`, `freeFace`, `signedBy`, `badgeOf`, `moodName`, `bindFaces`. Cache. Ao carregar, apresenta-se a `face.js` por `usePortraits` |
 | `js/ui/face.js` (frente dos menus) | `faceOf`, `headOf`, `bigHead`: o lugar do rosto que conversa, preleção, rodízio, troca, lista e ficha já chamam. Só ganhou `bare` (cabeça sem fundo) |

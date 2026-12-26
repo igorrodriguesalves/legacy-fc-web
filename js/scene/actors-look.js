@@ -15,6 +15,7 @@ import { C as rgb } from './geo.js';
 import { appearanceOf, hash, BEARDS } from './appearance.js';
 import { BW, LW, SLOT, EXTRAS, shadowPlane } from './actors-body.js';
 import { quality } from './quality.js';
+import { writeTraits } from './actors-look-close.js';
 import { nearGeo, nearModel, Mold, PART, OPT, STYLES } from './actors-look-mesh.js';
 import { LK, WEAR, MARK, lookMat, castMat, contactGeo, contactMat, numbersTexture, NameAtlas, pivots } from './actors-look-mat.js';
 
@@ -129,6 +130,14 @@ export class Look {
       if (sx > 1 + m * P[0] / d || sy > 1 + m * P[5] / d) { S[i] = sx > 1 + 3.6 * P[0] / d || sy > 1 + 3.6 * P[5] / d ? -2 : -1; continue; } S[i] = s * P[5] / d / 2; ord.push(i);
     }
     ord.sort((a, b) => S[b] - S[a]); const top = quality.near > 0 ? (quality.level === 'alta' ? 3 : 2) : 0, room = quality.near > 0 ? 14 : 0; let h = 0, md = 0; for (const i of ord) { const q = S[i], was = this.lv[i], lv = h < top && q > (was === 0 ? 0.38 : 0.42) ? 0 : h + md < room && q > (was < 2 ? 0.155 : 0.17) ? 1 : 2; if (lv === 0) h++; else if (lv === 1) md++; this.lv[i] = lv; } this.near = h + md;
+    // Reserva o sorteio do retrato ao primeiro close em Ultra. A próxima substituição troca w.
+    if (quality.ultra && this.near) for (const i of ord) {
+      const w = this.who[i];
+      if (this.lv[i] === 2 || !w || w.portrait || w.costume) continue;
+      writeTraits(R.lookData, (i * LW + SLOT.skin) * 4, w.t.id);
+      R.tLook.needsUpdate = true;
+      w.portrait = true;
+    }
     const N = [0, 0, 0], D = [0, 0], g = this.geo, A = g.map((q) => q.attributes.aActor), K = this.cast.map((q) => q.attributes.aActor), Q = this.gCon.attributes.aActor; let c = 0; for (const q of Object.values(this.cos)) q.n = 0;
     for (let k = 0; k < n; k++) { const i = L[k] | 0; if (S[i] < -1.5) continue; const fan = this.cos[this.who[i]?.costume]; if (fan) { fan.g.attributes.aActor.array[fan.n++] = i; continue; } if (S[i] < 0) { K[0].array[D[0]++] = i; continue; } const lv = this.lv[i], e = lv < 2 ? 1 : 0; A[lv].array[N[lv]++] = i; K[e].array[D[e]++] = i; if (e) Q.array[c++] = i; }
     for (const q of Object.values(this.cos)) { q.g.instanceCount = q.n; q.g.attributes.aActor.needsUpdate = true; q.body.visible = q.cast.visible = q.n > 0; }

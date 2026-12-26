@@ -46,3 +46,14 @@ export function appearanceOf(id, o = {}) {
     gloves: GLOVES[Math.floor(U[19] * GLOVES.length)], cap: keeper && U[24] < 0.14, polo: U[20] < 0.55,
   };
 }
+
+
+/** O sorteio original do retrato, também usado nos closes. Este fluxo é independente do uniforme e do save. */
+export function faceTraits(id) {
+  const draw = random(hash(`rosto:${id}`) || 1), F = Array.from({ length: 20 }, () => draw());
+  return {
+    eye: Math.floor(F[0] * 6), eyeSize: F[1], eyeGap: F[2], eyeTilt: F[3], browUp: F[4], browArch: F[5],
+    nose: F[6], noseLen: F[7], mouth: F[8], lip: F[9], jaw: F[10], chin: F[11], jawLen: F[12],
+    ear: F[13], forehead: F[14], side: F[15] < 0.5 ? -1 : 1, mark: F[16], line: Math.floor(F[17] * 3), gap: F[18] < 0.1, cheek: F[19],
+  };
+}
