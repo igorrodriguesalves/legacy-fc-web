@@ -23,7 +23,7 @@ const SANS = '"Arial Narrow","Roboto Condensed",Arial,sans-serif', SW = 1024, SH
 export class Letters {
   constructor() { const c = this.cv = document.createElement('canvas'); c.width = SW; c.height = SH; const g = this.g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, SW, SH); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; this.tex = new THREE.CanvasTexture(c); this.tex.format = THREE.RedFormat; this.tex.anisotropy = 4; this.map = new Map(); this.x = this.y = this.h = 0; }
   uv(word, _kind, ar = 5) {
-    const old = this.map.get(word); if (old) return old; const h = ar > 6 ? 56 : 80, w = Math.min(SW - 4, Math.round(h * Math.min(ar, 9))); if (this.x + w > SW) { this.x = 0; this.y += this.h; this.h = 0; } if (this.y + h > SH) return this.map.values().next().value || [0, 0, 0, 0]; const { x, y, g } = this; this.x += w; this.h = Math.max(this.h, h);
+    const old = this.map.get(word); if (old) return old; const h = ar > 6 ? 56 : 80, w = Math.min(SW - 4, Math.round(h * Math.min(ar, 9))); if (this.x + w > SW) { this.x = 0; this.y += this.h; this.h = 0; } if (this.y + h > SH) return [0, 0, 0, 0]; const { x, y, g } = this; this.x += w; this.h = Math.max(this.h, h);
     const [t, sub] = String(word).split('|'), line = (s, base, size) => { g.font = `900 ${size}px ${SANS}`; const k = Math.min(1.12, (w - h * 0.24) / Math.max(1, g.measureText(s).width)); g.save(); g.translate(x + w / 2, y + base); g.scale(k, 1); g.fillText(s, 0, 0); g.restore(); }; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); if (sub) { line(t, h * 0.6, h * 0.6); line(sub, h * 0.91, h * 0.25); } else line(t, h * 0.79, h * 0.78); g.restore();
     const q = [(x + 1) / SW, 1 - (y + h - 1) / SH, (x + w - 1) / SW, 1 - (y + 1) / SH]; this.map.set(word, q); this.tex.needsUpdate = true; return q;
   }
@@ -85,7 +85,28 @@ const L0 = (rows) => rows * 0.36;
 export function buildSet(lv, look, o = {}) {
   const tier = tierOf(lv), P = PLAN[tier], letters = new Letters(), m = uncut(new Mesher(90000)), K = Object.assign(Object.create(Kit.prototype), { m, sh: NOSHADE, signs: letters, smoke: [], still: [], notes: new Map() }), N = Object.assign(Object.create(NearKit.prototype), { m, signs: letters, cuts: [], people: [] }), F = o.F ?? 0.7;
   const name = String(o.name || 'CLUBE').toUpperCase().slice(0, 26), short = String(o.short || 'FC').slice(0, 4).toUpperCase(), kit = { F, c1: col(look.primary), c2: col(look.secondary), short, L: [1, 2, 4][tier] }; K.begin({ ...kit, trains: null }); N.begin(kit); const B = new Bits(K, N), S = { K, N, B, m, lv, name, short, brands: (o.brands || []).slice(0, 4), r: rng(71 + lv * 13), F, P, big: !!o.big };
+  // O letreiro do time e o ônibus têm prioridade na folha compartilhada com as lojas.
+  letters.uv(short, '', 4.6); letters.uv(name, '', 7.5);
   [varzea, medio, grande][tier](S);
+  m.place(0, 0, 0);
+  if (tier) {
+    // Travessia em frente ao estádio e balizadores de luz quente acima das filas.
+    for (let z = P.r0 + 0.65; z < P.r1 - 0.85; z += 0.9) m.ground(6.3, z, 9.4, z + 0.45, -0.103, '#ded9c9', 0, 9);
+    const y = tier === 2 ? 4.86 : 3.23, z = P.front + (tier === 2 ? 2.08 : 0.45);
+    for (const x of P.lanes) {
+      m.box(x, y, z, 1.12, 0.065, 0.2, '#ffe4ae');
+      B.lamps.push([x, y - 0.04, z + 0.1, 0.98, 2]);
+    }
+  } else {
+    // Bandeirolas de pano da comunidade, presas à porteira por dois mastros.
+    const z = P.front + 0.14, h = (x) => 4.26 + 0.075 * x * x;
+    for (const x of [-2.35, 2.35]) m.cyl(x, 2.5, z, 0.045, 0.035, 2.24, WOOD, 6);
+    for (let i = 0; i < 10; i++) {
+      const a = -2.35 + 0.47 * i, b = a + 0.47;
+      m.quad(a, h(a), z, b, h(b), z, b, h(b) + 0.02, z, a, h(a) + 0.02, z, col(DARK));
+      m.tri(a, h(a), z, b, h(b), z, a + 0.23, h(a) - 0.43, z + 0.08, i % 2 ? kit.c1 : kit.c2);
+    }
+  }
   // Desenho de perto das casas, árvores e postes: os recados que as peças da cidade deixaram (o mesmo laço de NearKit.draw, na mesma malha).
   if (o.fine !== false) { m.hard(); m.cull = false; for (const L of K.notes.values()) for (const n of L) { const fn = N[n[0]]; if (!fn) continue; m.place(n[1], n[2], n[3], n[4]); N.r = rng((((n[1] + 500) * 97 | 0) * 7919 + ((n[2] + 500) * 89 | 0) * 104729) >>> 0); N.r(); fn.call(N, n[5]); } }
   for (let i = 0; i < K.smoke.length; i += 3) B.smoke.push([K.smoke[i], K.smoke[i + 1], K.smoke[i + 2]]);
@@ -183,7 +204,7 @@ function grande(S) {
   for (const s of [-1, 1]) m.quad(s * G, 0, Z + (s > 0 ? 1 : -10), s * G, 0, Z + (s > 0 ? -10 : 1), s * G, 4.7, Z + (s > 0 ? -10 : 1), s * G, 4.7, Z + (s > 0 ? 1 : -10), tone(c1, 0.55), 0.9); m.quad(-G, 4.6, Z - 10, G, 4.6, Z - 10, G, 4.62, Z + 1, -G, 4.62, Z + 1, col('#5d605f')); m.ground(-G, Z - 10, G, Z + 1, 0.005, '#9b978c', T.WALK, 4); field(S, Z - 10, 60); cabins(S, Z + 1.0); for (const x of P.lanes) { m.box(x, 3.35, Z + 1.2, 1.2, 0.62, 0.1, DARK); B.sign(x, 3.42, Z + 1.27, 1.1, 0.46, `PORTÃO ${P.lanes.indexOf(x) + 1}`, DARK); }
   // Praça: grades em corredor, mastros altos, barracas, gente vendendo.
   for (const s of [-1, 1]) B.rail(s * (G + 0.5), Z + 6.2, H, 3); B.rail(-3.6, Z + 5.2, H, 2); B.rail(3.6, Z + 5.2, H, 2); B.grill(12.6, -6.4, -0.5); B.shirts(-13.4, -5.4, 0.28, 4.4); B.shirts(-22, -6.4, 0.2, 3.4); B.near(-17.4, -6.2, 0.35, () => popcorn(S)); B.near(-27.4, -5, 0.2, () => { B.shade(0, 0, 1.4, 2.25, c1); B.cooler(0.1, 0.4, '#c8402f'); B.cooler(-0.8, 0.2, '#e2b53c', 0.4); B.cooler(0.9, 0.0, '#2f6f9b', -0.3); });
-  for (const x of [-34, -25, 19]) { m.cyl(x, 0, -4, 0.14, 0.08, 11, STEEL, 8); for (const [c, i] of [[c1, 0], [c2, 1]]) for (let k = 0; k < 3; k++) { const u = k / 3, v = (k + 1) / 3, y = 9.2 - i * 0.85; m.quad(x + u * 3, y, -4, x + v * 3, y, -4, x + v * 3, y + 0.85, -4, x + u * 3, y + 0.85, -4, c, 1, 1, T.FLAG, u, 0, v, 1); } } for (const x of [-42, -30, -9, 10]) B.post(x, -2.6, 5.4);
+  for (const x of [-34, -25, 19]) { m.cyl(x, 0, -4, 0.14, 0.08, 11, STEEL, 8); for (const [c, i] of [[c1, 0], [c2, 1]]) for (let k = 0; k < 3; k++) { const u = k / 3, v = (k + 1) / 3, y = 9.2 - i * 0.85; m.quad(x + u * 3, y, -4, x + v * 3, y, -4, x + v * 3, y + 0.85, -4, x + u * 3, y + 0.85, -4, c, 1, 1, T.FLAG, u, 0, v, 1); } } for (const x of [-42, -30, -9, 14.8]) B.post(x, -2.6, 5.4);
   for (const [x, z, s, k] of [[-20, P.r1 + 1.8, 1.6, 0], [-33, P.r1 + 1.8, 1.7, 1], [-48, P.r1 + 1.8, 1.7, 3], [-39, -4, 1.4, 3], [-47, -4, 1.4, 3], [24, -4, 1.5, 3]]) K.tree(x, z, s, k, 0, 1);
   if (S.brands.length) S.brands.slice(0, 3).forEach((b, i) => { m.box(-30 - i * 9, 5.4, Z + 2.5, 7, 1.5, 0.12, b.c || c2); B.sign(-30 - i * 9, 5.5, Z + 2.58, 6.6, 1.3, b.short, b.c || c2); }); else B.sign(-34, 5.5, Z + 2.5, 11, 1.6, `AQUI É ${short}`, c1);
   place(m, -84, -10, H, () => K.tower(16, 14, 48, r, { near: true })); place(m, -82, 12, H, () => K.mid(15, 12, 12, r, { near: true })); place(m, -88, 32, H, () => K.tower(16, 14, 60, r, { near: true })); place(m, -70, 21, PI, () => K.mid(14, 11, 9, r, { near: true })); place(m, -104, -34, H, () => K.mid(16, 12, 14, r, {})); place(m, 54, Z - 8, 0, () => K.mid(14, 11, 10, r, { near: true })); void N; void blend;

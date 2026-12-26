@@ -14,11 +14,14 @@ export function mount(m) {
   const keep = (x) => (junk.push(x), x), mat = (c) => keep(new THREE.MeshLambertMaterial({ color: c })), club = () => m.state?.club?.colors || { primary: '#0b7a80', secondary: '#f2c14e' };
   const drop = (q) => { if (!q) return null; q.traverse((a) => { a.geometry?.dispose(); a.material?.dispose?.(); }); q.removeFromParent(); return null; };
   // A rua do estádio (street.js): chegada, ônibus, catraca e saída. Opcional: sem ela, a partida começa pelo aquecimento.
-  let street = null, gone = false; import('./street.js').then((q) => { if (!gone) street = q.createStreet(m); }).catch((e) => console.warn('Dia de jogo sem a rua:', e?.message || e));
+  let street = null, gone = false, afterWhistle = 0;
+  if (new URLSearchParams(globalThis.location?.search).get('rua') !== '0') {
+    import('./street.js').then((q) => { if (!gone) street = q.createStreet(m); }).catch((e) => console.warn('Dia de jogo sem a rua:', e?.message || e));
+  }
   const rua = (fn) => { if (!street) return null; try { return fn(street) ?? null; } catch (e) { console.warn('Rua do estádio desligada:', e?.message || e); const q = street; street = null; try { q.dispose(); } catch { /* já saiu */ } return null; } };
   const down = () => { try { return FATE?.(m.state) === 'relegation' ? 'relegation' : false; } catch { return false; } };
   const hooks = {
-    arrival: (o) => rua((q) => q.arrival(o)), leaving: (o) => rua((q) => q.leaving(o)), outside: (k, o) => rua((q) => q.show(k, o)), inside: () => rua((q) => q.hide()),
+    arrival: (o) => rua((q) => q.arrival(o)), leaving: (o) => rua((q) => q.leaving({ ...o, spent: Math.max(o.spent, afterWhistle) })), outside: (k, o) => rua((q) => q.show(k, o)), inside: () => rua((q) => q.hide()),
     fate: (X) => (X.party ? ((m.state?.season?.division | 0) >= TOP ? 'title' : 'promotion') : down()),      // título e acesso só com a festa anunciada pela tela; a queda, só quando a simulação confirma
     stage(q) {
       stage = drop(stage); if (!q) return; const c = club(), box = (w, h, d, x, y, z, k) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: k })); b.position.set(x, y, z); b.receiveShadow = true; stage.add(b); };
@@ -36,6 +39,9 @@ export function mount(m) {
   return {
     /** Anda com o relógio da partida, inclusive na câmera lenta. */
     update(dt) {
+      // A tela conta desde o apito, antes da entrevista. Recess já descontou as pausas e aplicou a câmera lenta.
+      if (m.cur?.ev?.type === 'fulltime' || m.D.over === 'fulltime' || m.cs?.name === 'fulltime') afterWhistle += dt / (m.D.slow || 1);
+      else afterWhistle = 0;
       rua((q) => q.update(dt)); if (toss) { toss.t += dt; const u = Math.min(1, toss.t / toss.T), a = toss.from, b = toss.to; ball.position.set(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u + (toss.lift || 0) * 4 * u * (1 - u), a[2] + (b[2] - a[2]) * u); if (toss.t > toss.T + (toss.hold || 0)) hooks.toss(null); }
       if (left <= 0 || !paper) return; left -= dt; if (left <= 0) { paper.visible = false; return; }
       drops.forEach((p, i) => {
@@ -45,7 +51,7 @@ export function mount(m) {
       }); paper.instanceMatrix.needsUpdate = true;
     },
     get street() { return street; },
-    stop() { rua((q) => q.drop()); hooks.stage(null); hooks.toss(null); left = 0; if (paper) paper.visible = false; },
+    stop() { afterWhistle = 0; rua((q) => q.drop()); hooks.stage(null); hooks.toss(null); left = 0; if (paper) paper.visible = false; },
     dispose() { this.stop(); gone = true; rua((q) => q.dispose()); undo(); paper?.dispose(); for (const x of junk) x.dispose(); g.removeFromParent(); },
   };
 }

@@ -21,10 +21,12 @@ O ritual em volta da partida. Nenhuma regra de jogo mora aqui: a cena só lê o 
 - Fim: a cena da casa, o que houver de extra e a descida pelo túnel. Se o apito trouxer confusão, ela acontece antes, dentro do lance. Com menos de 5 em campo, vai direto para o túnel.
 - A caminhada comprida nunca é mostrada: há sempre um corte para perto da boca.
 
-## Título e acesso
+## Título, acesso e queda
 
-Só quando a tela passa `party: true` em `playCutscene('fulltime')`. Na Série A é título; nas outras, acesso. A cerimônia toma o lugar da cena da casa, porque a tela espera no máximo 20 s. A cena de queda existe, mas só roda se alguém passar `fate: 'relegation'`: a cena não tem certeza da tabela.
+Só quando a tela passa `party: true` em `playCutscene('fulltime')`. Na Série A é título; nas outras, acesso. A cerimônia toma o lugar da cena da casa, porque a tela espera no máximo 20 s. A queda consulta `matchFate` na última rodada ou recebe o resultado explícito na bancada. O silêncio e o consolo tomam o lugar da comemoração. A saída pela rua depende do tempo restante e do mando de campo.
+
+A chegada, a catraca, as saídas e a cidade na semana estão em [A rua do estádio](RUA.md).
 
 ## Avisos: `{ type: 'day', what, ... }`
 
-Com som em `docs/AUDIO.md`: `before` (aquecimento), `break` (intervalo, repetido a cada 40 s), `lap` (`win: 'title' | 'promotion'`), `horns` (vitória em casa). Sem som próprio, para quem quiser ouvir: `tunnel`, `ceremony` (`kind`, `step`), `verdict`, `thanks`, `boo`, `shirts`, `huddle`, `coin`, `photo`, `blessing`, `handshake`, `bath`, `defeat`. Ninguém emite ainda: `street`, `gates`, `lockers`, `canteen` (os planos da rua não foram desenhados).
+A rua envia `street`, `horns`, `gates` e o aviso da saída. O aquecimento envia `before`, o intervalo envia `break` e a volta olímpica envia `lap`. Ao pular, o mesmo aviso do plano recebe `on: false`. A cidade também usa `horns` na semana de vitória. Consulte [Áudio](AUDIO.md) para a paisagem sonora.
