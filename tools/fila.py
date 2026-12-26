@@ -132,3 +132,11 @@ def vaga(n=3):
             os.unlink(bilhete)
         except OSError:
             pass
+
+
+def chrome():
+    """Chrome a usar nos testes: a variável CHROME, senão o do sistema, senão None (o Chromium do próprio Playwright)."""
+    c = os.environ.get("CHROME")
+    if c:
+        return c
+    return "/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") else None

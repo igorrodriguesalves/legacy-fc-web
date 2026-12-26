@@ -26,7 +26,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fila import vaga  # fila de navegadores da máquina (ver tools/fila.py)
+from fila import chrome, vaga  # fila de navegadores da máquina (ver tools/fila.py)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NODE = os.path.join(ROOT, "tools", "node_modules")
@@ -123,7 +123,7 @@ def main():
     _vigia()        # e ninguém fica com a vaga por mais de 10 minutos
     with sync_playwright() as pw:
         br = pw.chromium.launch(
-            executable_path="/usr/bin/google-chrome",
+            executable_path=chrome(),
             headless=True,
             args=["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
                   "--ignore-gpu-blocklist", "--enable-webgl", "--autoplay-policy=no-user-gesture-required"],

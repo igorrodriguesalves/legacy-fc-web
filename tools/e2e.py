@@ -31,7 +31,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from PIL import Image, ImageDraw, ImageFont, ImageStat
 from playwright.sync_api import Error as PWError, sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fila import vaga  # fila de navegadores da máquina (tools/fila.py): no máximo 3 abertos ao mesmo tempo
+from fila import chrome, vaga  # fila de navegadores da máquina (tools/fila.py): no máximo 3 abertos ao mesmo tempo
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NODE = os.path.join(ROOT, "tools", "node_modules")
@@ -4079,7 +4079,7 @@ def main():
             for modo in modos:
                 run = Run(a, modo)
                 run.dir, run.base = pasta, f"http://127.0.0.1:{srv.server_port}/"
-                run.browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True, args=CHROME)
+                run.browser = pw.chromium.launch(executable_path=chrome(), headless=True, args=CHROME)
                 if a.autoteste:
                     return autoteste(run)
                 feitos = set()
@@ -4105,7 +4105,7 @@ def main():
                             print("    . " + n[:220])
                         print(f"  {'ok' if r['ok'] else 'FALHOU'} em {r['ms'] / 1000:.0f} s, {len(r['passos'])} passos, {sum(len(p['avisos']) for p in r['passos'])} avisos", flush=True)
                         if not run.browser.is_connected():
-                            run.browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True, args=CHROME)
+                            run.browser = pw.chromium.launch(executable_path=chrome(), headless=True, args=CHROME)
                 run.browser.close()
     finally:
         srv.shutdown()

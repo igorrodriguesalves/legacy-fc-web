@@ -44,7 +44,7 @@ a = ap.parse_args()
 ROOT = a.root
 NODE = os.path.join(ROOT, "tools", "node_modules")      # cópias locais das bibliotecas (numa candidata, um atalho para as da pasta de trabalho)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-from fila import vaga  # noqa: E402
+from fila import chrome, vaga  # noqa: E402
 
 OUT = a.out or os.path.join(ROOT, "out", "integracao", f"{a.w}x{a.h}")
 os.makedirs(OUT, exist_ok=True)
@@ -131,7 +131,7 @@ def main():
 
     _vaga = vaga()
     with sync_playwright() as pw:
-        br = pw.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True,
+        br = pw.chromium.launch(executable_path=chrome(), headless=True,
                                 args=["--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl",
                                       "--autoplay-policy=no-user-gesture-required", "--mute-audio"])
         mobile = a.w < 1200
@@ -163,6 +163,12 @@ def main():
             return page.locator(sel).locator("visible=true").count() > 0
 
         def dilema():
+            aviso = '.sheet-layer--alert:not(.is-closing) .sheet__actions .btn:not([disabled])'      # o auxiliar avisa antes da escolha cara: segue mesmo assim
+            if has(aviso) and has("#event-option-0"):
+                page.locator(aviso).locator("visible=true").first.click(timeout=5000); page.wait_for_timeout(900)
+                if has('.sheet__actions .btn:has-text("Continuar")'):
+                    page.locator('.sheet__actions .btn:has-text("Continuar")').locator("visible=true").last.click(); page.wait_for_timeout(600)
+                return True
             if not has("#event-option-0"):
                 return False
             t = js("() => [...document.querySelectorAll('.sheet-layer:not(.is-closing) .sheet')].pop()?.querySelector('.sheet__title')?.textContent")

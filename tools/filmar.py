@@ -95,10 +95,10 @@ class Estudio:
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quieto, directory=ROOT))
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        from fila import vaga                      # fila de navegadores da máquina (tools/fila.py): por ordem de chegada
+        from fila import chrome, vaga                      # fila de navegadores da máquina (tools/fila.py): por ordem de chegada
         self._vaga = vaga()
         self.pw = sync_playwright().start()
-        self.br = self.pw.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True, args=[
+        self.br = self.pw.chromium.launch(executable_path=chrome(), headless=True, args=[
             "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl", "--mute-audio"])
         ctx = self.br.new_context(viewport={"width": w, "height": h}, device_scale_factor=escala, is_mobile=True, has_touch=True)
         self.p = p = ctx.new_page()
