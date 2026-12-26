@@ -2,6 +2,8 @@
 // Texturas: ossos e aparência (uma linha por ator), cortes de cabelo, números (atlas próprio), nomes das costas e o atlas de marcas de actors-body.js.
 import * as THREE from './three.js';
 import { BIND, LIFT } from './actors-body.js';
+import { quality } from './quality.js';
+import { portrait, sculpt } from './actors-look-close.js';
 
 /** Colunas da textura de aparência que são só da pintura (as de 0 a 27 são de SLOT, em actors-body.js). */
 export const LK = {
@@ -49,6 +51,7 @@ attribute float aActor; attribute vec4 aBone; attribute vec4 aX; attribute vec3 
 vec4 look(int c){ return texelFetch(tLook,ivec2(c,int(aActor+.5)),0); }
 mat4 boneM(int b){ int r=int(aActor+.5), c=b*3; return transpose(mat4(texelFetch(tBone,ivec2(c,r),0),texelFetch(tBone,ivec2(c+1,r),0),texelFetch(tBone,ivec2(c+2,r),0),vec4(0.,0.,0.,1.))); }
 vec3 gP, gN; float gK; bool gOn;
+${sculpt}
 void forma(){
   vec4 st=look(28), we=look(29); int pt=int(aBone.w+.5), bits=int(st.y+.5), o=int(aX.y+.5); gOn = o==0 || ((bits>>o)&1)==1; gP=position; gN=normal; gK=aX.x;
   if(pt==11){ int c=int(position.x+.5), r=int(st.x+.5)*2; vec4 h=texelFetch(tHair,ivec2(c,r),0); gP=h.xyz; gK=h.w; gN=texelFetch(tHair,ivec2(c,r+1),0).xyz; }
@@ -56,6 +59,9 @@ void forma(){
     if(pt==1&&((int(look(20).a+.5)>>4)&1)==1) gP+=gN*.007*smoothstep(.86,.9,position.y)*smoothstep(1.452,1.44,position.y);
     if(pt==6&&(int(look(36).a+.5)&1)==1&&position.y<.4237) gP-=gN*(position.y>.27?.0058:-.0022)*(1.-we.y); // meião abaixado: a canela aparece e o pano junta embaixo
     if(pt==1||pt==2||pt==5){ float f=look(32).a*aX.z; gP+=gN*(sin(uTime*13.+position.y*46.+position.x*31.+aActor*2.)*.6+sin(uTime*21.-position.z*40.+aActor)*.4)*.009*f; } }
+#ifdef RETRATO
+  modela(pt,st,we);
+#endif
   if(pt==9||pt==11||pt==13){ gP.y=1.8-(1.8-gP.y)*(.968-.03*fract(st.z*3.1)); gP.x*=1.02+.075*fract(st.z*5.7); } // cada um com o seu formato de cabeça
   int a=int(aBone.x+.5); mat4 A=boneM(a);
   if(aBone.z>.001){ // a junta gira em volta do pivô do filho e mantém o raio: joelho e cotovelo não murcham
@@ -184,12 +190,18 @@ void sola(){ vec3 p=vB; float x=sign(p.x)*p.x-.1; vec3 a=L3(30); bool bola=((int
 }
 /** Altura da linha do cabelo no ângulo do ponto (a mesma conta de actors-look-mesh.js). */
 float linha(vec3 p,vec3 l){ float c=p.z/max(1e-4,length(p.xz)); return c>0.?l.y+(l.x-l.y)*pow(c,.62):l.y+(l.z-l.y)*pow(-c,.8); }
+${portrait}
 void rosto(int pt){
   vec3 p=vB; vec4 st=L4(28), ex=L4(33), hr=L4(35); vec3 s=L3(10), ca=(int(hr.a+.5)&4)==4?vec3(.028,.017,.011):L3(11); float ax=abs(p.x), sd=st.b; int estilo=int(st.x+.5), barba=int(st.a+.5); pele(s); float cl=lum(s); vec3 rubor=mix(vec3(1.05,.9,.87),vec3(1.02,.96,.94),smoothstep(.35,.08,cl)); bool frente=p.z>.03;
   if(pt==13){ K*=rubor*.98; float d=length(vec2(vX.z*1.05-.08,vX.w)); K*=1.-.34*smoothstep(.62,.2,d)*step(.0915,ax); if((int(hr.a+.5)&1)==1&&p.x>0.) K=mix(K,vec3(.95,.93,.8),dn(length(p.yz-vec2(1.6205,-.002))-.0042)); return; }
   if(pt==10){ K*=1.-.06*smoothstep(1.5,1.54,p.y); Hb+=.0022*smoothstep(.02,.0,abs(ax-.028+(p.y-1.44)*.14))*step(0.,p.z); }
   else {
     K=mix(K,K*rubor,smoothstep(.034,.0,length(vec2(ax-.052,(p.y-1.628)*1.1)))*step(.02,p.z)*.9+smoothstep(.02,.0,length(p.xy-vec2(0.,1.622)))*.5*smoothstep(.09,.105,p.z)); K*=1.-.07*smoothstep(1.56,1.52,p.y);
+#ifdef RETRATO
+    if(atleta(L4(29))) expressao(p,s,ca,ex,sd,barba);
+    else
+#endif
+    {
     if(frente){
       // Boca
       float sm=ex.y, ab=clamp(ex.x,0.,1.), my=1.5875+sm*ax*ax*11.+.004*ab-.0035*max(0.,-ex.z)*ax/.024*1.; float lw=.0245+.005*sm-.002*ab, e=1.-smoothstep(lw*.55,lw,ax), sup=my+(.0066+.0012*sin(ax*260.))*e+ab*.004*e, inf=my-(.0078)*e-ab*.026*e; float lab=dn(max(max(p.y-sup,inf-p.y),ax-lw)); vec3 cl2=mix(s*vec3(.8,.58,.56),s*vec3(.86,.68,.67),smoothstep(.3,.06,cl)); K=mix(K,cl2,lab*.72); if(lab>.3) Rg=.42;
@@ -204,6 +216,19 @@ void rosto(int pt){
     // Barba: por fazer, cheia, cavanhaque ou bigode, com a borda falhada
     if(barba>0){ float f=vn(p*vec3(230.,120.,230.)), th=atan(ax,p.z), linhaB=mix(1.601,1.65,smoothstep(.75,1.35,th)); float corpo=smoothstep(.006,-.003,p.y-linhaB+(f-.5)*.006)*smoothstep(1.72,1.55,th), boca=length(vec2(ax/.031,(p.y-1.586)/.0165)), bigode=dn(max(abs(p.y-1.6025+ax*ax*4.)-.0052,ax-.031)), cav=max(bigode,smoothstep(1.02,.92,length(vec2(ax/.034,(p.y-1.578)/.034)))*step(1.03,boca)); float mk=barba==1?corpo*.42*step(.9,boca)+bigode*.25:barba==2?max(corpo*step(1.,boca),bigode):barba==3?cav:barba==4?bigode:barba==5?corpo*smoothstep(.005,-.004,p.y-mix(1.541,1.665,smoothstep(.45,1.3,th))):corpo*smoothstep(1.02,1.14,th)*smoothstep(1.585,1.595,p.y); mk=clamp(mk,0.,1.)*step(-.02,p.z); vec3 bc=mix(ca*.9,s*.32,barba==1?.6:.0); K=mix(K,bc,mk*(barba==1?1.:.8+.2*f)); Hb+=(barba==1?.0:.0022)*mk*f; Rg=mix(Rg,.85,mk); }
   }
+  }
+#ifdef RETRATO
+  if(estilo==12 && pt==9 && atleta(L4(29))){
+    float c=p.z/max(.0001,length(p.xz)), fio=vn(p*vec3(330.,280.,320.));
+    float base=linha(p,vec3(1.751,1.671,1.583));
+    float topo=1.769-.051*smoothstep(-.41,.54,c);
+    float f=smoothstep(base-.005,base+.012,p.y+.008*(fio-.5))*
+            (1.-smoothstep(topo-.018,topo+.004,p.y+.009*(fio-.5)))*
+            (1.-smoothstep(.34,.68,c));
+    K=mix(K,L3(11)*(.77+.63*fio),f*(.82+.18*fio));
+    Pele*=1.-f; Rg=mix(Rg,.78,f); return;
+  }
+#endif
   // Couro cabeludo: a linha do corte e o degradê da máquina
   if(estilo>0&&pt!=13){ vec3 l=estilo==13?vec3(1.73,1.675,1.59):vec3(1.7495,1.692,estilo==5?1.5:1.585); float y=p.y-linha(p,l), c=p.z/max(1e-4,length(p.xz)), gr=vn(p*vec3(300.,300.,300.)); float a=smoothstep(-.0022,.0022,y+(gr-.5)*.0025); if(c>0.&&c<.45) a=max(a,dn(max(abs(p.z-.0+(p.y-1.66)*.05)-.0125,1.632-p.y))*step(.07,ax)*step(estilo==5?9.:0.,1.)); float dg=hr.r; a*=mix(1.,pow(smoothstep(l.z-.005,1.678,p.y),.85),dg*smoothstep(.8,.4,c)); if(estilo==12) a*=1.-smoothstep(1.735,1.75,p.y); float raiz=estilo==1?.86:.95; if(estilo==8){ float an=atan(p.x,p.y-1.655), k=abs(fract(an*4.4)-.5); raiz=mix(.35,.97,smoothstep(.05,.16,k)); } K=mix(K,mix(L3(11),s*.35,.12),a*raiz); Rg=mix(Rg,.75,a); Pele*=1.-a; }
   else if(estilo==0) { K=mix(K,s*.62,.22*smoothstep(-.002,.02,p.y-linha(p,vec3(1.75,1.69,1.585)))*vn(p*260.)); Rg=.4; }
@@ -226,6 +251,9 @@ void pinta(){
   else if(pt==15){ K=vec3(.5,.52,.54); Rg=.25; } else if(pt==16){ bool j=int(L4(29).a+.5)==2; K=j?vec3(.02):L3(1); if(j){ float d=length(vec2(vB.z,vB.y-.914))-.0125; K=mix(K,vec3(.6,.75,.7),dn(d)); Rg=.3; } }
   else if(pt==17){ K=L3(30); K=mix(K,vec3(.95),ln(vB.y-.891,.005)); } else if(pt==18){ K=vX.z<.5?vec3(1.,.66,.02):vec3(.72,.012,.012); Rg=.5; }
   if(pt==20){ K=L3(int(vX.z+.5)); Rg=.95; float f=vn(vB*150.); K*=.84+.3*f; Hb+=.0022*f*smoothstep(.008,.002,px)*vX.w; }
+#ifdef RETRATO
+  acabamento(pt);
+#endif
   // Suor, chuva e sujeira do jogo
   vec4 e=L4(32); vec3 p=vB; bool roupa=pt==1||pt==2||pt==5||pt==3&&L4(29).x>.5||pt==6;
   if(e.x>.01||e.z>.01){ float n=vn(p*vec3(16.,9.,16.)); if(roupa&&Pele<.5){ float onde=pt==1?max(max(smoothstep(.1,.02,abs(p.x)*.8+max(0.,1.3-p.y)*.32),smoothstep(.08,.0,length(vec2(abs(p.x)-.165,(p.y-1.31)*.7)))),smoothstep(1.34,1.45,p.y)):pt==2?smoothstep(1.3,1.42,p.y)*.7:.0; float m=clamp(max(smoothstep(.35,.75,onde*.75+n*.5)*e.x,e.z*(.75+.25*n)),0.,1.); K*=1.-.34*m; Rg=mix(Rg,.62,m); } else if(Pele>.5) Rg=mix(Rg,.3,max(e.x*.75,e.z)*smoothstep(.25,.7,n)); if(Fio>.5) Rg=mix(Rg,.36,max(e.x*.6,e.z)); }
@@ -242,6 +270,14 @@ export const pivots = () => BIND.slice(0, 17).map((b) => new THREE.Vector3(...b)
 /** Material do corpo. perto: sombra do próprio corpo, relevo do pano e travas; sem ele, a versão de longe. */
 export function lookMat(U, perto) {
   const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, metalness: 0, roughness: 0.9 }); if (perto) m.defines = { ...m.defines, PERTO: '' };
+  // O Three consulta as definições antes de escolher o programa. Só a troca manual para
+  // Ultra (ou de volta) pede um novo programa. A malha de longe nunca usa os detalhes.
+  if (perto) m.onBeforeRender = () => {
+    if (!!m.defines.RETRATO === quality.ultra) return;
+    if (quality.ultra) m.defines.RETRATO = 1;
+    else delete m.defines.RETRATO;
+    m.needsUpdate = true;
+  };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U); s.vertexShader = VERT + s.vertexShader.replace('#include <beginnormal_vertex>', 'forma(); vec3 objectNormal=gN;').replace('#include <begin_vertex>', VBEGIN);
     s.fragmentShader = PINTA + s.fragmentShader.replace('#include <color_fragment>', 'pinta(); diffuseColor.rgb=K;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor=Rg;').replace('#include <normal_fragment_maps>', BUMP)
