@@ -5,7 +5,7 @@
 //   data-short   existe quando falta altura: barra, HUD e folhas enxutos
 //   data-fold    v | h: a divisão cai no vinco (informado pelo aparelho ou estimado no meio)
 //   data-desk    computador: navegação lateral, coluna larga, folhas em janela (contrato, seção 21; css/desktop.css)
-//   data-screen  tela aberta: a coluna do computador muda de largura com ela
+//   data-screen  aba aberta, sem deslocar a cena a cada troca
 //   --col        largura da coluna do painel, da borda direita até a divisão;  --mid: altura da divisão na mesa;  --gut: respiro da divisão
 
 const KEY = 'legacyfc.tela.v1';
@@ -54,15 +54,11 @@ function safeHeight() {
   return n;
 }
 
-/** Regra pura: do tamanho, do vinco e da escolha do jogador sai o leiaute. */
-/** Coluna do computador, com as margens: painel de leitura (clube, jogo) ou de trabalho (elenco, liga, mercado), onde cabem duas colunas. */
-export function deskColumn(w, screen) {
-  const work = screen === 'squad' || screen === 'league' || screen === 'market';
-  const inner = work ? Math.min(1020, w * 0.55) : w >= 1500 ? Math.min(800, Math.max(690, w * 0.38)) : Math.min(480, Math.max(400, w * 0.35));
-  return Math.round(inner) + 32;
-}
+/** O painel mantém as duas margens de 16 px e a mesma largura em todas as abas. */
+export function deskColumn(w) { return Math.round(Math.min(1020, w * 0.55)) + 32; }
 
-export function decide({ w, h, safe = 0, fold = null, pref = 'auto', coarse = false, screen = 'club' }) {
+/** Regra pura: do tamanho, do vinco e da escolha do jogador sai o leiaute. */
+export function decide({ w, h, safe = 0, fold = null, pref = 'auto', coarse = false }) {
   const flat = w > h * 1.04;
   let split;
   if (pref === 'celular') split = 'folha';
@@ -77,7 +73,7 @@ export function decide({ w, h, safe = 0, fold = null, pref = 'auto', coarse = fa
     // tela aberta de dobrável: metade e metade. No computador a coluna tem largura fixa.
     const half = (fold && fold.axis === 'v') || layout === 'duplo' || (w <= 1100 && w < h * 1.8) || (coarse && w <= 1300 && w < h * 1.45);
     if (half) { seam = 'v'; at = fold && fold.axis === 'v' && fold.at || w / 2; gap = fold?.gap || 0; }
-    else { desk = true; at = w - deskColumn(w, screen); }
+    else { desk = true; at = w - deskColumn(w); }
   }
   return { layout, split, short, seam, at, gap, desk };
 }
@@ -94,7 +90,7 @@ function fit() {
   if (!w || !h) return;
   // teclado aberto num app que encolhe a página: a janela é a mesma, só a altura diminuiu
   const tall = typing() && w === view.w && h < view.h ? view.h : h;
-  const fold = readFold(w, tall), r = decide({ w, h: tall, safe: safeHeight(), fold, pref: view.pref, coarse: touch.matches, screen: view.screen });
+  const fold = readFold(w, tall), r = decide({ w, h: tall, safe: safeHeight(), fold, pref: view.pref, coarse: touch.matches });
   const key = [w, h, r.layout, r.split, r.short, r.seam, r.at, r.desk].join();
   if (key === last) return;
   const first = !last;
@@ -118,8 +114,8 @@ function fit() {
   for (const fn of [...listeners]) try { fn(view); } catch (err) { console.error(err); }
 }
 
-/** A casca avisa que tela abriu: no computador, a largura da coluna acompanha. */
-export function setScreen(id) { view.screen = id; root.dataset.screen = id; fit(); }
+/** Trocar de aba não exige medir de novo a janela, o vinco e as barras do sistema. */
+export function setScreen(id) { view.screen = id; root.dataset.screen = id; }
 
 /** Escolha do jogador em Ajustes → Tela. Fica no aparelho, fora do save. */
 export function setMode(mode) {

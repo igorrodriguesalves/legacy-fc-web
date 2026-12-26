@@ -2,7 +2,7 @@
 import { h, icon, money, clubBadge, openSheet, confirmDialog, openSheetCount, toast, emptyState, applyClubColors, duo } from './kit.js';
 import { view, isSheet, onLayout, setScreen } from './layout.js';
 import { displaySection } from './screens/display.js';
-import { registerKeys, tabKeys, holdNext } from './keys.js';
+import { registerKeys, tabKeys, holdNext, attachMeterPreview } from './keys.js';
 import { askEvent, showLines } from './dialogs.js';
 import { askWorldEvent } from './screens/world.js';
 import { openFinance } from './screens/finance.js';
@@ -346,6 +346,7 @@ export function createShell({ ui, sim, scene, save, onNewGame, onImport }) {
   ro.observe(ui); ro.observe(topSlot); ro.observe(hud);
   onLayout(layout);
   holdNext(() => running && !immersive && !!(asking || ctx.state?.pendingEvent));
+  attachMeterPreview(scene);
   registerKeys(tabKeys(TABS, { active: () => running && !immersive, go: tapTab }));
   registerKeys([{ key: 'f10', show: 'F10', label: 'Ajustes', group: 'Geral', when: () => running && !openSheetCount(), run: openSettings }]);
 

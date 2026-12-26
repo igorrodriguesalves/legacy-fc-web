@@ -1,5 +1,6 @@
 // Jogo: pré-jogo, partida ao vivo, relatório da rodada e fim de temporada.
 import { h, icon, duo, money, moneyFull, signed, openSheet, toast, ovrBadge, posBadge, formDots, clubBadge, emptyState, weekLines } from '../kit.js';
+import { onLayout, view as layout } from '../layout.js';
 import { save } from '../../save.js';
 import { audio } from '../../audio/index.js';
 import { tipFor, markSeen, coachFace } from './guide.js';
@@ -156,6 +157,7 @@ export default {
       const cap = fx.isHome && sim.stadiumCapacity(state);
       const toSquad = () => { openSquadTab('lineup'); ctx.go('squad'); };
       let sky = null; try { sky = sim.matchSky?.(state) || null; } catch { sky = null; }      // horário e tempo do jogo (docs/CLIMA.md)
+      const scout = markSeen(ctx, 'scout', extra('scoutCard'));
       return [duo([
         h('div', { class: 'card card--tint stack prematch' },
           h('div', { class: 'headline' }, h('strong', null, `Rodada ${state.season.round + 1}`),
@@ -168,8 +170,7 @@ export default {
           h('button', { type: 'button', class: 'btn', dataset: { act: 'sim' }, disabled: issues.length > 0, onClick: quick }, icon('fast-forward', 19), 'Simular')),
         vivid('stakesCard'),
         tipFor(ctx, 'match'), tvOfferCard(ctx), conferenceCard(ctx),
-        vivid('refereeCard'),
-        markSeen(ctx, 'scout', extra('scoutCard')),
+        vivid('refereeCard'), !layout.desk && scout,
       ], [
         extra('teamTalkCard', 'pre'),
         h('div', { class: 'card stack' },
@@ -179,6 +180,7 @@ export default {
           h('div', { class: 'stat' }, h('span', { class: 'stat__label' }, icon('users', 14), 'Lotação'), h('strong', { class: 'stat__value' }, cap.toLocaleString('pt-BR'))),
           h('div', { class: 'stat' }, h('span', { class: 'stat__label' }, icon('ticket', 14), 'Ingresso'), h('strong', { class: 'stat__value' }, moneyFull(state.club.ticketPrice)))),
         h('div', { class: 'card stack' }, h('strong', null, 'Mentalidade'), mentalityControl(ctx)),
+        layout.desk && scout,
       ])];
     }
 
@@ -394,6 +396,59 @@ export default {
       show(bug?.head, live.box);
     }
 
+    // Na mesa do computador, os mesmos cartões do intervalo acompanham o minuto da TV.
+    // A simulação já conhece o próximo lance. Só o placar mostrado pode mover a tabela.
+    function deskMatch() {
+      if (!live?.box || live.phase === 'end' || view !== 'live') return;
+      const v = live, m = ctx.state.match;
+      if (!layout.desk || !m) {
+        if (v.desk) { v.right.replaceWith(v.feed); v.desk.remove(); v.desk = v.rankKey = v.legKey = null; }
+        return;
+      }
+      if (!v.desk) {
+        v.legs = h('div');
+        v.table = h('div');
+        v.others = h('div');
+        v.desk = h('section', { class: 'live-energy' },
+          h('h3', null, 'Energia dos mais cansados'), v.legs,
+          h('div', { class: 'live-rank' },
+            strip ? h('button', { type: 'button', onClick: () => strip.open(), 'aria-label': 'Tabela ao vivo. Abrir a rodada completa' },
+              'Tabela ao vivo', icon('chevron-right', 16)) : h('h3', null, 'Tabela ao vivo'),
+            h('span', { class: 'muted', title: 'Saldo de gols' }, 'Saldo'), h('span', { class: 'muted', title: 'Pontos' }, 'Pts')),
+          v.table);
+        v.right = h('div', { class: 'live-news' }, v.others, h('h3', null, 'Lances'), v.feed);
+        v.stats.after(v.desk, v.right);
+      }
+      const around = layout.h < 860 ? 1 : layout.h < 1010 ? 2 : 0;
+      const now = v.half === 1 ? Math.min(v.minute, 45) : v.minute;
+      const key = [around, ...v.score, ...sim.liveRound(ctx.state, now).map((g) => g.score.join('-'))].join('|');
+      if (key !== v.rankKey) {
+        v.rankKey = key;
+        const table = vivid('liveTableCard', v, { around }), games = vivid('roundCard', v);
+        v.table.replaceChildren(...(table ? [table] : []));
+        v.others.replaceChildren(...(games ? [h('h3', null, 'Outros jogos'), games] : []));
+      }
+      const energy = [m.subsLeft, ...m.onPitch.map((id) => id + '/' + sim.playerById(ctx.state, id)?.energy)].join('|');
+      if (v.legKey === energy) return;
+      v.legKey = energy;
+      const legs = tiredChips(ctx, (id) => subSheet(null, id));
+      for (const b of legs.children) {
+        b.title = b.getAttribute('aria-label');
+        if (!m.subsLeft) {
+          b.disabled = true; b.title = 'Sem trocas disponíveis';
+          b.setAttribute('aria-label', b.firstElementChild.textContent + ', energia ' + b.querySelector('.legs__e').textContent + '. ' + b.title);
+        }
+      }
+      v.legs.replaceChildren(legs);
+    }
+    let desktop = layout.desk;
+    const offDesk = onLayout(() => {
+      const changed = desktop !== layout.desk;
+      desktop = layout.desk;
+      if (changed && view === 'idle') update();
+      else deskMatch();
+    });
+
     function paint() {
       if (!live) return;
       const { board: e } = live;
@@ -417,6 +472,7 @@ export default {
       e.bar.style.width = Math.min(100, (live.minute / 90) * 100) + '%';
       bug?.paint({ score: live.score, clock: e.clock.textContent, half: e.half.textContent, added: live.phase === 'end' ? 0 : live.added, share: Math.min(1, live.minute / 90) });
       solo?.clock(e.clock.textContent);
+      deskMatch();
       try { strip?.tick(live); } catch (err) { console.error(err); }
     }
 
@@ -552,6 +608,8 @@ export default {
           if (ev.type !== 'incident') caption((ev.incident?.cards && 'O tempo fechou') || CAPTION[ev.type] || (t ? `Ataque: ${t.name}` : ''), t && t.colors.primary);
           else if (!halt(ev)) caption('');
           if (!(await staged(ctx.scene.playHighlight(ev), me, 45000 / speed))) return;
+          // Se T abriu durante a animação, a folha e o painel mantêm o mesmo placar até fechar.
+          if (layout.desk && me.sheets && !(await gate(me))) return;
         }
         if (BREAKS.has(ev.type)) setTimeout(() => { if (alive && live === me) fillSound(ev); }, 1200);    // dá tempo de o apito da cena sair
         else { if (ev.type === 'added') { me.added = ev.added || 0; paintClock(); scene.playHighlight(ev); } fillSound(ev); }
@@ -677,6 +735,7 @@ export default {
       const stage = live.phase === 'play' && scenes && scene.playCutscene, no = (p) => ({ id: p.id, name: nickOf(p), number: ctx.state.squad.findIndex((q) => q.id === p.id) + 1 });
       live.tip = tipNow();
       ctx.commit();
+      deskMatch();
       if (live.phase === 'play') live.board.caption.replaceChildren(subBoard(po.id, pi.id));
       if (stage) enact(live, { out: no(po), in: no(pi) });
       if (after) after();
@@ -827,6 +886,7 @@ export default {
       update,
       unmount() {
         alive = false;
+        offDesk();
         const was = view;
         const open = live ? [...live.open] : [];
         view = 'idle';

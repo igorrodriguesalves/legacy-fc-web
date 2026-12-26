@@ -1,7 +1,8 @@
 // Mercado: jogadores à venda, comparação com o elenco e contratação.
+import { view } from '../layout.js';
 import { signingScene } from './signing.js';
-import { h, icon, duo, money, moneyFull, openSheet, toast, ovrBadge, posBadge, meter, emptyState, has, POS_LABEL } from '../kit.js';
-import { POS_NAME, nickOf, years, potential, potentialPill, stars, shirt, segmented, redraw, openSquadTab } from './squad.js';
+import { h, icon, duo, money, moneyFull, openSheet, confirmDialog, toast, ovrBadge, posBadge, meter, emptyState, has, POS_LABEL } from '../kit.js';
+import { POS_NAME, nickOf, years, potential, potentialPill, stars, shirt, segmented, redraw, openSquadTab, withDetail, watchDesk, keepPicked } from './squad.js';
 import { tipFor } from './guide.js';
 import { freeFace } from '../portrait.js';
 import { assistantGate } from './tutor.js';
@@ -45,19 +46,17 @@ function fitCard(ctx, p) {
       (p.traits || []).map((id) => { const t = traitInfo(ctx, id); return line(t.icon, t.color, t.name + '.', t.desc); })));
 }
 
-function offerSheet(ctx, id) {
-  const { state } = ctx;
-  const l = state.market.listings.find((x) => x.id === id);
-  if (!l) return;
-  const p = l.player;
+function offerDetails(ctx, l, close, inline, preview = false) {
+  const { state } = ctx, { id, player: p } = l;
   const mine = state.squad.filter((x) => x.pos === p.pos).sort((a, b) => b.ovr - a.ovr);
   const why = blocked(ctx, l);
   const cmp = (label, q, isNew) => h('div', { class: ['cmp', isNew && 'cmp--new'] },
     h('span', { class: 'cmp__l' }, h('strong', null, nickOf(q)), h('span', { class: 'muted' }, label)),
     meter(q.ovr, 99, isNew ? 'club' : 'info'), ovrBadge(q.ovr));
   const stat = (ic, label, value) => h('div', { class: 'stat' }, h('span', { class: 'stat__label' }, icon(ic, 14), label), h('strong', { class: 'stat__value' }, value));
-  const sheet = openSheet({
-    title: nickOf(p),
+  let pending = false;
+  return {
+    title: inline ? `Proposta para ${nickOf(p)}` : nickOf(p),
     content: duo([
       h('div', { class: 'card card--tint pcard' }, freeFace(p, { size: 74, mood: 'neutral' }) || shirt({ primary: '#8b9aa5', secondary: '#dfe7ec' }, 74),
         h('div', { class: 'pcard__t' }, h('strong', null, p.name), h('span', { class: 'muted' }, `${POS_NAME[p.pos]}, ${years(p.age)}`)),
@@ -76,18 +75,24 @@ function offerSheet(ctx, id) {
     actions: [{
       label: `Contratar por ${money(l.price)}`, kind: 'primary', icon: 'pen-line', disabled: !!why,
       onClick: () => {
-        assistantGate(ctx, { kind: 'buy', listingId: id }).then((go) => {
+        if (pending) return false;
+        pending = true;
+        assistantGate(ctx, { kind: 'buy', listingId: id }).then(async (go) => {
           if (!go) return;
+          if (preview && go !== 'forced' && !await confirmDialog({
+            title: `Contratar ${nickOf(p)}?`, text: `O clube paga ${moneyFull(l.price)} agora e ${moneyFull(p.wage)} por semana.`,
+            confirmLabel: `Contratar por ${money(l.price)}`,
+          })) return;
           const r = ctx.sim.buyPlayer(ctx.state, id);
           if (!r.ok) { toast(r.reason, 'warn'); return; }
-          sheet.close();
+          close();
           ctx.commit();
           try { signingScene(ctx, r); } catch (err) { console.error(err); toast(`${nickOf(p)} assinou com o clube`, 'good'); }
-        });
+        }).finally(() => { pending = false; });
         return false;
       },
     }],
-  });
+  };
 }
 
 export default {
@@ -95,33 +100,44 @@ export default {
   mount(root, ctx) {
     const body = h('div', { class: 'scr stack' });
     root.append(body);
+    let picked;
+    const choose = (listing) => {
+      if (!view.desk) {
+        const sheet = openSheet(offerDetails(ctx, listing, () => sheet.close(), false));
+        return;
+      }
+      picked = listing.id; update(); keepPicked(body);
+    };
+    const close = () => { picked = null; update(); };
     const update = () => {
       const { sim, state } = ctx;
       const room = Math.max(0, sim.squadLimits(state).max - squadSize(state));
       const all = state.market.listings;
       const list = all.filter((l) => filter === 'all' || l.player.pos === filter);
-      redraw(body,
-        tipFor(ctx, 'market'), offersCard(ctx), rumorsCard(ctx),
-        h('div', { class: 'card card--tint grid-2' },
-          h('div', { class: 'stat' }, h('span', { class: 'stat__label' }, icon('wallet', 14), 'Caixa'), h('strong', { class: ['stat__value', state.club.money < 0 && 'is-bad'] }, money(state.club.money))),
-          h('div', { class: 'stat' }, h('span', { class: 'stat__label' }, icon('user-plus', 14), 'Vagas no elenco'), h('strong', { class: ['stat__value', !room && 'is-warn'] }, room || 'Cheio'))),
-        segmented([['all', 'Todos'], ...sim.POSITIONS.map((p) => [p, POS_LABEL[p]])], filter, (id) => { filter = id; update(); }, 'Filtrar por posição'),
-        list.length ? h('div', { class: 'card card--flush rows-2 rows-2--far' }, list.map((l) => {
+      const selected = view.desk && picked !== null && (list.find((l) => l.id === picked) || list[0]);
+      const rows = h('div', { class: 'card card--flush rows-2 rows-2--far' }, list.map((l) => {
           const p = l.player;
           const up = upgrade(ctx, p);
-          return h('button', { type: 'button', class: 'row row--tap offer', dataset: { listing: l.id }, onClick: () => offerSheet(ctx, l.id) },
+          return h('button', { type: 'button', class: 'row row--tap offer', dataset: { listing: l.id }, 'aria-pressed': view.desk ? String(l === selected) : null, onClick: () => choose(l) },
             h('span', { class: 'prow__a' }, posBadge(p.pos), freeFace(p, { size: 40, mood: 'neutral' })),      // posição em cima, rosto embaixo, como na lista do elenco
             h('span', { class: 'row__main' },
               h('span', { class: 'row__title' }, nickOf(p)),
               h('span', { class: 'row__sub' }, `${years(p.age)}, salário ${money(p.wage)}`),
               h('span', { class: 'cluster' }, up > 0 && h('span', { class: 'pill pill--good' }, `Titular +${up}`), p.traits && shortOf(ctx, p.pos) && h('span', { class: 'pill pill--info' }, icon('puzzle', 13), 'Posição carente'), potentialPill(p), traitPills(ctx, p))),
             h('span', { class: 'offer__r' }, ovrBadge(p.ovr), h('strong', { class: ['num', l.price > state.club.money && 'is-bad'] }, money(l.price))));
-        })) : h('div', { class: 'card' }, all.length
+        }));
+      redraw(body,
+        tipFor(ctx, 'market'), offersCard(ctx), rumorsCard(ctx),
+        h('div', { class: 'card card--tint grid-2' },
+          h('div', { class: 'stat' }, h('span', { class: 'stat__label' }, icon('wallet', 14), 'Caixa'), h('strong', { class: ['stat__value', state.club.money < 0 && 'is-bad'] }, money(state.club.money))),
+          h('div', { class: 'stat' }, h('span', { class: 'stat__label' }, icon('user-plus', 14), 'Vagas no elenco'), h('strong', { class: ['stat__value', !room && 'is-warn'] }, room || 'Cheio'))),
+        segmented([['all', 'Todos'], ...sim.POSITIONS.map((p) => [p, POS_LABEL[p]])], filter, (id) => { filter = id; update(); }, 'Filtrar por posição'),
+        list.length ? selected ? withDetail(rows, offerDetails(ctx, selected, close, true, selected.id !== picked), close) : rows : h('div', { class: 'card' }, all.length
           ? emptyState('search-x', 'Ninguém nesta posição', 'Veja as outras posições ou volte depois da rodada.')
           : emptyState('store', 'Mercado parado', 'Nenhum jogador à venda agora. A lista muda com as rodadas.')),
         h('button', { type: 'button', class: 'btn btn--block', dataset: { act: 'sell' }, onClick: () => { openSquadTab('list'); ctx.go('squad'); } }, icon('handshake', 19), 'Vender alguém do elenco'));
     };
     update();
-    return { update };
+    return { update, unmount: watchDesk(root, update) };
   },
 };
