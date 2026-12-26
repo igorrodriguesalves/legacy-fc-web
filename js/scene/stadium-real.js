@@ -7,6 +7,8 @@ import { REAL, RECUO, BEIRA, GENTE, ENTORNO } from './scale.js';
 import { solid, inkOn, line, arc } from './props.js';
 import { Screen, woodBench, beam } from './stadium-kit.js';
 import { Ads } from './stadium-ads.js';
+import { finishPitch } from './stadium-surface.js';
+import { turfNoise } from './stadium-turf.js';
 import { pitchField } from './stadium-field.js';
 import { farFrame, farNet } from './stadium-goal.js';
 import { NoteBuilder, Lens } from './stadium-near.js';
@@ -60,6 +62,7 @@ export function makeRealStadium(mats, level, look, opts = {}, help = {}) {
   const words = textBits(short), wide = words[0].length, main = K.tiers.find((t) => !t.near && t.secs[0].name === 'N'), cellR = lv > 3 ? 3 : 2, span = wide * cellR * 0.86, ink = Math.abs(lum(c1) - lum(c2)) < 0.06 ? inkOn(c1) : c2; void ink;
   const slab = slabs(K.floor, main ? { bits: words, x0: -span / 2 + main.secs[0].pts.reduce((a, p) => a + p.x, 0) / main.secs[0].pts.length, x1: span / 2 + main.secs[0].pts.reduce((a, p) => a + p.x, 0) / main.secs[0].pts.length, row0: Math.max(3, Math.round((main.rows - 5 * cellR) / 2)), rows: 5 * cellR } : null);
   const shell = b.finish().build(mats); group.add(shell); near.add(nb.finish().build(mats)); group.add(near); const m1 = K.slab.b.mesh(slab.mat), m2 = K.slab.nb.mesh(slab.mat); if (m1) group.add(m1); if (m2) near.add(m2);
+  const releasePitch = finishPitch(shell.getObjectByName('flat'), mats, lv, b.head, turfNoise);
   const tent = K.glowing ? raiseTent(K, group, near, { time: mats.time, reduced, tall: ENTORNO > 1 ? ENTORNO : 3.281 }) : null; ads.set(opts.sponsors); const paint = ads.build(); if (paint) group.add(paint);
   const nets = []; if (lv > 0) for (const s of [-1, 1]) { const gb = new Builder(1); if (own) farNet(gb, REAL); else { const g = REAL.goal; gb.net([0, g.h, -g.a], [0, g.h, g.a], [g.t, g.h, g.a], [g.t, g.h, -g.a], '#ffffff', 0.3); gb.net([g.d, 0, -g.a], [g.d, 0, g.a], [g.t, g.h, g.a], [g.t, g.h, -g.a], '#ffffff', 0.3); for (const q of [-g.a, g.a]) gb.net([0, 0, q], [g.d, 0, q], [g.t, g.h, q], [0, g.h, q], '#ffffff', 0.3); } const G = gb.build(mats); G.position.set(s * A, 0, 0); G.rotation.y = s > 0 ? 0 : Math.PI; group.add(G); nets.push(G); }
   // Pontos do estádio para as outras frentes.
@@ -72,7 +75,7 @@ export function makeRealStadium(mats, level, look, opts = {}, help = {}) {
   return { real: true, group, near, spots, nets, height, outer: Math.max(LOTE[lv][0], LOTE[lv][1]), press, setScreen, setSponsors: (br) => ads.set(br), setPress(p) { try { return !!(p && press?.set(p)); } catch (e) { console.warn('Imprensa:', e?.message || e); return false; } },
     flash(kind, colors, s = 6) { if (screen && kind === 'goal') screen.shout(colors, mats.time.value, s); else if (screen && kind === 'off') screen.tick(Infinity); tent?.flash(kind, colors, s); return ads.flash(kind, colors, s); },
     setLight(o) { const q = light.set(o), p = light.made?.pool; if (p && p.scale.x === 1) p.scale.set(REAL.kx, 1, REAL.kz); return q; }, warm: () => lens.warm(), setNear: (v) => lens.set(v), setFar: (f, colors) => lens.fill(f, colors), lens,
-    dispose() { lens.dispose(); light.dispose(); tent?.dispose(); screen?.dispose(); ads.dispose(); slab.dispose(); press?.dispose(); } };
+    dispose() { releasePitch(); lens.dispose(); light.dispose(); tent?.dispose(); screen?.dispose(); ads.dispose(); slab.dispose(); press?.dispose(); } };
 }
 /** Traves de pau do terreno herdado, vistas de cima, no vão do gol real. */
 function logs(b, s) { const g = REAL.goal, x = s * A; for (const q of [-1, 1]) b.limb([x, 0, q * g.a], [x + s * 0.12 * q, g.h, q * (g.a - 0.06)], 0.11, 0.09, '#8a6038', 6); b.limb([x - 0.1, g.h, -g.a - 0.3], [x + 0.08, g.h - 0.1, g.a + 0.3], 0.09, 0.08, '#94693f', 6); }

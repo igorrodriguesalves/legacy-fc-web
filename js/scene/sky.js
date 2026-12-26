@@ -42,7 +42,7 @@ export function createSky(o) {
     return { hour: ((hour % 24) + 24) % 24, rise: sunT.rise, set: sunT.set, kind, wet: cl(wet), wind: cl(wind), ...WEATHER[kind], lit, inside, level };
   }
   const recipe = (p) => recipeOf({ ...p, fog: SKY_KEYS.fog ? p.fog : 0, heat: SKY_KEYS.heat ? p.heat : 0 });
-  function retarget(jump) { P = read(); target = recipe(P); settled = false; if (jump) fast = 1.6; cue(); }
+  function retarget(jump) { P = read(); target = recipe(P); U.citySun = target.sun.k; settled = false; if (jump) fast = 1.6; cue(); }
   /** Um aviso só, no começo da partida, na volta ao clube e quando a hora (a cada meia hora), a noite ou o tempo mudam: { type: 'sky', hour, weather, wet, night, rain, wind, roof, lights, place }. */
   function cue(thunder) {
     if (!P || !target) return; const night = target.night > 0.5, lights = target.lamps > 0.3 && lit, key = [mode, night, P.kind, Math.round(P.wet * 4), lights, Math.floor(P.hour * 2)].join(); if (thunder ? !BRIDGE : key === cueKey) return; cueKey = key;

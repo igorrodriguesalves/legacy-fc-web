@@ -17,6 +17,7 @@ const SCREENS = [
 ];
 const GRAPHICS = [
   ['auto', 'wand-sparkles', 'Automática', () => `Sobe ou desce sozinha para o jogo não travar. Agora: ${{ alta: 'alta', media: 'média', baixa: 'baixa' }[quality.level]}.`],
+  ['ultra', 'scan-eye', 'Ultra', () => 'Luz e materiais mais detalhados no campo, na bola e nas arquibancadas. Exige mais da placa de vídeo. Se perder fluidez, volte para Automática.'],
   ['alta', 'gem', 'Alta', () => 'Mais detalhe de perto, torcida mais rica e sombra mais fina. Pede placa de vídeo boa.'],
   ['media', 'circle-dot', 'Média', () => 'Boa imagem na maioria dos aparelhos.'],
   ['baixa', 'feather', 'Baixa', () => 'Mais leve: menos detalhe e sombra simples. A suavização das bordas muda ao abrir o jogo de novo.'],

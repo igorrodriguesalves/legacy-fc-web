@@ -18,7 +18,7 @@ const VENTURES = ['bar', 'downtown', 'museum', 'mall', 'hotel'];
 const hex = (c) => `#${new THREE.Color(...solid(c)).getHexString()}`;
 
 export function createCity({ world, mats, rig, emit, reduced, renderer, getState, getMode, getVenueLevel, wake }) {
-  const kit = new Kit(), U = { uTime: mats.time, uShade: { value: kit.sh.tex }, uSigns: { value: kit.signs.tex }, uSpan: { value: SPAN }, uGlow: mats.sky?.glow || { value: 0 } };
+  const kit = new Kit(), U = { uCast: { value: new THREE.Vector2(kit.sh.sx, kit.sh.sz) }, uTime: mats.time, uShade: { value: kit.sh.tex }, uSigns: { value: kit.signs.tex }, uSpan: { value: SPAN }, uGlow: mats.sky?.glow || { value: 0 }, uRain: mats.sky?.wet || { value: 0 } };
   const group = new THREE.Group(); group.name = 'city'; world.add(group); const near = new Near({ group, U, signs: kit.signs, time: mats.time, renderer, reduced }), still = cityMaterial(U, false), moving = cityMaterial(U, true), movers = new Movers(moving); const dome = makeDome(HAZE); group.add(dome); let mesh = null, key = '', still0 = '', plan = null, hot = null, dead = false, stats = { ms: 0, level: -1 };
   // A névoa acompanha o recorte da câmera do quadro: tudo some na cor do horizonte antes de chegar ao fim do mundo, em qualquer zoom.
   const before = world.fog, fog = new THREE.Fog(HAZE, 200, 500); world.fog = fog;
@@ -37,7 +37,7 @@ export function createCity({ world, mats, rig, emit, reduced, renderer, getState
   /** A parte parada: prédios, chão, sombra. Dia de jogo não mexe nela, só no movimento. */
   function raise(p) {
     hot = [hex(p.c1), hex(p.c2)]; kit.signs.set();
-    kit.begin({ F: p.F, c1: col(hot[0]), c2: col(hot[1]), short: p.short, trains: null }); plan = buildCity(kit, p);
+    kit.begin({ F: p.F, c1: col(hot[0]), c2: col(hot[1]), short: p.short, trains: null }); kit.sh.aim(mats.sky?.citySun); U.uCast.value.set(kit.sh.sx, kit.sh.sz); plan = buildCity(kit, p);
     kit.sh.tex.needsUpdate = true; if (mesh) { mesh.geometry.dispose(); mesh.removeFromParent(); } mesh = new THREE.Mesh(kit.m.geometry(), still); mesh.name = 'city-static'; mesh.receiveShadow = true; mesh.frustumCulled = false; group.add(mesh); near.reset(kit, p.level, mesh);
   }
   function build(p) {
@@ -72,6 +72,10 @@ export function createCity({ world, mats, rig, emit, reduced, renderer, getState
     update(dt = 0) {
       if (dead || !mesh || !rig) return;
       const club = (getMode?.() || 'club') === 'club';
+      if (kit.sh.aim(mats.sky?.citySun)) {
+        U.uCast.value.set(kit.sh.sx, kit.sh.sz);
+        near.dirty = true;
+      }
       if (club && horns.active) horns.update(dt);
       const K = rig.cur; near.update(dt, rig.camera, K.d, K.x, K.z, px(), club);
     },

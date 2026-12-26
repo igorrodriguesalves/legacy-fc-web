@@ -7,6 +7,9 @@ import { makeNature } from './nature.js';
 import { solid, lamp } from './props.js';
 import { Screen, exit, beam } from './stadium-kit.js';
 import { Ads } from './stadium-ads.js';
+import { MAQUETE as miniField } from './scale.js';
+import { finishPitch } from './stadium-surface.js';
+import { turfNoise } from './stadium-turf.js';
 import { pitchField } from './stadium-field.js';
 import { farFrame, farNet } from './stadium-goal.js';
 import { NoteBuilder, Lens } from './stadium-near.js';
@@ -52,12 +55,13 @@ export function makeStadium(mats, level, look, opts) {
   if (lv) for (const s of [-1, 1]) b.defer(() => farFrame(b, s)); if (lv) for (const s of [-1, 1]) for (const q of [-1, 1]) b.defer(() => { beam(b, [s * FIELD.a, 0.05, q * FIELD.b], [s * FIELD.a, 1.05, q * FIELD.b], 0.07, 0.07, '#ffffff'); b.flag(s * FIELD.a, 0.68, q * FIELD.b, 0.55, 0.36, [c2], 0.4); });
   const shell = b.finish().build(mats); group.add(shell); near.add(nb.finish().build(mats)); group.add(near); const tent = K.glowing ? raiseTent(K, group, near, { time: mats.time, reduced: !!opts?.reduced }) : null; ads.set(opts?.sponsors); const paint = ads.build(); if (paint) group.add(paint);
   // Redes separadas das traves: só elas balançam no gol. Esta é a de longe (malha 'net'); a de perto entra no mesmo grupo por keyplays-fx.js e esconde esta.
+  const releasePitch = finishPitch(shell.getObjectByName('flat'), mats, lv, b.head, turfNoise, miniField);
   const nets = []; if (lv > 0) for (const s of [-1, 1]) { const gb = new Builder(1); farNet(gb); const G = gb.build(mats); G.position.set(s * FIELD.a, 0, 0); G.rotation.y = s > 0 ? 0 : Math.PI; group.add(G); nets.push(G); }
   const edge = goalLine(lv, style); spots.guards = edge.guards; spots.ballboys = edge.ballboys; // seguranças e gandulas: [{ x, z, ry }], usados por crowd-life.js; os fotógrafos estão em spots.press
   const lens = new Lens({ mats, lv, style, b, nb, group: shell, near, nets, ads, c1, c2, short, spots, zone: edge.zone, around: floor.around || null, steps: fineSteps, reduced: !!opts?.reduced }); spots.ceremony = ceremony(lv, spots.tunnel); const v3 = new THREE.Vector3(), light = new StadiumLight({ group, near, lens, tent, ads, time: mats.time, lv, lamps: lv === 5 && !b.log.lamps.length ? [-1, 1].flatMap((s) => [-12, -4, 4, 12].map((x) => [x, height * 0.82, s * 14.6, 1.5]).concat([-7, 7].map((z) => [s * 20.6, height * 0.82, z, 1.5]))) : b.log.lamps.map((q) => [...v3.set(...(q.p || [0, 0.3, 0.2])).applyMatrix4(q.m).toArray(), q.s]) }); lens.tick = () => screen?.tick(mats.time.value); group.add(lens); group.children.unshift(group.children.pop()); // a lente vem antes do que ela mostra e esconde
   if (nat.length || K.trees) group.add(plant(nat, K.trees, mats));
   const setScreen = (home, away, score) => screen?.set(home, away, score); setScreen(); spots.booth = ads.booth || null; const press = addPress(group, { level: Math.min(lv, 5), style, spots, hint, time: mats.time, c1, c2, reduced: !!opts?.reduced }, opts?.press); if (Object.keys(hint).length) spots.hint = hint;
-  return { group, near, spots, nets, height, outer: 22, press, setScreen, setSponsors: (br) => ads.set(br), setPress(p) { try { return !!(p && press?.set(p)); } catch (e) { console.warn('Imprensa:', e?.message || e); return false; } }, flash(kind, colors, s = 6) { if (screen && kind === 'goal') screen.shout(colors, mats.time.value, s); else if (screen && kind === 'off') screen.tick(Infinity); tent?.flash(kind, colors, s); return ads.flash(kind, colors, s); }, setLight: (o) => light.set(o), warm: () => lens.warm(), setNear: (v) => lens.set(v), setFar: (f, colors) => lens.fill(f, colors), lens, dispose() { lens.dispose(); light.dispose(); tent?.dispose(); screen?.dispose(); ads.dispose(); press?.dispose(); } };
+  return { group, near, spots, nets, height, outer: 22, press, setScreen, setSponsors: (br) => ads.set(br), setPress(p) { try { return !!(p && press?.set(p)); } catch (e) { console.warn('Imprensa:', e?.message || e); return false; } }, flash(kind, colors, s = 6) { if (screen && kind === 'goal') screen.shout(colors, mats.time.value, s); else if (screen && kind === 'off') screen.tick(Infinity); tent?.flash(kind, colors, s); return ads.flash(kind, colors, s); }, setLight: (o) => light.set(o), warm: () => lens.warm(), setNear: (v) => lens.set(v), setFar: (f, colors) => lens.fill(f, colors), lens, dispose() { releasePitch(); lens.dispose(); light.dispose(); tent?.dispose(); screen?.dispose(); ads.dispose(); press?.dispose(); } };
 }
 /** Árvores no chão e, em `high` ([espécie, x, y, z, escala]), as que nascem em cima do barranco. */
 function plant(nat, high, mats) {

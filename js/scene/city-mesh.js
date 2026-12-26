@@ -125,7 +125,7 @@ export class Mesher {
 
 const FRAG = `
 varying vec4 vC; varying vec2 vU; varying vec3 vW; varying vec3 vNw;
-uniform sampler2D uShade; uniform sampler2D uSigns; uniform sampler2D uSun; uniform float uSpan; uniform float uNear; uniform float uTime; uniform float uFade; uniform float uGlow;
+uniform sampler2D uShade; uniform sampler2D uSigns; uniform sampler2D uSun; uniform float uSpan; uniform float uNear; uniform float uTime; uniform float uFade; uniform float uGlow; uniform float uRain; uniform vec2 uCast;
 uniform float uMsaa;
 /** Sem suavização de tela (qualidade baixa ao abrir), a cobertura parcial vira pontilhado. */
 float cityCut(){ return uMsaa > .5 ? .04 : fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715)))); }
@@ -136,7 +136,7 @@ float bx(float p, float a, float b, float w){ return smoothstep(a-w,a+w,p)*(1.-s
 /** Vidro: céu e nuvem que correm com a câmera. */
 vec3 citySky(float k){ vec3 V = normalize(cameraPosition-vW), R = reflect(-V, vNw); R.y = abs(R.y)+.12; vec2 q = R.xz/R.y; float f = .16+.84*pow(1.-clamp(abs(dot(V,vNw)),0.,1.), 3.), cl = smoothstep(.5,.78,vn(q*2.3+vW.y*.05)); vec3 s = mix(mix(vec3(.62,.70,.70), vec3(.10,.30,.55), smoothstep(.1,.9,R.y)), vec3(.92,.90,.84), cl*.8); return s*f*k; }
 /** Sombra do sol no anel de perto: altura do que faz sombra, guardada no ponto do chão onde o raio chega. */
-float citySunAt(vec3 p){ p.y = max(p.y, 0.); vec2 q = p.xz+vec2(${SUN[0].toFixed(5)},${SUN[1].toFixed(5)})*p.y, uv = vec2(q.x/192.+.5, .5-q.y/224.), e = vec2(.085/192., .085/224.); float s = 0.;
+float citySunAt(vec3 p){ p.y = max(p.y, 0.); vec2 q = p.xz+uCast*p.y, uv = vec2(q.x/192.+.5, .5-q.y/224.), e = vec2(.085/192., .085/224.); float s = 0.;
   for (int i=0;i<5;i++){ vec2 o = i==0?vec2(0.):i==1?vec2(1.,.4):i==2?vec2(-.4,1.):i==3?vec2(-1.,-.4):vec2(.4,-1.); float h = texture2D(uSun, uv+o*e).r; s += smoothstep(p.y+.12, p.y+.30, h*h*36.); } return s*.2; }
 vec3 citySurface(){
   vec3 c = vC.rgb*vC.rgb; float t = floor(vC.a*255.+.5); vec2 w = min(fwidth(vU), vec2(.5)), p = fract(vU), id = floor(vU);
@@ -188,8 +188,8 @@ vec3 citySurface(){
   if (t == 34.) cityGlow += vec3(1.,.74,.35)*2.*uGlow;
   if (t != 4. && t != 20. && t != 33.) c = mix(c, vec3(dot(c, vec3(.3,.59,.11))), .14);
   float in1 = near ? uNear*smoothstep(0.,5.,min(96.-abs(vW.x), 112.-abs(vW.z))) : 0.;
-  if (vNw.y > .9 && vW.y < .5) { float s = texture2D(uShade, vec2(vW.x/uSpan+.5, .5-vW.z/uSpan)).r; c *= mix(vec3(1.), vec3(.60,.61,.70), s*(1.-in1)); }
-  if (in1 > .01) { citySun = 1.-citySunAt(vW)*in1; if (vNw.y < .5) c *= mix(1., mix(.76,1.,smoothstep(-.1,1.1,vW.y)), in1); }
+  if (vNw.y > .9 && vW.y < .5) { float s = texture2D(uShade, vec2(vW.x/uSpan+.5, .5-vW.z/uSpan)).r; c *= mix(vec3(1.), vec3(.60,.61,.70), s*(1.-in1)*(1.-.65*max(uGlow,uRain))); }
+  if (in1 > .01) { citySun = 1.-citySunAt(vW)*in1*(1.-.58*max(uGlow,uRain)); if (vNw.y < .5) c *= mix(1., mix(.76,1.,smoothstep(-.1,1.1,vW.y)), in1); }
   return c;
 }`;
 
@@ -252,17 +252,18 @@ export function cityMaterial(U, move, { close = false, fade = null, soft = false
 export function cityShadow(U, y = -0.055) {
   const m = new THREE.ShaderMaterial({
     transparent: true, side: THREE.DoubleSide, depthFunc: THREE.LessDepth, defines: { MOVE: 1, CLOSE: 1 }, uniforms: { ...U, uPlane: { value: new THREE.Vector4() }, uView: { value: new THREE.Vector4() } },
-    vertexShader: `${VERT.replace('varying vec4 vC; varying vec2 vU; varying vec3 vW; varying vec3 vNw;', 'varying vec2 vG;')} void main(){ vLife = 1.; vTint = iC; vSkin = 0.; ${MOVE} vec3 q = position*mS; vec2 p = mW+vec2(mD.x*q.x-mD.y*q.z, mD.y*q.x+mD.x*q.z)+vec2(${SUN[0].toFixed(5)},${SUN[1].toFixed(5)})*max(0., q.y); vG = p; gl_Position = projectionMatrix*viewMatrix*vec4(p.x, ${y.toFixed(3)}, p.y, 1.); if (mS < .05) gl_Position = vec4(3.,3.,3.,1.); }`,
+    vertexShader: `uniform vec2 uCast; ${VERT.replace('varying vec4 vC; varying vec2 vU; varying vec3 vW; varying vec3 vNw;', 'varying vec2 vG;')} void main(){ vLife = 1.; vTint = iC; vSkin = 0.; ${MOVE} vec3 q = position*mS; vec2 p = mW+vec2(mD.x*q.x-mD.y*q.z, mD.y*q.x+mD.x*q.z)+uCast*max(0., q.y); vG = p; gl_Position = projectionMatrix*viewMatrix*vec4(p.x, ${y.toFixed(3)}, p.y, 1.); if (mS < .05) gl_Position = vec4(3.,3.,3.,1.); }`,
     fragmentShader: `uniform vec4 uPlane, uView; uniform sampler2D uSun; varying vec2 vG; void main(){ vec2 n = (gl_FragCoord.xy-uView.xy)/uView.zw*2.-1.; gl_FragDepth = clamp(-(uPlane.x*n.x+uPlane.y*n.y+uPlane.w)/uPlane.z*.5+.5, 0., 1.); float h = texture2D(uSun, vec2(vG.x/192.+.5, .5-vG.y/224.)).r; gl_FragColor = vec4(.03,.055,.075, .44*(1.-smoothstep(.2,.5,h*h*36.))); }`,
   });
   const pl = new THREE.Vector4(), pm = new THREE.Matrix4(); m.userData.plane = (r, cam) => { pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).invert().transpose(); pl.set(0, 1, 0, -y).applyMatrix4(pm); m.uniforms.uPlane.value.copy(pl); r.getCurrentViewport(m.uniforms.uView.value); m.uniformsNeedUpdate = true; }; return m;
 }
 
 /** Quem faz sombra no anel de perto, visto de cima e escorrido na direção do sol: cada ponto do chão guarda a maior altura que passa por ele. */
-export function shadeCaster() {
+export function shadeCaster(uCast = { value: new THREE.Vector2(...SUN) }) {
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, fog: false, toneMapped: false,
-    vertexShader: `attribute vec4 aCol; varying float vH; void main(){ float t = floor(aCol.a*255.+.5); vH = min(position.y, 26.); vec2 p = position.xz+vec2(${SUN[0].toFixed(5)},${SUN[1].toFixed(5)})*max(vH,0.); gl_Position = vec4(p.x/96., -p.y/112., 0., 1.); if ((normal.y > .9 && position.y < .3) || t == ${'${T.WIRE}'}. || position.y < -3.) gl_Position = vec4(3., 3., 3., 1.); }`.replace('${T.WIRE}', T.WIRE),
+    uniforms: { uCast },
+    vertexShader: `uniform vec2 uCast; attribute vec4 aCol; varying float vH; void main(){ float t = floor(aCol.a*255.+.5); vH = min(position.y, 26.); vec2 p = position.xz+uCast*max(vH,0.); gl_Position = vec4(p.x/96., -p.y/112., 0., 1.); if ((normal.y > .9 && position.y < .3) || t == ${'${T.WIRE}'}. || position.y < -3.) gl_Position = vec4(3., 3., 3., 1.); }`.replace('${T.WIRE}', T.WIRE),
     fragmentShader: 'varying float vH; void main(){ gl_FragColor = vec4(sqrt(clamp(vH, 0., 36.)/36.)); }',
   });
 }

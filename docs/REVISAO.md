@@ -32,9 +32,11 @@ Depois de uma rodada, abra o rosto do auxiliar → Aprender jogando → A primei
 
 Em Elenco, troquei o goleiro e, logo depois, um defensor. Esperava dois avisos inteiros e a possibilidade de desfazer a primeira troca. Em 416 × 537, 932 × 640 e 1280 × 800, os dois avisos couberam na tela. Em cada botão de 108 × 44 px, conferi o centro e quatro pontos ao redor. Todos estavam livres. Toquei no primeiro Desfazer nos tamanhos de celular e cliquei nele no computador. Nos três casos voltaram os onze titulares que estavam em campo antes das duas trocas. Mantive o CSS existente.
 
-### 7. Clima e cidade
+### 7. Poste, sombra do bairro e irrigação
 
-A iluminação dos postes chegou com o PR 4. Faltam conferir a sombra da cidade e a irrigação com chuva.
+Em `dev/cidade.html`, nível 3, fixei a câmera e alternei entre 8h, 12h, 17h e 20h. A luz dos postes já tinha sido tratada no PR 4. O mapa de sombras continuava idêntico o dia inteiro, com a projeção de prédios e copas presa a uma direção. Agora os dois mapas de sombra e a projeção de quem circula usam a direção do sol. A cidade guarda os contornos para atualizar a textura só quando o ângulo muda o bastante. A amostra de pixels do mapa teve quatro assinaturas distintas. No gramado, o irrigador continuava visível sob chuva. Agora desaparece com garoa, chuva forte e temporal e reaparece com o campo seco. Conferi o bairro e o campo em 416 × 537, 932 × 640 e 1280 × 800.
+
+![Manhã e fim de tarde no bairro. Irrigação com sol e desligada no temporal](evidencias/6-sol.webp)
 
 ### 8. Liga, Relação, Contrato e Finanças
 
@@ -54,6 +56,32 @@ Para reproduzir os casos raros, usei uma cópia local do save de início, com os
 ![Favorito, crise, punição, empréstimo, embargo e efeito de conversa](evidencias/6-liga.webp)
 
 ![Avisos e patrocínio com a tela aberta e no computador](evidencias/6-desfazer.webp)
+
+## Qualidade Ultra opcional
+
+A pedido do Igor, esta revisão inclui materiais de cenário, estádio e bola. As pessoas mantêm o visual da versão que entrou na revisão. Não há mudanças nos lances, resultados ou formato do save.
+
+Em Ajustes → Qualidade gráfica, Ultra mantém a geometria geral da Alta e habilita acabamentos específicos. A nitidez é independente. Recomendo começar em Automática no celular. A medição de quadros nunca escolhe Ultra sozinha. Para comparar sem gravar a preferência, use `?qualidade=ultra` ou `?qualidade=alta`. Em três larguras escolhi Alta, Ultra, Automática, Média, Baixa e Ultra, recarreguei e confirmei o valor salvo. Nenhum rótulo cortou.
+
+![Controle de qualidade em 416, 932 e 1280](evidencias/6-ultra.webp)
+
+### Campo do clube e da partida
+
+O enquadramento alto mostrava faixas de cor chapada e o gramado só ganhava textura no chão. O Ultra usa o mesmo mapa de 256 × 256 nas duas distâncias. A variação de cor acompanha o corte, a compactação da terra perto do gol e a secagem irregular da grama. Com chuva há escurecimento e reflexo mais visível quando a câmera está baixa. À noite os refletores criam zonas de luz cruzada.
+
+Na bancada comparei Alta e Ultra nos níveis 0, 1 e 5, de longe a seco e com chuva e de perto a seco, em 932 × 640. Nos 18 quadros a troca de material conservou triângulos e chamadas. No nível 5, o campo isolado ficou em 460 triângulos em uma chamada de longe e 23.234 em duas de perto. O Ultra usa a textura também à distância, com mais cálculos por pixel.
+
+![Alta à esquerda e Ultra à direita. Terrão, várzea, campo grande e vista do chão](evidencias/6-relva.webp)
+
+### Bola na qualidade Ultra
+
+Em `dev/anim-jogo.html?manual&escala=real&qualidade=ultra`, a bancada usa a classe do jogo, duas luzes direcionais, luz do céu e a ajuda da câmera de TV. Foram comparados os mesmos ângulos em 416 × 537, 932 × 640 e 1280 × 800, mais o plano médio e iluminação noturna simulada em 416 × 537. Antes, linhas do fundo atravessavam o centro dos gomos. O Ultra fecha a malha, com as duas faces dividindo cada borda em três partes. Preserva os 12 pentágonos e 20 hexágonos. De perto aparecem couro granulado, relevo de luz nas costuras, pesponto, uma válvula e um filete de cobre nos gomos azul-escuros. A sombra acompanha a direção da luz mesmo com a bola apoiada. De longe somem os detalhes finos e a bola clareia. Na imagem de TV em 416 × 537, a média ponderada dos canais de cor nos 4 × 4 pixels centrais da bola passou de 155 para 235 na escala de 0 a 255, sem mudar o diâmetro ou o anel da TV.
+
+Bola e duas sombras em Chromium com SwiftShader deram 3 chamadas WebGL e 1.624 triângulos em cada versão em todos os planos. Não há textura nova. Os dados da geometria da esfera caíram de 4.860 para 1.800 vértices e de 174.960 para 74.520 bytes, contando os índices, 57% a menos. Arestas sem par passaram de 540 para zero. O cálculo de luz por pixel é mais elaborado no Ultra. Estas medidas isolam a bola e não estimam o tempo de quadro no celular.
+
+Em 15.750 atualizações nos três raios do jogo, trocando entre cinco níveis, os centros e realces da malha coincidiram com os da versão anterior. Giro e sombras normais também coincidiram antes de ligar o Ultra. Em 45 ensaios de rolamento, cada circunferência percorrida deu uma volta completa na qualidade Ultra, de 24 a 120 quadros por segundo. `node tools/integ/prova-bola.mjs .` terminou o intervalo e o apito final nas duas configurações. A bola ficou imóvel na mão em ambas. Ao recolocá-la na marca a versão anterior mantinha uma rotação residual em 57 quadros da prova. O Ultra desconta o último ajuste da mão e registra zero. O diretor, a física, o tempo e o comportamento dos atletas ficaram intactos.
+
+![Bola de perto na versão anterior e no Ultra](evidencias/6-bola.webp)
 
 ## Em andamento
 
