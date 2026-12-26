@@ -87,3 +87,12 @@ A primeira sondagem teve 43 a 44 chamadas na base e 50 a 52 na candidata. No ní
 | Ouvintes | 146 → 144 | 176 → 176 |
 
 As contagens iniciais foram maiores na candidata e ficaram estáveis ao repetir a mesma rodada. O aumento de memória JavaScript foi semelhante nas duas versões. Para distinguir caches de retenção é preciso examinar os objetos que ficaram alcançáveis. A medição não prova ausência de vazamento.
+
+### Ensaio curto após a carga do cenário
+
+| Estádio | CPU antes | CPU agora | Triângulos antes | Triângulos agora |
+| --- | ---: | ---: | ---: | ---: |
+| 5 | 6,50 ms | 9,35 ms | 225.596 | 149.407 |
+| 6 | 7,05 ms | 6,25 ms | 245.365 | 160.434 |
+
+O ensaio curto com chuva confirmada reduziu a geometria nos dois estádios, mas registrou mais CPU no nível 5. No nível 5, os lotes da candidata variaram de 6,58 a 23,89 ms. O tempo de CPU ainda precisa de comparação sustentada. O PR #1 segue separado. Não há confirmação de 60 FPS no aparelho.
