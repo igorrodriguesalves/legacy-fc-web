@@ -74,6 +74,10 @@ Na candidata congelada, na manhã de 26/12/2026 (WebGL por software, Chrome sem 
 - Som no alto-falante: o teste confere que toca, não se soa bem.
 - Cerimônias de título e de acesso dentro de uma partida jogada no navegador com a cena.
 
+## Beta de 26/12/2026
+
+O [relatório visual](docs/ESTADIO-VIVO.md) traz a iluminação da transmissão, as 19 finalizações, as reações por setor, o teste de atualização sem rede e um roteiro para os quatro participantes do beta. A [auditoria da evolução](docs/EVOLUCAO.md) registra o bônus da academia, a reposição de vagas na virada e o aviso de prazo no Mercado. A mentoria segue o calendário de treino.
+
 ## Pendências conhecidas
 
 A revisão de 26/12 está em [docs/REVISAO.md](docs/REVISAO.md), com as oito pendências, três temporadas, seis partidas completas, 32 cenários de interface e a conferência em 416 × 537, 932 × 640 e 1280 × 800. A qualidade Ultra é manual. Faltam a medição no celular físico e a audição no aparelho.

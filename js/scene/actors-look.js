@@ -65,6 +65,7 @@ export class Look {
   constructor(rig, mesh) {
     this.rig = rig; const n = Math.max(1, rig.count), M = nearModel(), T = this.tHair = new THREE.DataTexture(M.hair, M.width, M.rows, THREE.RGBAFormat, THREE.FloatType); T.needsUpdate = true; this.tNum = numbersTexture(); this.names = new NameAtlas(); this.sun = new THREE.Vector3();
     const U = this.U = { tBone: rig.U.tBone, tLook: rig.U.tLook, tSponsor: rig.U.tSponsor, uTime: rig.U.uTime, uSun: rig.U.uSun, uAlpha: rig.U.uAlpha, tHair: { value: T }, tNum: { value: this.tNum }, tName: { value: this.names.tex }, uPiv: { value: pivots() }, uSunL: { value: this.sun } };
+    if (rig.banks) U.uBanks = rig.banks;
     this.mNear = lookMat(U, true); this.mFar = lookMat(U, false); this.geo = [0, 1, 2].map((k) => nearGeo(k, n)); this.cast = [nearGeo(3, n), nearGeo(2, n)]; this.mCast = this.cast.map(() => castMat(U)); this.mCon = contactMat(U); this.gCon = contactGeo(n);
     this.mesh = this.geo.map((g, k) => { const m = mesh(g, k < 2 ? this.mNear : this.mFar, 0, ['corpo-heroi', 'corpo-medio', 'corpo'][k]); m.receiveShadow = true; return m; });
     this.shade = this.cast.map((g, k) => { const m = mesh(g, this.mCast[k], 2, k ? 'sombra-perto' : 'sombra'); m.onBeforeRender = (r, s, c) => shadowPlane(r, c, m); return m; }); this.con = mesh(this.gCon, this.mCon, 1, 'contato');

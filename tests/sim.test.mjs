@@ -443,6 +443,29 @@ test('obras: custo, prazo, efeito e recusas', () => {
   assert.deepEqual(sim.listBuildings(s).map((b) => b.id), sim.BUILDING_IDS);
 });
 
+test('academia anuncia o mesmo bônus de energia que o reserva recupera na semana', () => {
+  const jogo = start('evolucao-controle');
+  assert.equal(sim.startMatch(jogo).ok, true);
+  while (!jogo.match.finished) sim.stepMatch(jogo);
+  const reserva = sim.playerById(jogo, jogo.match.bench[0]);
+  assert.ok(reserva);
+  reserva.energy = 50;   // longe do teto e sem gasto de energia em campo
+  reserva.traits = [];
+  let basica;
+  const max = sim.buildingInfo(jogo, 'gym').maxLevel;
+  for (let nivel = 0; nivel <= max; nivel++) {
+    const s = clone(jogo);
+    s.buildings.gym.level = nivel;
+    assert.equal(sim.finishMatch(s).ok, true);
+    const energia = sim.playerById(s, reserva.id).energy;
+    if (nivel === 0) basica = energia;
+    else {
+      const efeito = sim.buildingInfo(s, 'gym').effectText;
+      assert.equal(Number(efeito.match(/\+(\d+)/)?.[1]), energia - basica, efeito);
+    }
+  }
+});
+
 test('campo de treino, academia e médico mudam a simulação', () => {
   const run = (id, level, measure) => {
     let total = 0;
@@ -459,6 +482,25 @@ test('campo de treino, academia e médico mudam a simulação', () => {
   assert.ok(run('pitch', 3, force) > run('pitch', 0, force));
   assert.ok(run('gym', 3, energy) > run('gym', 0, energy));
   assert.ok(run('medical', 3, weeksOut) < run('medical', 0, weeksOut));
+});
+
+test('mercado mostra o prazo que o reforço assina, mesmo na temporada encerrada', () => {
+  const fim = start('prazo-do-reforco');
+  playSeason(fim);
+  for (const [age, seasons] of [[30, 3], [31, 2], [32, 2], [33, 1]]) {
+    const s = clone(fim);
+    const [oferta] = s.market.listings;
+    oferta.player.age = age;
+    oferta.player.contract.seasons = 4 - seasons;
+    s.club.money = oferta.price;
+    const antes = clone(s);
+    assert.equal(sim.signingSeasons(oferta.player), seasons);
+    assert.deepEqual(s, antes);
+    const compra = sim.buyPlayer(s, oferta.id);
+    assert.equal(compra.ok, true);
+    assert.equal(compra.player.contract.seasons, seasons);
+    assert.equal(s.club.money, 0);
+  }
 });
 
 test('mercado: compra, venda e limites', () => {

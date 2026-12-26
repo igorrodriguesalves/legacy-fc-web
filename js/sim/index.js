@@ -11,7 +11,7 @@ export { listBuildings, buildingInfo, upgradeBuilding } from './buildings.js';
 export { stadiumCapacity, weeklyForecast, setTicketPrice, priceLimits, refPrice } from './economy.js';
 export { pitchSlots, subPreview, subAdvice, rotationAdvice, bands, autoSubs, setAutoSubs } from './swaps.js';
 export { lineupIssues, lineupProblems, availablePlayers, squadLimits, setFormation, setStarter, autoLineup, setMentality, slotPositions } from './lineup.js';
-export { buyPlayer, sellPlayer, sellPrice } from './market.js';
+export { buyPlayer, sellPlayer, sellPrice, signingSeasons } from './market.js';
 export { resolveEvent } from './events.js';
 export { startMatch, stepMatch, substitute } from './match.js';
 export { finishMatch, quickSim } from './week.js';

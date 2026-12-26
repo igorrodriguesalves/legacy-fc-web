@@ -61,6 +61,12 @@ export function createSky(o) {
     D.uWind.value.set(reduced ? 0 : .002 + .009*P.wind, reduced ? 0 : .001 + .004*P.wind);
     D.uNight.value = r.night; if (r.night < 0.5) D.uSunDir.value.copy(sun.position).normalize(); D.uSunCol.value.set(...r.sun.color);
     if (world.fog?.color) col(world.fog.color, r.fog.color); fogK = r.fog.k; U.night.value = r.night; U.glow.value = r.glow; U.wet.value = r.wet;
+    // A luz das torres e o deslocamento das nuvens acompanham a transição de horário.
+    if (U.banks) {
+      U.banks.value = quality.ultra && lit && inside ? r.lamps : 0;
+      U.cloud.value = r.cloud;
+      U.drift.value = reduced ? 0 : .002 + .009 * P.wind;
+    }
     // Estádio: refletores, poças de luz, placas, manto do nível 6 e gramado molhado são dele; aqui só se diz a hora e a chuva.
     const k = Math.max(r.night, r.lamps), key = `${Math.round(k * 50)}|${Math.round(r.wet * 25)}|${inside}`; if (st && (st !== last || key !== lightKey)) { last = st; lightKey = key; try { const q = st.setLight?.({ hour: lampHour(k), rain: r.wet, inside }); if (q && q.lit !== lit) { lit = q.lit; P = read(); target = recipe(P); settled = false; } } catch (e) { console.warn('Céu: o estádio não acendeu.', e?.message || e); } }
     if (lamps.set(r.lamps, st, SKY_KEYS.raiz && !lit && (P?.level ?? 3) < 2 && r.night > 0.1 ? P.level : -1)) o.shadow?.();      // a gambiarra da várzea só sobe com a noite chegando, nunca numa tarde de chuva
@@ -96,7 +102,7 @@ export function createSky(o) {
     info: () => (P ? { mode, pref: skyPref.mode, hour: +P.hour.toFixed(2), kind: P.kind, wet: P.wet, night: +(shown?.night ?? 0).toFixed(2), lamps: +(shown?.lamps ?? 0).toFixed(2), rain: +(shown?.rain ?? 0).toFixed(2), lit, forced: !!forced, settled, table: !!SIM } : null),
     dispose() {
       if (dead) return; dead = true; offPref(); offQ(); sun.color.copy(day.sunC); sun.intensity = day.sunI; sun.position.copy(day.sunP); hemi.color.copy(day.hs); hemi.groundColor.copy(day.hg); hemi.intensity = day.hi; rim.color.copy(day.rc); rim.intensity = day.ri;
-      if (cityDome) cityDome.visible = true; if (!world.background) world.background = day.bg; if (world.fog?.color && day.fog) world.fog.color.copy(day.fog); U.night.value = U.glow.value = U.wet.value = 0; U.citySun = [68 / 84, -74 / 84];
+      if (cityDome) cityDome.visible = true; if (!world.background) world.background = day.bg; if (world.fog?.color && day.fog) world.fog.color.copy(day.fog); U.night.value = U.glow.value = U.wet.value = 0; if (U.banks) U.banks.value = U.drift.value = U.cloud.value = 0; U.citySun = [68 / 84, -74 / 84];
       try { const st = o.getStadium?.(); st?.setLight?.({ hour: 13, rain: 0 }); st?.lens?.turf?.userData.sun?.set(0.81, -0.88); const m = o.getMatch?.(); m?.actors?.setSun?.(0.81, -0.88, 0.36); m?.actors?.setWet?.(0); const lf = o.getLife?.(); lf?.setSun?.(0.81, -0.88, 0.36); lf?.setWet?.(0); if (m?.ballMesh?.sunDir) m.ballMesh.sunDir = [0.81, -0.88]; } catch { /* já está de dia */ }
       lamps.dispose(); rain.dispose(); dome.dispose(); o.shadow?.();
     },

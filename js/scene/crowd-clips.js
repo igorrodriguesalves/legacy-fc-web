@@ -380,6 +380,22 @@ clip('lost-count', { dur: 2.44, once: 1 }, (p, u) => {
     .T(8*a - 6*b).H(19*a - 9*b, 12*a + 10*w(u, 4)*b).mouth(.85*b);
 });
 
+// Do peito até acima da cabeça. Abre os cotovelos e leva o tecido para a frente ao passar pelo rosto.
+function liftScarf(p, h, tilt) {
+  const y = 1.34 + .57*h, z = .32 - .24*h + .56*h*(1-h);
+  return p.L(.38, y + tilt, z, .58).R(.38, y - tilt, z, .58).T(8 - 12*h, tilt*36).H(-7, tilt*39).mouth(.33 + .63*h);
+}
+clip('scarf-call', { beats: 4, item: ITEM.scarf }, (p, u) => {
+  const k = hump(u, .015, .58, .18);
+  liftScarf(p, k, .073*w(u)).crouch(10*(1-k)).root(0, .035*w(u));
+});
+clip('scarf-echo', { dur: 2.55, once: 1, item: ITEM.scarf }, (p, u) => {
+  const k = hump(u, .03, .33, .12) + hump(u, .43, .99, .17);
+  liftScarf(p, k, .064*w(u, 2));
+  if (u < .33) p.hop(u/.33, .16);
+  else p.crouch(-hop(1) * 46 * (1 - up(u, .33, .42)));
+});
+
 export const NAMES = Object.keys(F);
 export const ID = Object.fromEntries(NAMES.map((n, i) => [n, i]));
 /** Ficha de cada gesto: { dur (s) ou beats, once, sit, item }. `k` é a velocidade que o shader entende: laço livre (0 a 100), preso à batida (100 + laços por batida) ou uma vez só (negativa). */
