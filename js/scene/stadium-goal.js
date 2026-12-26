@@ -5,6 +5,7 @@ import { C, rng } from './geo.js';
 import { MAQUETE } from './scale.js';
 import { STEEL } from './props.js';
 import { beam } from './stadium-kit.js';
+import { onQuality, quality } from './quality.js';
 
 const PI = Math.PI;
 export const GOAL = MAQUETE.goal;                  // o gol da MAQUETE: meia-largura a, altura h, base y, fundo em cima t, fundo embaixo d, raio da trave r. O da partida é CAMPO.goal (scale.js)
@@ -19,7 +20,9 @@ export class Tubes {
     const put = (v) => { this.p.push(...v[0]); this.n.push(...v[1]); this.c.push(...v[2]); }; for (let i = 0; i < N - 1; i++) for (let j = 0; j < seg; j++) { const A = R[i][j], B = R[i][j + 1], D = R[i + 1][j + 1], E = R[i + 1][j]; put(A); put(B); put(D); put(A); put(D); put(E); }
     if (cap) for (const [i, s] of [[0, -1], [N - 1, 1]]) { const m = [T[i].x * s, T[i].y * s, T[i].z * s], o = [[V[i].x, V[i].y, V[i].z], m, R[i][0][2]]; for (let j = 0; j < seg; j++) { put(o); put([R[i][j + (s < 0 ? 1 : 0)][0], m, R[i][j][2]]); put([R[i][j + (s < 0 ? 0 : 1)][0], m, R[i][j][2]]); } } return this;
   }
-  mesh(mat, cast = false) { if (!this.p.length) return null; const g = new THREE.BufferGeometry(); for (const [n, a] of [['position', this.p], ['normal', this.n], ['color', this.c]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, 3)); const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = true; m.name = 'tubos'; return m; }
+  mesh(mat, cast = false) { if (!this.p.length) return null; const g = new THREE.BufferGeometry(); for (const [n, a] of [['position', this.p], ['normal', this.n], ['color', this.c]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, 3)); const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = true; m.name = 'tubos';
+    if (this.posts) g.addEventListener('dispose', finishGoal([m], enamel));
+    return m; }
 }
 
 // ---- De cima
@@ -33,6 +36,7 @@ const BACK = [null, 'stay', 'stay', 'pole', 'pole', 'pole', 'pole'];
 const RUST = ['#7d4a2c', '#94592f', '#6a4431'];
 /** Traves de perto, com pintura descascada na várzea. */
 export function nearFrame(T, s, lv, c1, U = MAQUETE) {
+  if (U.real) T.posts = true;
   const { a, h, y, t, d } = U.goal, back = BACK[lv], x0 = s * U.a, r = U.real ? U.goal.r : lv === 1 ? 0.072 : 0.078, top = y + h, W = (x, yy, z) => [x0 + s * x, yy, z], P = [], e = 0.055, step = lv === 1 ? 0.11 : 9, add = (A, B) => { const n = Math.max(1, Math.round(Math.hypot(A[1] - B[1], A[2] - B[2]) / step)); for (let i = 0; i < n; i++) P.push(A.map((v, k) => v + (B[k] - v) * i / n)); };
   add(W(0, 0.02, -a), W(0, top - e, -a)); add(W(0, top - e, -a), W(0, top - e * 0.3, -a + e * 0.3)); add(W(0, top - e * 0.3, -a + e * 0.3), W(0, top, -a + e)); add(W(0, top, -a + e), W(0, top, a - e)); add(W(0, top, a - e), W(0, top - e * 0.3, a - e * 0.3)); add(W(0, top - e * 0.3, a - e * 0.3), W(0, top - e, a)); add(W(0, top - e, a), W(0, 0.02, a)); P.push(W(0, 0.02, a));
   const R = T.rand, old = new Map(), white = [0.93, 0.93, 0.9], peel = (l, q, i) => { const j = Math.round(q / (PI * 2) * 14) % 14, k = `${i}|${j}`; if (!old.has(k)) { const near = P[i][1] < 0.45 ? 0.36 : 0.13, up = old.get(`${i - 1}|${j}`), side = old.get(`${i}|${(j + 13) % 14}`), stay = (up?.rust || side?.rust) ? 0.3 : 0; old.set(k, { rust: R() < near * 0.45 + stay, t: R() }); } const o = old.get(k); return o.rust ? RUST[Math.floor(o.t * 3)] : white.map((v) => v * (0.86 + o.t * 0.12)); };
@@ -51,4 +55,65 @@ export function logFrame(T, s, U = MAQUETE) {
   const log = (A, B, r0, r1, bow) => { const n = 13, P = Array.from({ length: n + 1 }, (_, i) => { const u = i / n, k = Math.sin(u * PI) * bow; return W(A[0] + (B[0] - A[0]) * u + k * 0.4, A[1] + (B[1] - A[1]) * u + (Math.abs(A[1] - B[1]) < 1 ? -k : 0), A[2] + (B[2] - A[2]) * u + (Math.abs(A[1] - B[1]) < 1 ? 0 : k)); }), knob = Array.from({ length: n + 1 }, () => R()); T.run(P, (l, i) => (r0 + (r1 - r0) * i / n) * (0.93 + knob[i] * 0.17), (l, q, i) => bark[(Math.round(q * 2.2) * 3 + (i >> 2) + Math.floor(knob[i] * 2)) % 5], 11); };
   const L = [wonky * 0.2, h, -a + wonky * 0.15], Q = [-wonky * 0.15, h - wonky * 0.12, a + wonky * 0.2]; log([0, -0.05, -a], [L[0], L[1] + 0.12, L[2]], 0.1, 0.08, 0.05); log([0, -0.05, a], [Q[0], Q[1] + 0.1, Q[2]], 0.095, 0.082, -0.06); log([L[0] - 0.12, L[1], L[2] - 0.28], [Q[0] - 0.12, Q[1], Q[2] + 0.3], 0.085, 0.07, 0.05);
   for (const E of [L, Q]) for (let i = 0; i < 5; i++) { const k = (i - 2) * 0.028, t = i % 2 ? 1 : -1; T.run([W(E[0] - 0.24, E[1] - 0.05 * t + k, E[2] - 0.09), W(E[0] - 0.02, E[1] + k, E[2] - 0.115), W(E[0] + 0.12, E[1] + 0.04 * t + k, E[2]), W(E[0] - 0.02, E[1] - k, E[2] + 0.115), W(E[0] - 0.24, E[1] + 0.05 * t + k, E[2] + 0.09)], 0.012, '#d9c9a0', 5, false); }
+}
+
+// Um material por par de traves. O detalhe só nasce no Ultra e sai junto com o gol.
+function finishGoal(meshes, build) {
+  const base = meshes[0].material;
+  let mat;
+  const reset = () => {
+    if (!mat) return;
+    for (const mesh of meshes) mesh.material = base;
+    mat.map?.dispose(); mat.dispose(); mat = null;
+  };
+  const set = () => {
+    if (!quality.ultra) { reset(); return; }
+    if (mat) return;
+    mat = build(base);
+    for (const mesh of meshes) mesh.material = mat;
+  };
+  set(); const off = onQuality(set);
+  return () => { off(); reset(); };
+}
+
+function enamel() {
+  const m = new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, shininess: 46, specular: 0x878c8e });
+  m.onBeforeCompile = s => {
+    s.vertexShader = s.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
+      vColor.rgb *= mix(vec3(.52,.55,.45),vec3(1.),smoothstep(.05,.34,position.y));`);
+  };
+  return m;
+}
+
+/** Malha tramada. Oito pontas da repetição fecham nos mesmos nós. A rede da
+ * transmissão usa uma célula por UV e a animada usa quatro. Mantemos as duas escalas. */
+export function finishNet(meshes, fine = false) {
+  if (!meshes.length) return () => {};
+  return finishGoal(meshes, base => {
+    const c = document.createElement('canvas'); c.width = c.height = 512;
+    const g = c.getContext('2d');
+    const point = (i, j) => [i * 128 + 4 * Math.sin(j * PI / 2), j * 128 + 5 * Math.sin(i * PI / 2)];
+    g.lineCap = 'round';
+    for (const [d, w, color] of [[2,15,'#899aa4'], [0,12,'#f2f5ec'], [-3,5,'#ffffff']]) {
+      g.strokeStyle = color; g.lineWidth = w; g.beginPath();
+      for (let i = 0; i <= 4; i++) for (let j = -1; j <= 4; j++) {
+        const [x,y] = point(i,j), [xx,yy] = point(i,j+1);
+        g.moveTo(x+d,y); g.quadraticCurveTo((x+xx)/2+d-2,(y+yy)/2,xx+d,yy);
+        const [u,v] = point(j,i), [uu,vv] = point(j+1,i);
+        g.moveTo(u,v+d); g.quadraticCurveTo((u+uu)/2,(v+vv)/2+d+5,uu,vv+d);
+      }
+      g.stroke();
+    }
+    for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
+      const [x,y] = point(i,j);
+      for (const [d, r, color] of [[1,14,'#93a5af'],[-2,12,'#fffef9']]) {
+        g.fillStyle = color; g.beginPath(); g.ellipse(x+d,y+d,r,r*.81,(i+j)%2 ? .7 : -.7,0,2*PI); g.fill();
+      }
+    }
+    const m = base.clone(), tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    if (!fine) tex.repeat.set(.25, .25);
+    tex.anisotropy = 8; m.map = tex; m.opacity = fine ? .98 : .83;
+    return m;
+  });
 }

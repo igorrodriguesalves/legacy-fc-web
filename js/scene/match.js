@@ -121,7 +121,9 @@ export class Match {
   }
   /** Arquibancada no lance decisivo (contrato 20.3) e o foguetório na boca do túnel. Pênalti visto de cima não tem keyplay: a espera e a batida saem daqui. */
   stands(c) {
-    const A = this.atmo, ev = this.cur?.ev, pen = /^penalty/.test(ev?.kind || ''), t = ev?.side === 'away' ? 1 : 0, say = (phase) => A.cue('keyplay', { kind: 'penalty', phase, side: t ? 'away' : 'home', x: this.D.dir(t) }); if (!A) return; if (c.type === 'keyplay') { if (this.cur) this.cur.keyed = true; A.cue('keyplay', c); } else if (c.type === 'cutscene' && c.on && c.name === 'entrance') A.cue('salute');
+    const A = this.atmo, ev = this.cur?.ev, pen = /^penalty/.test(ev?.kind || ''), t = ev?.side === 'away' ? 1 : 0, say = (phase) => A.cue('keyplay', { kind: 'penalty', phase, side: t ? 'away' : 'home', x: this.D.dir(t) }); if (!A) return;
+    if (c.type === 'incident') A.cue('incident', c);
+    if (c.type === 'keyplay') { if (this.cur) this.cur.keyed = true; A.cue('keyplay', c); } else if (c.type === 'cutscene' && c.on && c.name === 'entrance') A.cue('salute');
     else if (pen && !this.cur.keyed) { if (c.type === 'foul') { this.cur.spot = 1; say('setup'); } else if (this.cur.spot && c.type === 'whistle' && c.kind === 'start') { this.cur.spot = 2; say('run'); } else if (this.cur.spot === 2 && c.type === 'kick') { this.cur.spot = 0; say('strike'); } }
   }
   /** Setor da festa em coordenadas do gramado. */

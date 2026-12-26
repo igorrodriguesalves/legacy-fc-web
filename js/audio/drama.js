@@ -174,7 +174,7 @@ export class Drama {
     const t = final ? 1.3 : 0.12;
     play(t, 'pede-1', dir * 0.3, 0.22, 0.94);
     play(t + 0.28, 'zaga-1', -dir * 0.27, 0.21);
-    play(t + 0.74, 'toca-aqui', 0.12, 0.19, 0.72, 1300);
+    // O contato de camisa e a reação ao gandula vêm do gesto, inclusive quando muda a velocidade.
     play(t + 1.34, 'banco-1', dir * 0.56, 0.25, 0.92);
     if (short) return;
     for (let i = 0; i < (final ? 10 : 5); i++) {
@@ -188,7 +188,6 @@ export class Drama {
     if (final) {
       play(3.3, 'banco-1', -dir * 0.32, 0.2, 1.08);
       play(5, 'juiz-1', 0.1, 0.23);
-      if (m.people && e.taped('risada')) e.after(6, () => m.crowd('risada', { gain: 0.12, pan: -0.4 }), 'drama');
     }
   }
   /** Lance polêmico do juiz. favors: quem saiu ganhando. */

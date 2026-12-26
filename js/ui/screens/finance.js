@@ -1,6 +1,6 @@
 // Finanças: caixa, previsão da semana, receita por fonte, histórico em linha e a última semana detalhada.
 // Com a simulação comercial (contrato v1.3), a folha ganha os segmentos Patrocínios, Sócios e Negócios.
-import { h, s, icon, money, moneyFull, signed, openSheet, emptyState, weekLines } from '../kit.js';
+import { h, s, icon, money, moneyFull, signed, openSheet, emptyState, weekLines, ask } from '../kit.js';
 import { tipFor } from './guide.js';
 import { readySegments, segmentView, pendingOffers, creditCard } from './commercial.js';
 
@@ -115,12 +115,15 @@ function summaryView(ctx) {
   const f = ctx.sim.weeklyForecast(ctx.state);
   const history = finance.history;
   const after = club.money + f.net;
+  const debt = club.money < 0 ? ask(ctx, 'debtInfo') : null;
+  const embargo = debt?.steps.find((step) => step.id === 'embargo' && step.reached);
   const title = (t) => h('h3', { class: 'section-title' }, t);
   const mix = readySegments(ctx).length > 1 && mixCard(history, f);   // sem a simulação comercial, a folha fica como era
   const cash = [
     h('section', { class: 'cash' },
       h('strong', { class: ['cash__value num', club.money < 0 && 'is-bad'] }, moneyFull(club.money)),
-      h('p', { class: 'muted' }, club.money < 0 ? 'O clube está devendo.' : `Previsão para depois da próxima semana: ${moneyFull(after)}`)),
+      h('p', { class: 'muted' }, club.money < 0 ? debt?.text || 'O clube está devendo.' : `Previsão para depois da próxima semana: ${moneyFull(after)}`)),
+    embargo && h('p', { class: 'why' }, icon('triangle-alert', 17), h('span', null, h('strong', null, embargo.label + '. '), embargo.text)),
     h('div', { class: 'grid-2' },
       h('div', { class: 'card stat' }, h('span', { class: 'stat__label' }, icon('users', 15), 'Folha salarial'), h('strong', { class: 'stat__value' }, money(f.expense.wages)), h('span', { class: 'row__sub' }, 'por semana')),
       h('div', { class: 'card stat' }, h('span', { class: 'stat__label' }, icon(f.net < 0 ? 'trending-down' : 'trending-up', 15), 'Saldo previsto'), h('strong', { class: ['stat__value', f.net < 0 ? 'is-bad' : 'is-good'] }, signed(f.net)), h('span', { class: 'row__sub' }, 'na próxima semana'))),

@@ -213,6 +213,15 @@ export class MatchSound {
     this.last[key] = now;
     return false;
   }
+  // Em um lance de perto o diretor pode avisar tanto pelo contato físico quanto
+  // pela fase da câmera. As duas ordens compartilham um único som por contato.
+  closeHit(kind, pan) {
+    const { e } = this;
+    if (this.recent(kind === 'save' ? 'glove' : kind, kind === 'save' ? .4 : .07)) return;
+    if (kind === 'strike') e.play('batida-perto', { gain: .72, bus: 'close', pan, rate: .97 + this.r() * .06, send: .14 + this.echo });
+    if (kind === 'post') e.play('trave-perto', { gain: .6, bus: 'close', pan, send: .35 });
+    if (kind === 'save') e.play('luva', { gain: .62, bus: 'close', pan, send: .2 });
+  }
   cue(c) {
     if (this.closed || !c) return;
     const { e, echo } = this, x = clamp(Number(c.x) || 0, -1, 1), pan = x * 0.8;
@@ -220,23 +229,44 @@ export class MatchSound {
     switch (c.type) {
       case 'kick': {
         if (this.recent('kick', 0.05)) return;
-        const hard = pw > 0.62;
-        e.play(hard ? 'chute' : 'toque', { gain: hard ? lerp(0.32, 0.62, (pw - 0.62) / 0.38) : lerp(0.1, 0.36, pw / 0.62), rate: 0.94 + this.r() * 0.12, pan, send: 0.12 + 0.2 * this.wall + echo });
+        if (this.key.on && pw >= .55) return this.closeHit('strike', x * .25);
+        const hard = pw > .62;
+        const gain = hard ? lerp(.32, .62, (pw - .62) / .38) : lerp(.1, .36, pw / .62);
+        this.field.contact(hard ? 'chute' : 'toque', pan, gain, .12 + .2*this.wall + echo, .94 + this.r()*.12, hard);
         return;
       }
-      case 'header': e.play('cabecada', { gain: 0.36, pan, send: 0.2 + echo }); return;
-      case 'tackle': if (!this.recent('tackle', 0.15)) { e.play('dividida', { gain: 0.38, pan, send: 0.15 + echo }); this.field.tackle(pan); } return;
-      case 'bounce': if (!this.recent('bounce', 0.08)) e.play('quique', { gain: lerp(0.1, 0.24, c.power ?? 0.5), pan, rate: 0.95 + this.r() * 0.1, send: echo }); return;
-      case 'save': if (!this.recent('glove', 0.4)) e.play('luva', { gain: 0.5, pan, send: 0.25 + echo }); return;
-      case 'post': e.play('trave', { gain: 0.5, pan, send: 0.4 + echo * 0.5 }); return;
-      case 'net': if (!this.recent('net', 0.7)) { if (this.key.close) e.play('rede', { gain: 0.5, pan: pan * 0.4, bus: 'close', send: 0.1 + echo }); else e.play('rede', { gain: 0.4, pan, send: 0.1 + echo }); }; return;
+      case 'header': this.field.contact('cabecada', pan, .36, .2 + echo); return;
+      case 'escape':
+        if (this.people && !e.light && e.taped('risada') && !this.recent('escape', 1)) this.crowd('risada', { gain: .12, pan: -.4 });
+        return;
+      case 'tackle':
+        if (this.recent('tackle', .15)) return;
+        if (c.kind === 'shove') {
+          // Palma na camisa e a trava de quem recua. Sem som de chute nem grito de dor.
+          this.field.play('toca-aqui', { gain: .22, pan: pan*.6, rate: .72, lp: 1300 });
+          this.field.play('trava-2', { t: e.now + .13, gain: .13, pan: pan*.6 + .06, rate: .86 });
+        } else { this.field.contact('dividida', pan, .38, .15 + echo); this.field.tackle(pan); }
+        return;
+      case 'bounce': if (!this.recent('bounce', .08)) this.field.contact('quique', pan, lerp(.1, .24, c.power ?? .5), echo, .95 + this.r()*.1); return;
+      case 'save':
+      case 'post':
+        if (this.key.close) return this.closeHit(c.type, x * .25);
+        if (c.type === 'save' && !this.recent('glove', .4)) this.field.contact('luva', pan, .5, .25 + echo, 1, true);
+        if (c.type === 'post' && !this.recent('post', .07)) this.field.contact('trave', pan, .5, .4 + echo*.5, 1, true);
+        return;
+      case 'net':
+        if (!this.recent('net', .7)) {
+          if (this.key.close) e.play('rede', { gain: .5, pan: pan*.4, bus: 'close', send: .1 + echo });
+          else this.field.contact('rede', pan, .4, .1 + echo);
+        }
+        return;
       case 'whistle': this.whistle(c.kind); return;
       case 'attack': {
         const d = clamp(c.danger ?? 0.5) * (c.side === 'home' ? 1 : 0.6);
         this.pressed = c.side; this.danger = Math.max(this.danger, d); this.heat = clamp(this.heat + d * 0.05);
         return;
       }
-      case 'goal': if (!this.recent('goal' + c.side, 2.5)) this.goal(c.side); return;
+      case 'goal': if (!this.recent('goal' + c.side, 2.5)) this.goal(c.side, x); return;
       case 'near': if (!this.recent('near', 1.2)) this.near(c); return;
       case 'foul': this.complain(c); return;
       case 'card': this.lastCard = { side: c.side, at: e.now }; this.complain(c); this.cut.card(c.side); return;
@@ -247,7 +277,7 @@ export class MatchSound {
       case 'wipe': if (!this.recent('wipe', 0.25)) e.play('cortina', { gain: 0.13, rate: 0.95 + this.r() * 0.1 }); return;
       case 'clap': if (!this.recent('clap', 0.1)) e.play('toca-aqui', { gain: 0.2, pan, rate: 0.95 + this.r() * 0.1, send: 0.08 }); return;
       case 'replay': this.replay(!!c.on); return;
-      case 'view': this.field.set(Number(c.level) || 1); return;
+      case 'view': this.field.follow(Number(c.level) || 1); return;
       case 'keyplay': this.key.cue(c); return;
       case 'added': if (!this.recent('added', 3)) { e.front?.play('added'); this.group('ooh', { t: e.now + 0.7, gain: this.few ? 0.12 : 0.13, attack: 0.3 }); } return;
       case 'huddle': if (!this.recent('huddle', 3)) e.play('grito-roda', { gain: 0.3, bus: 'voice', send: 0.15 + echo }); return;
@@ -294,7 +324,7 @@ export class MatchSound {
     if (this.roaring && short < 1) this.roaring.fade(t + 11 * short, 0.9);
   }
 
-  goal(side) {
+  goal(side, x = 0) {
     const { e, size } = this, t = e.now, home = side === 'home', short = this.pace > 1 ? 1 / Math.sqrt(this.pace) : 1;
     e.cancel('fallback'); e.cancel('mood');
     this.danger = 0; this.stopped = false;
@@ -312,10 +342,10 @@ export class MatchSound {
       if (this.people > 0) {
         this.roar(lerp(0.09, 0.82, Math.sqrt(size)), { short });
         if (this.people > 62000) {                                                         // nível 6: a explosão vem em ondas, o anel de cima chega depois
-          this.crowd('gol-coro', { t: t + 0.55, gain: 0.34, rate: 0.9, pan: 0.5, lp: 2600, send: 0.3 }); this.crowd('gol-coro', { t: t + 1.7, gain: 0.32, rate: 0.96, pan: -0.5, lp: 3000, send: 0.3 });
+          this.crowd('gol-coro', { t: t + 0.55, gain: 0.34, rate: 0.9, pan: .5*x, lp: 2600, send: 0.3 }); this.crowd('gol-coro', { t: t + 1.7, gain: 0.32, rate: 0.96, pan: -.36*x, lp: 3000, send: 0.3 });
           this.crowd('gol-coro', { t: t + 3.4, gain: 0.3, rate: 0.86, lp: 2200, send: 0.3 });
         }
-        this.crowd(this.few ? 'gol-pouca' : 'gol-coro', { t: t + 0.05, gain: this.few ? 0.4 : 0.3 });
+        this.crowd(this.few ? 'gol-pouca' : 'gol-coro', { t: t + 0.05, pan: x*.26, gain: this.few ? 0.4 : 0.3 });
         if (this.few) { this.crowd('gol-pouca', { t: t + 1.7, gain: 0.33, rate: 1.07 }); this.crowd('aplauso-pouca', { t: t + 1.2, gain: 0.3 }); }
         this.band.stop(0.05);
         e.after(1.25, () => this.band.start(e.now, 'full', false), 'mood');       // volta explodindo, sem chamada
@@ -457,7 +487,7 @@ export class MatchSound {
     this.closed = true;
     const { e } = this;
     ['match', 'fallback', 'fire', 'mood', 'cut', 'cut-limit', 'slow', 'song'].forEach((t) => e.cancel(t));
-    this.drama.leave(); this.key.leave(); this.choir.leave();
+    this.drama.leave(); this.key.leave(); this.choir.leave(); e.free('contato');
     if (this.empty) e.after(fade * 2, () => { e.bus.fx.gain.value = 1; });
     e.setFront(1);
     this.band.stop(fade / 3);

@@ -48,7 +48,7 @@ Base de trabalho das tarefas de `docs/tarefas/`. Nada disto passou pela validaç
 - **Aviso de que o aparelho não está salvando** não tapa mais o painel: recolhe no X e vira um ponto vermelho na engrenagem.
 - Rodada simulada mais rápida (o rufo inteiro ficou só para clássico e jogo que decide), bola parada na mão do árbitro, "Cota de TV" com nome próprio no extrato, proposta de patrocínio travada quando falta caixa para a multa.
 
-## Testado nesta versão
+## Histórico da candidata anterior à revisão
 
 Na candidata congelada, na manhã de 26/12/2026 (WebGL por software, Chrome sem janela):
 
@@ -73,18 +73,15 @@ Na candidata congelada, na manhã de 26/12/2026 (WebGL por software, Chrome sem 
 - **Save na nuvem** em uso real e a narração pela voz do Claude.
 - Som no alto-falante: o teste confere que toca, não se soa bem.
 - Cerimônias de título e de acesso dentro de uma partida jogada no navegador com a cena.
-- Na candidata desta volta ainda não rodaram: estádio nível 6, várzea à noite, 390×844 e 1280×800 com a cena, partida em proporção clássica no navegador e os demais cenários do `tools/e2e.py`. Na pasta de trabalho, antes da foto, passaram 390×844 inteira com briga e a maior parte desses cenários em 416×537.
 
 ## Pendências conhecidas
 
+A revisão de 26/12 está em [docs/REVISAO.md](docs/REVISAO.md), com as oito pendências, três temporadas, seis partidas completas, 32 cenários de interface e a conferência em 416 × 537, 932 × 640 e 1280 × 800. A qualidade Ultra é manual. Faltam a medição no celular físico e a audição no aparelho.
+
 As que têm dono estão nos cartões de `docs/tarefas/`.
 
-- **`camera-check` na proporção real acusa 53 desvios aceitos nesta volta**, e os limites da prova ficaram como estavam: 42 de `1c` (boneco maior em tela estreita, então cabe menos campo), 10 de `2f` (boneco a 0,88 a 0,90 do nível 1 com a bola na ponta de lá, para o gol caber no quadro) e 1 de `7b` (0,1 ponto de céu a mais num plano de gol). Número acima desses é regressão.
-- Dois avisos ao mesmo tempo: `css/polimento.css` passou a dar altura para os dois, para o "Desfazer" do mais velho não ficar cortado. Falta conferir em imagem.
-- Na Imprensa, em 416×537, a capa de jornal fica 4 px mais alta que a folha.
+- **`camera-check` na proporção real acusa 52 desvios nesta revisão**, e os limites da prova ficaram como estavam: 42 de `1c` (boneco maior em tela estreita, então cabe menos campo) e 10 de `2f` (boneco a 0,88 a 0,90 do nível 1 com a bola na ponta de lá, para o gol caber no quadro). Número acima desses é regressão.
 - No dobrável fechado, o cartão do pré-jogo mostra só o ícone e a hora do jogo; o tempo por extenso aparece nas telas mais altas e no placar do pontapé inicial.
-- Com a temporada encerrada, a proposta de patrocínio aparece com "Assinar" liberado e o comando recusa ("A temporada acabou").
-- Depois de uma confusão, a crônica do jornal ainda pode sair com título genérico de empate ou derrota; a notícia da confusão vem em outro veículo.
 - Arquivos no pacote sem uso no jogo: `crowd-show-night.js`, `crowd-show-seats.js`.
 
 ## Como rodar, testar e publicar

@@ -57,12 +57,13 @@ export class Lens extends THREE.Object3D {
   }
   /** Troca as versões. As malhas de longe só encolhem o trecho desenhado: nenhuma chamada a mais em cima. */
   turn(w) {
-    this.state = w; const on = w !== 'far'; this.fine.visible = on; for (const [m, a, n] of this.cuts) m.geometry.setDrawRange(on ? a : 0, on ? n : Infinity); if (this.base.net && this.fence) this.base.net.visible = !on; if (this.turf) { const f = this.turf.userData.blades; f.visible = w === 'low'; f.userData.dense(quality.level === 'alta' ? 1 : 0.65); } if (this.side) this.side.visible = w === 'low' && !this.o.near.visible; this.o.ads?.near?.(on); if (this.water) this.water.visible = w === 'club'; this.onTurn?.(w);
+    this.state = w; const on = w !== 'far'; this.fine.visible = on; for (const [m, a, n] of this.cuts) m.geometry.setDrawRange(on ? a : 0, on ? n : Infinity); if (this.base.net && this.fence) this.base.net.visible = !on; if (this.turf) { const f = this.turf.userData.blades; f.visible = w === 'low'; f.userData.dense(quality.level === 'alta' ? 1 : 0.65); } if (this.side) this.side.visible = w === 'low' && !this.o.near.visible; this.o.ads?.near?.(on); this.waterOn(); this.onTurn?.(w);
   }
   /** Lotação (0 a 1) e cores do anel de cima do lado S, que só existe na câmera baixa. */
   fill(f, colors) { this.o.far = f; this.far?.set(f, colors); }
   /** Campo molhado, de 0 a 1. */
-  wet(k, night = 0) { this.rain = k; this.night = night; this.turf?.userData.wet(k, night); }
+  wet(k, night = 0) { this.rain = k; this.night = night; this.waterOn(); this.turf?.userData.wet(k, night); }
+  waterOn() { if (this.water) this.water.visible = this.state === 'club' && !(this.rain > .025); }
   set(v) { this.forced = v === true || v === false ? v : null; if (this.forced && !this.built) this.warm(); }
   dispose() { this.dead = true; never(this.idle); this.turf?.userData.dispose(); this.onDispose?.(); }
 }

@@ -1,6 +1,7 @@
 // Cidade em volta do clube: cresce com o estádio (porte 0 a 5) e, dentro do porte, com a torcida. Contrato, seção 9.13.
 // city-mesh.js: malha e material; city-kit.js: peças; city-plan.js: ruas, terrenos e marcos; city-names.js: o que está escrito nas placas; city-move.js: trânsito e gente.
 // De perto: city-near.js (troca por distância e sombra), city-near-kit.js e city-near-street.js (peças), city-near-cars.js (veículos), city-folk.js (gente e trânsito detalhados).
+import { quality, onQuality } from './quality.js';
 import * as THREE from './three.js';
 import { solid } from './props.js';
 import { col, cityMaterial, makeDome } from './city-mesh.js';
@@ -18,7 +19,8 @@ const VENTURES = ['bar', 'downtown', 'museum', 'mall', 'hotel'];
 const hex = (c) => `#${new THREE.Color(...solid(c)).getHexString()}`;
 
 export function createCity({ world, mats, rig, emit, reduced, renderer, getState, getMode, getVenueLevel, wake }) {
-  const kit = new Kit(), U = { uTime: mats.time, uShade: { value: kit.sh.tex }, uSigns: { value: kit.signs.tex }, uSpan: { value: SPAN }, uGlow: mats.sky?.glow || { value: 0 } };
+  const kit = new Kit(), U = { uAir: { value: 0 }, uUltra: { value: quality.ultra }, uCast: { value: new THREE.Vector2(kit.sh.sx, kit.sh.sz) }, uTime: mats.time, uShade: { value: kit.sh.tex }, uSigns: { value: kit.signs.tex }, uSpan: { value: SPAN }, uGlow: mats.sky?.glow || { value: 0 }, uRain: mats.sky?.wet || { value: 0 } };
+  const offDetail = onQuality(() => { U.uUltra.value = quality.ultra; });
   const group = new THREE.Group(); group.name = 'city'; world.add(group); const near = new Near({ group, U, signs: kit.signs, time: mats.time, renderer, reduced }), still = cityMaterial(U, false), moving = cityMaterial(U, true), movers = new Movers(moving); const dome = makeDome(HAZE); group.add(dome); let mesh = null, key = '', still0 = '', plan = null, hot = null, dead = false, stats = { ms: 0, level: -1 };
   // A névoa acompanha o recorte da câmera do quadro: tudo some na cor do horizonte antes de chegar ao fim do mundo, em qualquer zoom.
   const before = world.fog, fog = new THREE.Fog(HAZE, 200, 500); world.fog = fog;
@@ -37,7 +39,7 @@ export function createCity({ world, mats, rig, emit, reduced, renderer, getState
   /** A parte parada: prédios, chão, sombra. Dia de jogo não mexe nela, só no movimento. */
   function raise(p) {
     hot = [hex(p.c1), hex(p.c2)]; kit.signs.set();
-    kit.begin({ F: p.F, c1: col(hot[0]), c2: col(hot[1]), short: p.short, trains: null }); plan = buildCity(kit, p);
+    kit.begin({ F: p.F, c1: col(hot[0]), c2: col(hot[1]), short: p.short, trains: null }); kit.sh.aim(mats.sky?.citySun); U.uCast.value.set(kit.sh.sx, kit.sh.sz); plan = buildCity(kit, p);
     kit.sh.tex.needsUpdate = true; if (mesh) { mesh.geometry.dispose(); mesh.removeFromParent(); } mesh = new THREE.Mesh(kit.m.geometry(), still); mesh.name = 'city-static'; mesh.receiveShadow = true; mesh.frustumCulled = false; group.add(mesh); near.reset(kit, p.level, mesh);
   }
   function build(p) {
@@ -72,10 +74,16 @@ export function createCity({ world, mats, rig, emit, reduced, renderer, getState
     update(dt = 0) {
       if (dead || !mesh || !rig) return;
       const club = (getMode?.() || 'club') === 'club';
+      if (!reduced && quality.ultra) U.uAir.value = .34 + .66 * U.uRain.value;
+      else U.uAir.value = 0;
+      if (kit.sh.aim(mats.sky?.citySun)) {
+        U.uCast.value.set(kit.sh.sx, kit.sh.sz);
+        near.dirty = true;
+      }
       if (club && horns.active) horns.update(dt);
       const K = rig.cur; near.update(dt, rig.camera, K.d, K.x, K.z, px(), club);
     },
     info: () => stats, group,
-    dispose() { if (dead) return; dead = true; horns.stop(); decor?.geometry.dispose(); near.dispose(); movers.clear(); disposeModels(); mesh?.geometry.dispose(); dome.geometry.dispose(); dome.material.dispose(); still.dispose(); moving.dispose(); kit.sh.tex.dispose(); kit.signs.tex.dispose(); group.removeFromParent(); if (world.fog === fog) world.fog = before || null; },
+    dispose() { if (dead) return; dead = true; offDetail(); horns.stop(); decor?.geometry.dispose(); near.dispose(); movers.clear(); disposeModels(); mesh?.geometry.dispose(); dome.geometry.dispose(); dome.material.dispose(); still.dispose(); moving.dispose(); kit.sh.tex.dispose(); kit.signs.tex.dispose(); group.removeFromParent(); if (world.fog === fog) world.fog = before || null; },
   };
 }

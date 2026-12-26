@@ -29,6 +29,11 @@ export function colossus(K) {
   for (let i = 0; i < I.length; i++) for (let j = 0; j < I[i].pts.length; j++) { if (i && !j) continue; const p = I[i].pts[j], q = O[i].pts[j], f = (j % SUB) / SUB; rows.push({ sec: I[i], j, P: VS.map((v) => { const x = p.x + (q.x - p.x) * v, z = p.z + (q.z - p.z) * v; return [x, Hy(x, z, v, f), z]; }) }); }
   const n = rows.length - 1, at = (i) => rows[((i % n) + n) % n].P, norm = (i, k) => { const G = at(i), a = at(i - 1)[k], c = at(i + 1)[k], d = G[Math.max(0, k - 1)], e = G[Math.min(VS.length - 1, k + 1)], u = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], w = [e[0] - d[0], e[1] - d[1], e[2] - d[2]], m = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = (Math.hypot(...m) || 1) * (m[1] < 0 ? -1 : 1); return m.map((q) => q / l); };
   for (let i = 0; i < n; i++) { const s = (rows[i + 1].j ? rows[i + 1] : rows[i]).sec, Q = isS(s) ? sh.nb : sh.b, G = at(i), M = at(i + 1); for (let k = 0; k < VS.length - 1; k++) Q.quad([G[k], M[k], M[k + 1], G[k + 1]], TENT, k === 3 || k === 2 ? '#fffaf0' : PALE, [i / 3, VS[k] * 7, (i + 1) / 3, VS[k + 1] * 7], [norm(i, k), norm(i + 1, k), norm(i + 1, k + 1), norm(i, k + 1)]); for (const [k, d] of [[0, -1.3], [VS.length - 1, -1.5]]) Q.quad([[G[k][0], G[k][1] + d, G[k][2]], [M[k][0], M[k][1] + d, M[k][2]], M[k], G[k]], LIGHT, WHITE); }
+  // Tirantes ancorados no mesmo perfil da lona, sem uma malha por vão.
+  for (let i = 0; i < n; i += SUB) {
+    const q = isS(rows[i + 1].sec) ? nb : b;
+    (q.stays ||= []).push([at(i), at(i + SUB / 2), at(i + SUB)]);
+  }
   // Colunas inclinadas em V, da praça até a borda, e o mastro de cada pico.
   for (let i = 0; i < n; i += SUB) { const s = rows[i + 1].sec, q = isS(s) ? nb : b, c = at(i + SUB / 2).at(-1), base = [c[0] * 0.985, 0.1, c[2] * 0.985]; for (const e of [i, i + SUB]) { const g = at(e).at(-1); beam(q, base, [g[0], g[1] - 1.2, g[2]], 1.1, 1.4, WHITE); } q.box(base[0], 0, base[2], 3.4, 0.9, 3.4, '#c9c2b4', { r: 0 }); }
   peaks.forEach((m, i) => { const q = isS(m.s) ? nb : b, y = Hy(m.x, m.z, 0.44, 0.5); q.limb([m.x, y - 1.6, m.z], [m.x, y + 5, m.z], 0.4, 0.15, STEEL, 5); q.box(m.x, y + 5, m.z, 0.8, 0.8, 0.8, '#fff3c8', { r: 0, mat: 'glow', ao: 0 }); if (i % 2 === 0) q.flag(m.x, y + 2.2, m.z, 4, 2.5, i % 4 ? [c2, c1] : [c1, c2], 0.35); });

@@ -61,8 +61,8 @@ export class Atmosphere extends Base {
   _life(real) { const want = real ? RealLife : Life; if (this.life.constructor !== want) { this.life.dispose(); this.life = new want(this); } }
 
   fill(spots, origin, home, away, fraction = 0.5, opts = {}) {
-    const S = spots?.sectors; if (!Array.isArray(S) || !S.length) { this.real = false; this.far.mesh.visible = false; this.show.off(); this._life(false); for (const q of [this.mass.far, this.mass.near]) q.mesh.visible = true; return Array.isArray(spots) ? super.fill(spots, origin, home, away, fraction, opts) : 0; }
-    if (this.dead || !home || !away) return 0; this.real = true; this._life(true); this.args = [spots, origin, home, away, fraction, opts]; if ('atmosphere' in opts) this.setAtmosphere(opts.atmosphere, opts, true); this.sky = opts.sky || this.sky;
+    const S = spots?.sectors; if (!Array.isArray(S) || !S.length) { this.brain.newsSpeed = 26; this.real = false; this.far.mesh.visible = false; this.show.off(); this._life(false); for (const q of [this.mass.far, this.mass.near]) q.mesh.visible = true; return Array.isArray(spots) ? super.fill(spots, origin, home, away, fraction, opts) : 0; }
+    if (this.dead || !home || !away) return 0; this.real = true; this.brain.newsSpeed = SOUND; this._life(true); this.args = [spots, origin, home, away, fraction, opts]; if ('atmosphere' in opts) this.setAtmosphere(opts.atmosphere, opts, true); this.sky = opts.sky || this.sky;
     const A = this.A, empty = !!A?.closedDoors, lone = empty || (!!A && !A.awayFans), hype = A?.hype || 0, hint = this.hint = spots.hint || {}, lv = this.porte = clamp(Math.round(opts.level ?? 3), 0, 6), { x: ox = 0, z: oz = 0, y: oy = 0 } = origin || {}, f = clamp(+fraction || 0, 0.03, 1), r = rng(1234 + lv * 17); this.level = Math.min(5, lv); this.f = f;
     this.o.x = ox; this.o.z = oz; this.home = home; this.away = away; this.opts = opts; this.rand = this.fx.rand = rng(4321 + lv); this.spots = spots; const hs = this.hs = opts.homeShort || home.short || '', as = opts.awayShort || away.short || ''; this.cols = [home, away].map((c) => [solid(c.primary), solid(c.secondary)]); this.names = [hs, as];
     // Setores: quem é quem. A organizada fica no setor marcado; sem marca, atrás do gol da esquerda, embaixo.
@@ -107,7 +107,7 @@ export class Atmosphere extends Base {
     const { x: ox, z: oz } = this.o, V = this.seatList = [], P = this.P = [], lot = this.lots; for (const q of this.low.concat(this.sectors.filter((s) => s.org && !this.low.includes(s)))) {
       const R = this.front(q), n = Math.floor(q.w / q.seat), c = Math.cos(q.ry), s = Math.sin(q.ry), g = q.away ? 1 : q.org ? 2 : 0, fill = lot[g]; for (let k = 0; k < R; k++) { let clump = 0; for (let i = 0; i < n; i++) {
         const a = (i + 0.5) * q.seat - n * q.seat / 2, x = q.x + c * a - s * k * q.step, z = q.z - s * a - c * k * q.step, y = q.y + k * q.rise, spot = { x, y, z, ry: q.ry, away: !!q.away }; V.push(spot); if (i % 3 === k % 3) clump = r(); if ((lone && q.away) || empty || !fill) continue; const p = g === 2 ? 0.95 : clamp(fill * (0.84 + 0.42 * q.heat) + Math.max(0, fill - 0.86) * 2, 0, 1); if (clump > p ** 0.55 || r() > p ** 0.45 || (sec && q.org && sec.off(x, z))) continue;
-        const bk = q.stand || q.org || k ? 0 : 0.14; /* o pé de quem senta na primeira não fura a mureta */ P.push({ x: ox + x - s * bk, y, z: oz + z - c * bk, ry: q.ry, away: !!q.away, org: !!q.org, stand: !!q.stand || !!q.org, hip: q.stand ? 0 : HIP, card: this.show.cardAt(q, i, k), k: V.length - 1, heat: q.heat });
+        const bk = k || q.stand || q.org ? 0 : 0.23; /* o pé de quem senta na primeira não fura a mureta */ P.push({ x: ox + x - s * bk, y, z: oz + z - c * bk, ry: q.ry, away: !!q.away, org: !!q.org, stand: !!q.stand || !!q.org, hip: q.stand || q.org ? 0 : HIP, card: this.show.cardAt(q, i, k), k: V.length - 1, heat: q.heat });
       } }
     }
   }
@@ -149,7 +149,16 @@ export class Atmosphere extends Base {
   _showMosaic(dur) { if (!this.real) return super._showMosaic(dur); this.show.mosaic(dur); }
   _entrance() { if (!this.real) return super._entrance(); if (this.t - this.saluteAt > 14) this.fx.clear(); this.show.entrance(); }
   _goal(i, d) {
-    if (!this.real) return super._goal(i, d); const S = this.spot[i], gx = Number.isFinite(d.x) ? Math.sign(d.x) * CAMPO.a : null; for (const s of i || !this.sec ? [this.side[i]] : [this.side[0], this.side[2]]) { s.wave = 0; s.ox = this.o.x + (gx ?? S.x); s.oz = this.o.z + (gx === null ? S.z : 0); } const o = this.side[1 - i]; o.ox = this.o.x + (gx ?? S.x); o.oz = this.o.z; if (!i || !this.sec) { /* a organizada comemora com a casa */ } else { this.side[2].ox = o.ox; this.side[2].oz = o.oz; }
+    if (!this.real) return super._goal(i, d);
+    const S = this.spot[i], gx = Number.isFinite(d.x) ? Math.sign(d.x) * CAMPO.a : null;
+    const x = this.o.x + (gx ?? S.x), z = this.o.z + (gx === null ? S.z : 0);
+    for (let g = 0; g < this.side.length; g++) {
+      if (g === 2 && !this.sec) continue;
+      const s = this.side[g]; s.wave = 0; s.ox = x;
+      s.oz = g === i || (g === 2 && !i) ? z : this.o.z;
+    }
+    // Só um novo gol reinicia a onda. A intensidade ou a passagem dos 0,3 s não pode saltar direto ao fim.
+    this.fk.fill('');
     this.fx.clear(); this._volley(i, 0.45, i ? 7 : 12, gx); this._flares(i, 0.5, 8.5); this._paper(i, 0.25, i ? 0.7 : 1); this.show.goal(i, gx);
   }
   _reset() { super._reset(); if (!this.real) return; this.show?.reset(); if (this.far) { this.far.U.uOla2.value.w = 0; this.far.U.uHole.value.w = 0; } }
@@ -160,8 +169,8 @@ export class Atmosphere extends Base {
   /** Humor da massa de longe, só quando muda. */
   _moods(snap = false) {
     const A = this.A, I = A ? clamp(this.intensity + 0.16 * A.hype + 0.1 * A.tension) : this.intensity, B = this.brain, far = this.far; for (let g = 0; g < 3; g++) {
-      const s = this.side[g]; let n = s.name; if (g === 2 && (n === 'base' || n === 'support' || n === 'attack' || n === 'party')) n = Math.floor(this.beat / 64) % 3 === 2 && n !== 'party' ? 'sway' : 'sing'; else if (g === 0 && A?.protest && (n === 'base' || n === 'attack')) n = 'boo'; if (this.sitTo > 0.5) n = 'rest'; const lvl = `${Math.round(I * 5)}|${s.name === 'goal' ? Math.floor(s.wave < 0.3 ? this.t * 2 : -1) : ''}`, key = `${n}|${lvl}`; if (key === this.fk[g]) continue;
-      const same = this.fk[g].split('|')[0] === n && n !== 'goal', run = n === 'goal' || n === 'lost' || n === 'saved' || n === 'strike'; this.fk[g] = key; far.mood(g, n, { I, same, snap, x: s.ox || this.o.x, z: s.oz || this.o.z, speed: run && (s.ox || s.oz) ? SOUND : 0 });
+      const s = this.side[g]; let n = s.name; if (g === 2 && (n === 'base' || n === 'support' || n === 'attack' || n === 'party')) n = Math.floor(this.beat / 64) % 3 === 2 && n !== 'party' ? 'sway' : 'sing'; else if (g === 0 && A?.protest && (n === 'base' || n === 'attack')) n = 'boo'; if (this.sitTo > 0.5) n = 'rest'; const key = `${n}|${Math.round(I * 5)}`; if (key === this.fk[g]) continue;
+      const same = far.name[g] === n && !!this.fk[g], run = n === 'goal' || n === 'lost'; this.fk[g] = key; far.mood(g, n, { I, same, snap, x: s.ox || this.o.x, z: s.oz || this.o.z, speed: run && (s.ox || s.oz) ? SOUND : 0 });
       far.turned(g, (s.prot || 0) * 0.55);
     } void B;
   }
@@ -178,9 +187,11 @@ export class Atmosphere extends Base {
   update(dt) {
     if (!this.real) return super.update(dt); if (!this.ready || !this.group.visible || !(dt > 0)) return; dt = Math.min(dt, 0.5); const calm = this.reduced ? 0.6 : 1; this.t += dt; this.time.value = this.t; { const k = dt * this.bps * (this.reduced ? 0.5 : 1), j = clamp(this.drift, -k * 0.3, k * 0.3); this.beat += k + j; this.drift -= j; }
     const U = this.mass.U, F = this.flags.U, e = 1 - Math.exp(-dt * 5), t = this.t, far = this.far; U.uT.value = t; U.uBeat.value = this.beat; let change = false; if (this.A) this._live(dt);
+    // Uma senoide por quadro. A organizada puxa o balanço, as fileiras da casa acompanham de leve.
+    const sway = this.reduced ? 0 : Math.sin(this.beat * H);
     for (let i = 0; i < 3; i++) {
       const s = this.side[i], was = s.wave; if (s.wave < 90) s.wave += dt; if (was < 0.35 && s.wave >= 0.35) change = true; if (s.left > 0) { s.left -= dt; if (s.left <= 0) { const n = NEXT[s.name]; s.name = n || 'base'; s.left = n ? HOLD[n] : 0; change = true; } } this._target(s);
-      const c = s.cur, to = s.to, snap = s.wave < 0.1 ? 1 : e; for (let k = 0; k < 7; k++) c[k] += (to[k] - c[k]) * snap; s.sNow = (s.sNow || 0) + ((s.still || 0) - (s.sNow || 0)) * e; s.pNow = (s.pNow || 0) + ((s.prot || 0) - (s.pNow || 0)) * e * 0.6; U.uP.value[i].set(0, 0, s.sNow, s.pNow); const w = c[6] * calm * (1 - 0.8 * s.pNow), up = clamp(0.25 + c[6] * 3) * (1 - 0.75 * s.pNow) * (i === 2 ? 1 - 0.95 * this.show.cards : 1); F.uWave.value.setComponent(i, w); F.uUp.value.setComponent(i, up);
+      const c = s.cur, to = s.to, snap = s.wave < 0.1 ? 1 : e; for (let k = 0; k < 7; k++) c[k] += (to[k] - c[k]) * snap; s.sNow = (s.sNow || 0) + ((s.still || 0) - (s.sNow || 0)) * e; s.pNow = (s.pNow || 0) + ((s.prot || 0) - (s.pNow || 0)) * e * 0.6; U.uP.value[i].set(sway * c[0] * (i === 2 ? 0.073 : 0.025), 0, s.sNow, s.pNow); const w = c[6] * calm * (1 - 0.8 * s.pNow), up = clamp(0.25 + c[6] * 3) * (1 - 0.75 * s.pNow) * (i === 2 ? 1 - 0.95 * this.show.cards : 1); F.uWave.value.setComponent(i, w); F.uUp.value.setComponent(i, up);
     }
     F.uT.value = t * calm; F.uBeat.value = this.beat; const I = this.brain.I = this.A ? clamp(this.intensity + 0.16 * this.A.hype + 0.1 * this.A.tension) : this.intensity; this.brain.bps = this.bps; this.brain.update(dt, t, this.beat); this.walkers.update(dt, t); this.life.update(dt); this.banners.U.uT.value = t * calm; F.uFurl.value = this.show.furl; U.uMosaic.value = this.show.cards < 0.01 ? 0 : this.show.cards;
     this._moods(); this._flow(dt); this._layers(dt); far.update(t, this.beat); far.U.uSky.value.x = this.reduced ? 0.45 : 1; far.U.uHole.value.copy(U.uHole.value); { const s = this.sec, O = far.U.uOrg.value; if (s) O.set(this.o.x + s.cx - s.n[0] * 6, this.o.z + s.cz - s.n[1] * 6, this.side[0].name === 'base' || this.side[0].name === 'attack' || this.side[0].name === 'support' ? (10 + 34 * I) * (0.5 + (this.A?.organized ?? 0.5)) : 0, 0); else O.z = 0; }

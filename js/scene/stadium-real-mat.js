@@ -3,6 +3,7 @@
 // O plano passa pelo pé dos espelhos, sempre abaixo do degrau de verdade: quem desenha gente nos setores (crowd-far.js) nunca fica atrás dele.
 import * as THREE from './three.js';
 import { C } from './geo.js';
+import { quality, onQuality } from './quality.js';
 
 export const SEATS = 0, STAIR = 1, BARE = 2, WORD = 3;   // cadeiras; escada do corredor; cimento liso ou tábua (geral em pé); cadeiras com a sigla do clube
 
@@ -29,6 +30,28 @@ const MAIN = `
       if(what==1){ ao=mix(1.,chair?.42:.72,smoothstep(.1,1.,f)); if(kind==1){ float e=1.-smoothstep(.1,.16+fw,f); hit=mix(base,vC2,e*.85); } else if(kind==2) hit=mix(base,vC2,1.-smoothstep(.05,.09+fw,f)); else hit=uFloor; }
       else if(what==2){ lanN=F; ao=mix(chair?.4:.62,.92,clamp(y/rise,0.,1.)); hit=kind==1?base*.86:kind==2?base*.82:uFloor*.86; }
       else { hit=base; if(what==4){ lanN=normalize(F+vec3(0.,.25,0.)); ao=mix(.62,1.04,clamp((y-.3)/.5,0.,1.)); } else ao=.86; if(dv<0.&&what==4){ lanN=-F; ao*=.8; } }
+      #ifdef ARQUIBANCADA
+      // Concha de plástico injetado. A luz corre pelas abas e a pega no encosto
+      // acompanha a fileira, inclusive quando o assento faz parte da sigla.
+      float detail=1.-smoothstep(.13,.36,fu);
+      if(what>2){
+        float x=fract(h.x/seat)-.5, ax=abs(x), lip=smoothstep(.33,.45,ax);
+        float t=what==4?(y-.30)/.56:(f-.24)/.56;
+        float rim=smoothstep(.88,.98,t+.08*lip), cavity=1.-smoothstep(.02,.095+fu*.4,length(vec2(max(ax-.115,0.),t-.82)));
+        float low=what==4?smoothstep(.2,.64,t):1.-smoothstep(.0,.8,t);
+        ao*=mix(1.,(.70+.33*low+.26*lip+.3*rim)*(1.-.88*cavity),detail);
+        if(what==4) lanN=normalize(lanN+detail*(vec3(-c,0.,s)*x*(.68+lip)+vec3(0.,rim*.85+low*.16,0.)));
+        else lanN=normalize(lanN+detail*(vec3(-c,0.,s)*x*.89+F*(.54-.89*t)));
+      } else {
+        float grit=lh(floor(vec2(h.x*12.,(i+f)*8.)));
+        ao*=1.+detail*(grit-.5)*.21;
+        if(kind==1){ float edge=smoothstep(.46,.55,abs(h.x));
+          ao*=1.-edge*.35;
+          if(what==2) hit=mix(hit,vec3(.98,.62,.12),.75*edge);
+          else ao*=1.-detail*.42*(1.-smoothstep(.015,.045+fw,abs(f-.25)));
+        }
+      }
+      #endif
       break; }
     float step2=dv>0.?(i+1.-P.y)/dv:(i-P.y)/dv; P+=vec3(du,dv,dy)*(step2+1e-4);
   }
@@ -65,5 +88,113 @@ export function slabs(floor, word = null) {
   let tex = null; const U = { uFloor: { value: new THREE.Vector3(...C(floor)) }, uWord: { value: null }, uWordR: { value: new THREE.Vector4(0, 1, -99, 1) } };
   if (word) { const { bits, x0, x1, row0, rows } = word, H = bits.length, W = bits[0].length, D = new Uint8Array(W * H * 4); bits.forEach((r, j) => r.forEach((v, i) => { const k = ((H - 1 - j) * W + i) * 4; D[k] = D[k + 1] = D[k + 2] = v ? 255 : 0; D[k + 3] = 255; })); tex = new THREE.DataTexture(D, W, H, THREE.RGBAFormat); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.needsUpdate = true; U.uWord.value = tex; U.uWordR.value.set(x0, x1 - x0, row0 + rows, rows); }
   else { tex = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat); tex.needsUpdate = true; U.uWord.value = tex; }
-  const mat = slabMaterial(U); return { mat, U, dispose() { mat.dispose(); tex.dispose(); } };
+  const mat = slabMaterial(U);
+  const set = () => {
+    if (!!mat.defines?.ARQUIBANCADA === quality.ultra) return;
+    mat.defines = quality.ultra ? { ARQUIBANCADA: 1 } : {};
+    mat.needsUpdate = true;
+  };
+  set(); const off = onQuality(set);
+  return { mat, U, dispose() { off(); mat.dispose(); tex.dispose(); } };
+}
+
+// A projeção tangente à fachada deixa as juntas na escala de metros até nas curvas.
+// Só a casca do estádio recebe esta pintura. Piso, entorno e personagens usam os materiais originais.
+const concrete = `
+  vec2 uv=vFace.xy, dp=max(fwidth(uv),vec2(.0001));
+  float detail=1.-smoothstep(.10,.42,max(dp.x,dp.y));
+  if(vFace.z<.5){
+    vec2 slab=vec2(3.6,1.45), cell=fract(uv/slab+.5)-.5, edge=(.5-abs(cell))*slab;
+    float seam=1.-smoothstep(.007,.024+dp.x,edge.x);
+    float joint=1.-smoothstep(.005,.016+dp.y,edge.y);
+    float pin=1.-smoothstep(.018,.039+dp.x,length(edge-vec2(.19,.22)));
+    float drip=gn(uv*vec2(6.7,.47)+13.)-.5;
+    float tone=.9+.16*gh(floor(uv/slab+.5))+.19*drip;
+    tone*=1.-.36*seam-.19*joint-.40*pin;
+    tone+=.27*(1.-smoothstep(.015,.034+dp.x,abs(edge.x-.049)))*step(0.,cell.x);
+    diffuseColor.rgb*=mix(1.,tone,detail)*mix(vec3(.58,.6,.64),vec3(1.),smoothstep(.03,.87,uv.y));
+  }else if(uv.y>5.){
+    float seam=abs(fract(vFace.x*1.8)-.5);
+    diffuseColor.rgb*=1.-detail*.21*(1.-smoothstep(.01,.15+dp.x,seam));
+  }`;
+const windows = `
+  vec2 uv=vFace.xy;
+  float px=fwidth(uv.x);
+  if(vFace.z<.5){
+    float index=floor(uv.x*.55), x=fract(uv.x*.55), frame=min(x,1.-x);
+    float tint=fract(index*.618+.43);
+    float mullion=1.-smoothstep(.017,.035+px*.36,frame);
+    float sky=1.-smoothstep(.07,.22,abs(fract(uv.x*.137+uv.y*.105)-.4));
+    vec3 pane=diffuseColor.rgb*(.65+.52*tint)+vec3(.032,.092,.13)*sky;
+    pane=mix(pane,vec3(.035,.047,.056),mullion);
+    pane+=.15*(1.-smoothstep(.003,.018+px*.36,abs(x-.045)));
+    diffuseColor.rgb=mix(diffuseColor.rgb,pane,1.-smoothstep(.28,.85,px));
+  }`;
+// A face inferior da telha e as janelas de saguão usam "glow" na casca.
+const ceiling = `
+  vec2 uv=vFace.xy; float px=fwidth(uv.x);
+  if(uv.y>5. && diffuseColor.b>diffuseColor.r*.92){
+    float rib=abs(fract(uv.x*1.4)-.5);
+    diffuseColor.rgb*=.84+.19*smoothstep(.055,.22+px,rib);
+  }else if(diffuseColor.r>diffuseColor.b*1.7 && uv.y>1.){
+    float frame=abs(fract(uv.x*.55+.5)-.5);
+    diffuseColor.rgb*=1.-.86*(1.-smoothstep(.017,.035+px*.36,frame))*(1.-smoothstep(.28,.85,px));
+  }`;
+
+function surface(base, kind) {
+  const m = base.clone(), decl = 'varying vec3 vFace;\n';
+  m.customProgramCacheKey = () => 'estadio-' + kind;
+  m.onBeforeCompile = (s, renderer) => {
+    base.onBeforeCompile(s, renderer);
+    s.vertexShader = decl + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      float axis = abs(position.x)*.71>abs(position.z)?position.z:position.x;
+      vFace = ${kind === 'glow' ? 'vec3(axis,position.y,0.)' : 'vec3(abs(normal.y)>.5?axis:dot(position.xz,vec2(normal.z,-normal.x)),position.y,abs(normal.y))'};`);
+    s.fragmentShader = decl + s.fragmentShader.replace('#include <color_fragment>',
+      '#include <color_fragment>\n{\n' + ({ matte: concrete, glass: windows, glow: ceiling })[kind] + '\n}');
+  };
+  return m;
+}
+
+/** Os lotes extras e os materiais são privados deste estádio. Qualidade automática nunca os cria. */
+export function finishStands(shell, near, lens, makeExtras) {
+  const copies = new Map(), original = new Map();
+  let extras = null;
+  // A lente cria o lado S de perto sob demanda. Ela usa a mesma geometria,
+  // mas cada cópia guarda sua própria referência para o material e para a malha.
+  const twin = mesh => lens.side?.children.find(q => q.geometry === mesh.geometry);
+  const paint = (mesh, mat) => {
+    mesh.material = mat;
+    const other = twin(mesh);
+    if (other) other.material = mat;
+  };
+  const clear = () => {
+    for (const [mesh, mat] of original) paint(mesh, mat);
+    for (const m of copies.values()) m.dispose();
+    original.clear(); copies.clear();
+    for (const obj of extras || []) {
+      obj.removeFromParent();
+      for (const mesh of obj.children) {
+        twin(mesh)?.removeFromParent();
+        mesh.geometry.dispose();
+      }
+    }
+    extras = null;
+  };
+  const set = () => {
+    if (!quality.ultra) { if (extras) clear(); return; }
+    if (extras) return;
+    for (const g of [shell, near]) g.traverse(mesh => {
+      if (!mesh.isMesh || !['matte', 'glass', 'glow'].includes(mesh.name)) return;
+      const m = mesh.material;
+      original.set(mesh, m);
+      if (!copies.has(m)) copies.set(m, surface(m, mesh.name));
+      paint(mesh, copies.get(m));
+    });
+    extras = makeExtras();
+    if (lens.side) for (const obj of extras) {
+      if (obj.parent === near) for (const mesh of obj.children) lens.side.add(mesh.clone());
+    }
+  };
+  set(); const off = onQuality(set);
+  return () => { off(); clear(); };
 }

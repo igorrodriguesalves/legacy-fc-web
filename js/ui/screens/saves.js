@@ -78,7 +78,7 @@ const TOUCHY = 'button, a[href], input, .hud, .panel, .tabbar, .topslot, .sheet,
  */
 function saveWarning({ running, free, getState, onExport }) {
   const STAY = 8000, LOOK = 300;
-  let bar = null, clock = 0, until = 0, shown = '';      // shown: momento em que a faixa já foi vista
+  let bar = null, clock = 0, until = 0, moment = '', remaining = 0;
   const gear = () => document.getElementById('hud-settings');
   const seal = (on) => {
     const g = gear(), old = document.getElementById('save-seal');
@@ -90,7 +90,14 @@ function saveWarning({ running, free, getState, onExport }) {
     }
     g.setAttribute('aria-label', on ? 'Ajustes. Este navegador não está salvando' : 'Ajustes');
   };
-  const hide = () => { if (bar) bar.remove(); bar = null; };
+  // O caderno do pai ou outra folha pode surgir logo depois da rodada.
+  // A leitura continua quando houver espaço. Só o X, a exportação e o fim do tempo dispensam o aviso.
+  const hide = () => {
+    if (!bar) return;
+    if (bar.style.visibility !== 'hidden') remaining = Math.max(0, until - Date.now());
+    bar.remove(); bar = null;
+  };
+  const dismiss = () => { hide(); remaining = 0; };
   function slot(el) {
     const hud = document.querySelector('.hud').getBoundingClientRect(), width = Math.min(430, hud.width), left = hud.left + (hud.width - width) / 2;      // com dois painéis, a barra do topo tem a largura da cena
     el.style.left = left + 'px'; el.style.width = width + 'px';
@@ -104,28 +111,30 @@ function saveWarning({ running, free, getState, onExport }) {
       position: 'fixed', zIndex: 56, visibility: 'hidden', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 10px', padding: '6px 6px 8px 12px', borderRadius: '26px', lineHeight: 1.25 } },
     h('span', { class: 'tile tile--sm', style: { '--tile': '#d8453b' } }, icon('triangle-alert', 16)),
     h('span', { class: 'row__main', style: { fontWeight: 600 } }, 'Não consegui salvar neste aparelho.'),
-    h('button', { class: 'btn btn--sm btn--primary', type: 'button', id: 'save-warning-export', onClick: () => { hide(); onExport(); } }, 'Exportar agora'),
-    h('button', { class: 'btn btn--icon btn--ghost', type: 'button', id: 'save-warning-close', 'aria-label': 'Recolher o aviso', onClick: hide }, icon('x', 18)));
+    h('button', { class: 'btn btn--sm btn--primary', type: 'button', id: 'save-warning-export', onClick: () => { dismiss(); onExport(); } }, 'Exportar agora'),
+    h('button', { class: 'btn btn--icon btn--ghost', type: 'button', id: 'save-warning-close', 'aria-label': 'Recolher o aviso', onClick: dismiss }, icon('x', 18)));
     el.addEventListener('pointerdown', () => { until = Date.now() + STAY; });
     return el;
   }
   function look() {
-    if (!running()) { hide(); shown = ''; return; }      // saiu para o título: ao abrir de novo, avisa de novo
+    if (!clock) return;
+    if (!running()) { hide(); moment = ''; return; }      // saiu para o título: ao abrir de novo, avisa de novo
     seal(true);
-    const moment = warningMoment(getState());
-    if (!bar && (moment === shown || !free() || openSheetCount())) return;
+    const next = warningMoment(getState());
+    if (next !== moment) { hide(); moment = next; remaining = STAY; }
+    if (!remaining || !free() || openSheetCount() || (bar && Date.now() >= until)) { hide(); return; }
     const fresh = !bar;
     if (fresh) { bar = make(); document.body.append(bar); }
-    const top = Date.now() > until && !fresh || !free() || openSheetCount() ? null : slot(bar);
+    const top = slot(bar);
     if (top == null) { hide(); return; }
     bar.style.top = top + 'px';
-    if (fresh) { bar.style.visibility = ''; until = Date.now() + STAY; shown = moment; }
+    if (fresh) { bar.style.visibility = ''; until = Date.now() + remaining; }
   }
   // o toque que abre outra aba muda a tela na hora: confere no quadro seguinte, sem esperar o relógio
   const soon = () => { if (bar) requestAnimationFrame(look); };
   return {
     begin() { if (!clock) { clock = setInterval(look, LOOK); document.addEventListener('click', soon); look(); } },
-    stop() { clearInterval(clock); clock = 0; shown = ''; document.removeEventListener('click', soon); hide(); seal(false); },
+    stop() { clearInterval(clock); clock = 0; moment = ''; document.removeEventListener('click', soon); hide(); seal(false); },
     hide,
   };
 }

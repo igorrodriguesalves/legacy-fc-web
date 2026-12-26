@@ -314,11 +314,11 @@ function offerCard(hub, o, max) {
     risks.length > 0 && h('ul', { class: 'cm-risks' }, risks.map((t) => h('li', null, icon('triangle-alert', 15), h('span', null, t)))),
     rest.length > 0 && h('ul', { class: 'cm-terms' }, explain(o, rest)),
     o.replaces && h('div', { class: 'cm-swap' }, icon('replace', 17), h('span', null, `Entra no lugar de ${o.replaces.brand.name} `, h('b', { class: diff < 0 ? 'is-bad' : 'is-good' }, `(${signed(diff)} por semana)`), o.penalty > 0 && [', com multa de ', h('b', { class: 'is-bad' }, moneyFull(o.penalty))], '.')),
-    Number.isFinite(games) && h('p', { class: ['cm-offer__due', games <= 1 && 'is-warn'] }, icon('hourglass', 14), games <= 1 ? 'Sai da mesa depois do próximo jogo' : `Fica na mesa por mais ${games} jogos`),
+    !ctx.state.season.over && Number.isFinite(games) && h('p', { class: ['cm-offer__due', games <= 1 && 'is-warn'] }, icon('hourglass', 14), games <= 1 ? 'Sai da mesa depois do próximo jogo' : `Fica na mesa por mais ${games} jogos`),
     o.blocked && h('p', { class: 'cm-offer__due is-warn' }, icon('ban', 15), h('span', null, o.blocked)),
     h('div', { class: 'cm-offer__act' },
       h('button', { class: 'btn btn--ghost btn--sm', type: 'button', dataset: { k: 'no-' + o.id }, onClick: () => refuse(hub, o) }, 'Recusar'),
-      h('button', { class: 'btn btn--sm', type: 'button', dataset: { k: 'counter-' + o.id }, disabled: !!o.countered || !has(ctx, 'counterSponsor'), onClick: () => openCounter(hub, o) }, o.countered ? 'Já negociada' : 'Contraproposta'),
+      h('button', { class: 'btn btn--sm', type: 'button', dataset: { k: 'counter-' + o.id }, disabled: ctx.state.season.over || !!o.countered || !has(ctx, 'counterSponsor'), onClick: () => openCounter(hub, o) }, o.countered ? 'Já negociada' : 'Contraproposta'),
       h('button', { class: 'btn btn--primary btn--sm', type: 'button', dataset: { k: 'ok-' + o.id }, disabled: !!o.blocked, onClick: () => accept(hub, o) }, 'Assinar')));
 }
 

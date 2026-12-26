@@ -32,7 +32,7 @@ function beat(a) {
  */
 function style(p, extra) {
   return function (s, t, a, o) {
-    const b = beat(a), Q = a.P, D = {}, add = (k, v) => { D[k] = (D[k] || 0) + v; }, { m, r, c1, s1, bob } = b, mean = -4 - 6 * r, k = p.arm ?? 1, w = p.twist ?? 1;
+    const b = beat(a), Q = a.P, D = {}, add = (k, v) => { D[k] = (D[k] || 0) + v; }, { m, r, c1, s1, bob } = b, mean = (Q[C.Rs] + Q[C.Ls]) * 0.5, k = p.arm ?? 1, w = p.twist ?? 1;
     if (k !== 1) { add('Rs', (k - 1) * (Q[C.Rs] - mean)); add('Ls', (k - 1) * (Q[C.Ls] - mean)); }
     if (p.lean) { add('sp', p.lean * m); add('rp', p.lean * 0.3 * m); add('hp', -p.lean * 0.55 * m); }
     if (p.elbow) { add('Le', p.elbow * m); add('Re', p.elbow * m); }

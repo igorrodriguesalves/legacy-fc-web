@@ -219,7 +219,7 @@ export function fineSteps(o, lens) {
     () => { L.dug.forEach((d) => dugFine(Q, d)); L.benches.forEach((d, i) => benchFine(Q, d, i)); L.tunnels.forEach((d) => tunnelFine(Q, d)); L.moats.forEach((d) => moatFine(Q, d)); F.add(cornerFlags(Q.Z[1].b, o.lv, o.c1, o.c2, o.mats)); goalSide(Q); },
     () => L.boards.forEach((d) => boardFine(Q, d)), () => L.stands.forEach((s, i) => standFine(Q, s, i)), () => { L.roofs.forEach((r) => roofFine(Q, r)); L.signs.forEach((q) => facadeBack(Q, q)); }, () => identity(Q),
     () => { wire = fenceFine(o, F, Q); lens.fence = !!wire; }, () => seatsFine(o, F), () => Q.build(F),
-    () => { if (o.lv < 3 || o.reduced) return; const w = lens.water = sprinklers(o.mats.time); w.visible = lens.state === 'club'; F.add(w); },
+    () => { if (o.lv < 3 || o.reduced) return; const w = lens.water = sprinklers(o.mats.time); lens.waterOn(); F.add(w); },
     () => { if (!o.near.children.some((g) => g.children?.length || g.isMesh)) return; const g = lens.side = nearSide(o), c = lens.far = new FarCrowd(o); if (c.group) g.add(c.group); g.visible = lens.state === 'low' && !o.near.visible; F.add(g); },
   ];
 }

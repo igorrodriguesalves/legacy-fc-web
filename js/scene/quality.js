@@ -6,7 +6,7 @@
 //
 // NITIDEZ: quantos pixels a cena desenha por px de CSS. sharp.pref: 'auto' | 'maxima' | 'equilibrada' | 'economica'. Tudo que decide é função pura (deviceClass, sharpPlan, tuneStep, Meter), provada em tests/definicao.test.mjs.
 const KEY = 'legacyfc.grafico.v1', SHARP_KEY = 'legacyfc.nitidez.v1';
-export const LEVELS = ['auto', 'alta', 'media', 'baixa'];
+export const LEVELS = ['auto', 'alta', 'media', 'baixa', 'ultra'];
 export const SHARPNESS = ['auto', 'maxima', 'equilibrada', 'economica'];
 const SET = {
   alta: { near: 1, crowd: 1, shadows: 4096, ratio: 2, sharpen: 1.5, msaa: true },
@@ -16,12 +16,16 @@ const SET = {
 const listeners = new Set(), sharpEars = new Set();
 const tell = (set, v) => { for (const fn of [...set]) try { fn(v); } catch (err) { console.error(err); } };
 
-export const quality = { pref: 'auto', level: 'media', ...SET.media };
+export const quality = { pref: 'auto', level: 'media', ultra: false, ...SET.media };
 
 function use(level) {
+  // Ultra soma materiais à Alta. O ajuste de nitidez continua independente.
+  // Nunca se entra em Ultra por uma medição automática da taxa de quadros.
+  const ultra = level === 'ultra' && quality.pref === 'ultra';
+  if (ultra) level = 'alta';
   if (!SET[level]) return;
   const same = quality.level === level;
-  Object.assign(quality, SET[level], { level });
+  Object.assign(quality, SET[level], { level, ultra });
   if (!same) tell(listeners, quality);
 }
 /** Escolha do jogador, guardada no aparelho. 'auto' recomeça do meio e se ajusta sozinha. */
@@ -209,6 +213,7 @@ export function drawRatio(w, h) {
 }
 
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && LEVELS.includes(s.level)) quality.pref = s.level; } catch { /* sem armazenamento: automático */ }
+try { const v = new URLSearchParams(location.search).get('qualidade'); if (LEVELS.includes(v)) quality.pref = v; } catch { /* fora do navegador */ }
 if (quality.pref !== 'auto') use(quality.pref);
 try { const v = localStorage.getItem(SHARP_KEY); if (SHARPNESS.includes(v)) sharp.pref = v; } catch { /* automática */ }
 try { const v = ALIAS[new URLSearchParams(location.search).get('nitidez')]; if (v) { sharp.pref = v; sharp.forced = true; } } catch { /* fora do navegador */ }      // ?nitidez=max: só nesta visita, não grava

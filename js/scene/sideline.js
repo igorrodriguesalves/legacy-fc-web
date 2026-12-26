@@ -70,13 +70,14 @@ export class Sideline {
   cue(c) {
     if (!this.on) return; const { m } = this, home = c.side === 'home';
     if (c.type === 'goal') { const t = home ? 0 : 1, late = this.minute >= 80 && Math.abs(this.lead(t)) <= 1; this.mk.mood = home ? 1 : -1; this.goalAt = this.t; this.co.goal(t, late); if (this.mk.m && !this.party) this.mk.play(home ? 'danca' : 'desaba'); this.benchGoal(t, late); return; }
+    if (c.type === 'near' && !this.low) this.co.escape(home ? 1 : 0, c.kind);
     if (c.type === 'attack' && c.danger > 0.78 || c.type === 'near') this.rise(home ? 0 : 1, c.type === 'near');
     if (c.type === 'whistle' && c.kind === 'foul') this.co.foul(); if (c.type === 'card') this.co.card(home ? 0 : 1, c.color); if (c.type === 'save' && this.mk.m && !this.mk.busy) this.mk.next = 0.4;
     if (c.type === 'cutscene') { this.scene = c.on ? c.name : null; this.cuts = 0; this.shotOf = null; this.played = false; if (!c.on) this.afterScene(c.name); }
     void m;
   }
   /** O banco se levanta com o quase gol. */
-  rise(t, near) { if (this.t - (this.roseAt?.[t] ?? -99) < (near ? 4 : 16) || this.rush > 0 || this.low) return; (this.roseAt ||= [-99, -99])[t] = this.t; for (let k = 0; k < 4; k++) { const j = SUB + t * 4 + k; if (this.u[j].st !== 'sit' || !this.live[j]) continue; const r = this.A.act(this.i(j), 'bench-rise', { v: k, goal: false, late: 0.05 + this.rand() * 0.25, height: this.seat.h, step: this.seat.step }); this.u[j].next = this.t + r.duration + 2; } }
+  rise(t, near) { if (this.t - (this.roseAt?.[t] ?? -99) < (near ? 4 : 16) || this.rush > 0 || this.low) return; (this.roseAt ||= [-99, -99])[t] = this.t; for (let k = 0; k < 4; k++) { const j = SUB + t * 4 + k; if (this.u[j].st !== 'sit' || !this.live[j]) continue; const r = this.A.act(this.i(j), 'bench-rise', { v: this.m.reduced ? 0 : (k + this.minute) % 4, goal: false, late: 0.05 + this.rand() * 0.25, height: this.seat.h, step: this.seat.step }); this.u[j].next = this.t + r.duration + 2; } }
   /** Gol: quem está sentado pula; no gol que decide, o banco inteiro invade a lateral e volta. */
   benchGoal(t, late) {
     const s = t ? 1 : -1; for (let k = 0; k < 4; k++) { const j = SUB + t * 4 + k, u = this.u[j]; if (!this.live[j] || u.st === 'call') continue; u.st = 'joy'; u.until = this.t + (late ? 7.5 : 4.5); u.late = late; u.go = this.t + 0.12 + k * 0.09; u.tx = late ? s * (this.co.x + (k - 1.2) * 1.15) : s * this.seat.x + (k - 1.5) * X.gap * 1.25; u.tz = -(late ? Z.front : BZ + sel(3.5, 0.95)); u.step = 0; }

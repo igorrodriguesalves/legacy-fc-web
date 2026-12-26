@@ -1,5 +1,7 @@
 // O gramado visto de dentro do campo: um plano só, na altura do pé, com corte, falhas, barro, poça e cal calculados no shader, e folhas de grama de verdade em volta da câmera.
 // Nada de linha pairando acima da grama: a marcação é pintada na mesma superfície, com a borda sempre lisa. Nasce sob demanda (stadium-near.js) e só aparece de perto.
+import { fieldShader } from './stadium-surface.js';
+import { quality, onQuality } from './quality.js';
 import * as THREE from './three.js';
 import { C, rng, roundRect } from './geo.js';
 import { MAQUETE } from './scale.js';
@@ -10,7 +12,7 @@ const NP = 10, NQ = 2;                             // manchas de terra e poças 
 
 // ---- Ruídos num só mapa de 256 px, feito uma vez: r folhas de grama, g tufos, b pedrisco, a manchas largas. Com mipmap, some sem cintilar.
 let TX = null;
-function noise() {
+export function turfNoise() {
   if (TX) return TX; const N = 256, r = rng(77), D = new Uint8Array(N * N * 4), cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', { willReadFrequently: true });
   const wrap = (x, y, m, fn) => { for (const i of [-N, 0, N]) for (const j of [-N, 0, N]) if (x + i > -m && x + i < N + m && y + j > -m && y + j < N + m) fn(x + i, y + j); };
   g.fillStyle = '#808080'; g.fillRect(0, 0, N, N); g.lineCap = 'round'; for (let i = 0; i < 5600; i++) { const x = r() * N, y = r() * N, a = -Math.PI / 2 + (r() - 0.5) * 1.7, L = 4 + r() * 9, k = r() < 0.5 ? 30 + r() * 60 : 165 + r() * 80; g.strokeStyle = `rgba(${k},${k},${k},${0.35 + r() * 0.35})`; g.lineWidth = 0.8 + r() * 0.8; wrap(x, y, 14, (u, v) => { g.beginPath(); g.moveTo(u, v); g.lineTo(u + Math.cos(a) * L, v + Math.sin(a) * L); g.stroke(); }); }
@@ -71,7 +73,7 @@ const vec3 = (c) => new THREE.Vector3(...C(c)), LAWN = '#8fae58';
 /** Uniformes do gramado: patches [[x, z, rx, rz]] são as manchas que pitchField() já desenha de cima. */
 function uniforms(lv, around, patches, R) {
   const L = LOOK[lv], real = R.real, ks = real ? 1.9 : 1, K = real ? [L.k[0] === 8 ? 10 : 18, 0.06, L.k[2], L.k[3]] : L.k, Q = (lv === 0 ? [[6.5, -3.4, 2.9, 1.6], [-9, 5, 1.7, 1.05]] : lv === 1 ? [[14.4, -1.7, 0.95, 0.5]] : []).map(([x, z, rx, rz]) => (real ? [lv ? R.a - 1.6 * ks : x * R.kx, lv ? z * ks : z * R.kz, rx * ks, rz * ks] : [x, z, rx, rz])), pad = (list, n) => Array.from({ length: n }, (_, i) => new THREE.Vector4(...(list[i] || [0, 0, 0, 0]))), soft = around === LAWN || (lv === 4 && around && around !== '#b9b3a4') ? 0 : L.w[3];
-  return { uWet: { value: 0 }, uDim: { value: 1 }, uTx: { value: noise() }, uCa: { value: vec3(L.a) }, uCb: { value: vec3(L.b) }, uDry: { value: vec3(L.dry) }, uSoil: { value: vec3(L.soil) }, uCal: { value: vec3(L.cal) }, uOut: { value: vec3(around && lv > 2 ? around : L.out) }, uK: { value: new THREE.Vector4(...K) }, uW: { value: new THREE.Vector4(L.w[0], L.w[1], L.w[2], soft) }, uE: { value: new THREE.Vector3(...L.e) }, uP: { value: pad(patches, NP) }, uQ: { value: pad(Q, NQ) } };
+  return { uWet: { value: 0 }, uDim: { value: 1 }, uTx: { value: turfNoise() }, uCa: { value: vec3(L.a) }, uCb: { value: vec3(L.b) }, uDry: { value: vec3(L.dry) }, uSoil: { value: vec3(L.soil) }, uCal: { value: vec3(L.cal) }, uOut: { value: vec3(around && lv > 2 ? around : L.out) }, uK: { value: new THREE.Vector4(...K) }, uW: { value: new THREE.Vector4(L.w[0], L.w[1], L.w[2], soft) }, uE: { value: new THREE.Vector3(...L.e) }, uP: { value: pad(patches, NP) }, uQ: { value: pad(Q, NQ) } };
 }
 /** Sombra nítida da trave e do travessão, casada com a direção do sol: a do mapa geral sai borrada de perto. */
 const postSrc = (R) => { const FA = R.a, GW = R.goal.a, GH = F(R.goal.h); return `float pole(vec2 p,vec2 a,vec2 b){ vec2 e=b-a,w=p-a; float t=clamp(dot(w,e)/dot(e,e),0.,1.); return smoothstep(.055+t*.03,.09+t*.11,length(w-e*t)); }
@@ -83,14 +85,19 @@ export function makeTurf(mats, lv, { around = null, patches = [], R = MAQUETE } 
   const [aw, ad, ar] = around || (R.real ? (lv ? [R.a + 6.5, R.b + 5, 6] : [R.a + 8, R.b + 6.5, 8]) : lv ? [18.3, 12.9, 4] : [19.4, 13.6, 5]), U = uniforms(lv, around?.[3], patches, R), g = new THREE.Group(), S = srcOf(R), GROUND = S.ground, POST = S.post; g.name = 'gramado';
   const P = roundRect(0, 0, aw * 2, ad * 2, ar, 8), pos = [], tri = THREE.ShapeUtils.triangulateShape(P.map((q) => new THREE.Vector2(...q)), []); for (const [i, j, k] of tri) for (const q of [P[i], P[k], P[j]]) pos.push(q[0], 0, q[1]);
   const geo = new THREE.BufferGeometry(), n = pos.length / 3; geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-  const sun = { value: new THREE.Vector2(68 / 84, -74 / 84) }, mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }); mat.customProgramCacheKey = () => 'gramado-perto' + S.key; mat.onBeforeCompile = (s) => {
+  const sun = { value: new THREE.Vector2(68 / 84, -74 / 84) }, mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }); let ultra = quality.ultra;
+  const offFinish = onQuality(() => {
+    if (ultra !== quality.ultra) { ultra = quality.ultra; mat.needsUpdate = true; }
+  });
+  mat.customProgramCacheKey = () => 'gramado-perto' + S.key + (ultra ? '-ultra' : ''); mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, { uSun: sun, uT: mats.time }); s.vertexShader = 'varying vec2 vP; varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=position.xz; vW=(modelMatrix*vec4(position,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vP; varying vec3 vW; uniform vec2 uSun; uniform float uT;\n#define TEX texture2D\n${GROUND}\n${POST}`)
       .replace('#include <color_fragment>', 'vec3 gC; float gG; vec2 gW; { vec2 fw=fwidth(vP); float dd=marks(vP), aa=clamp(fwidth(dd),.0015,fw.x+fw.y); ground(vP,aa*.75,gC,gG,gW); } diffuseColor.rgb=gC;')
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(/\(\s*directLight\.visible && receiveShadow\s*\) \? getShadow\(\s*directionalShadowMap[^;]*: 1\.0;/, (m) => m.replace(/;$/, '') + '; directLight.color *= frameShade(vP);'))
       .replace('#include <opaque_fragment>', `if(uWet>.01){ vec3 v=normalize(cameraPosition-vW); outgoingLight+=uWet*pow(1.-clamp(v.y,0.,1.),4.)*vec3(.075,.09,.10)*uDim; } if(gW.x>.01){ vec3 v=normalize(cameraPosition-vW); vec2 r=vP*7.; float rip=sin(r.x+sin(r.y*1.3+uT*.9))*.012; float fr=pow(clamp(1.-v.y+rip,0.,1.),2.2); outgoingLight=mix(outgoingLight*.75,mix(vec3(.50,.68,.78),vec3(.07,.17,.24),clamp(v.y*1.35+rip*5.,0.,1.))*uDim,gW.x*(.34+.62*fr)); vec2 gl=fract(r*.9+uT*.03)-.5; outgoingLight+=gW.x*vec3(.9,.85,.7)*smoothstep(.09,.0,length(gl*vec2(1.,2.6))+rip*3.)*.5*fr; }\n#include <opaque_fragment>`);
+    if (ultra) fieldShader(s, mats, lv, turfNoise, 0, R);
   };
-  const m = new THREE.Mesh(geo, mat); m.position.y = TURF_Y; m.receiveShadow = true; m.name = 'gramado-perto'; g.add(m); const blades = makeBlades(mats, lv, U, [aw - 0.3, ad - 0.3], R); g.add(blades); g.userData.blades = blades; g.userData.sun = sun.value; /* direção da sombra da trave: sky.js acerta com a hora */ g.userData.wet = (k, night = 0) => { U.uWet.value = k; U.uDim.value = 1 - night * 0.8; }; g.userData.dispose = () => { mat.dispose(); blades.material.dispose(); }; return g;
+  const m = new THREE.Mesh(geo, mat); m.position.y = TURF_Y; m.receiveShadow = true; m.name = 'gramado-perto'; g.add(m); const blades = makeBlades(mats, lv, U, [aw - 0.3, ad - 0.3], R); g.add(blades); g.userData.blades = blades; g.userData.sun = sun.value; /* direção da sombra da trave: sky.js acerta com a hora */ g.userData.wet = (k, night = 0) => { U.uWet.value = k; U.uDim.value = 1 - night * 0.8; }; g.userData.dispose = () => { offFinish(); mat.dispose(); blades.material.dispose(); }; return g;
 }
 
 /** Folhas de grama em volta da câmera: um tapete que se repete no mundo e segue a lente sem deslizar. Pegam a cor do chão, cal inclusive, e somem na beira do tapete. */

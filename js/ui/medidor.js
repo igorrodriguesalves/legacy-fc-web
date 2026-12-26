@@ -80,7 +80,7 @@ function criar(ready) {
   const olhos = [], olha = (type, o, fn) => { try { const p = new PerformanceObserver((q) => q.getEntries().forEach(fn)); p.observe({ type, ...o }); olhos.push(p); } catch { /* navegador sem esta medida */ } };
   olha('event', { durationThreshold: 16 }, (e) => { if (e.interactionId) both((o) => o.toque.add(e.duration)); });
   olha('longtask', {}, (e) => both((o) => { o.travas++; o.trava = Math.max(o.trava, e.duration); }));
-  const off = onSharpness(() => { const s = scene?.info?.()?.crisp; if (sharp.width) trocas.push(`${nf((performance.now() - t0) / 1000)} s, ${nome || 'abertura'}: ${sharp.width} × ${sharp.height} (${pct()}%)${s?.why ? ', ' + s.why : ''}, qualidade ${NIVEL[quality.level]}`); if (trocas.length > 24) trocas.shift(); });
+  const off = onSharpness(() => { const s = scene?.info?.()?.crisp; if (sharp.width) trocas.push(`${nf((performance.now() - t0) / 1000)} s, ${nome || 'abertura'}: ${sharp.width} × ${sharp.height} (${pct()}%)${s?.why ? ', ' + s.why : ''}, qualidade ${quality.ultra ? 'Ultra' : NIVEL[quality.level]}`); if (trocas.length > 24) trocas.shift(); });
   const pct = () => (sharp.full ? Math.round(sharp.ratio / sharp.full * 100) : 0);
 
   function pinta() {
@@ -89,7 +89,7 @@ function criar(ready) {
     titulo.textContent = `${nf(fps)} q/s`; titulo.className = fps && fps < 45 ? 'is-bad' : '';
     cel.tela.textContent = `${nf(fps)} tela, ${nf(a.t ? a.cena / a.t * 1000 : 0)} cena`; cel.quadro.textContent = `${nf(a.tela.at(0.5), 1)} ms, pior ${nf(a.tela.max)}`;
     cel.gpu.textContent = `${gpu ? nf(a.gpu.sum / a.gpu.n, 1) + ' ms' : 'sem medida'}, script ${nf(a.script.sum / a.script.n, 1)}`;
-    cel.nitidez.textContent = sharp.width ? `${nf(sharp.ratio, 2)} de ${nf(sharp.full, 2)} (${pct()}%)` : '-'; cel.qualidade.textContent = `${NIVEL[quality.level]}${quality.pref === 'auto' ? ' (automática)' : ''}`;
+    cel.nitidez.textContent = sharp.width ? `${nf(sharp.ratio, 2)} de ${nf(sharp.full, 2)} (${pct()}%)` : '-'; cel.qualidade.textContent = `${quality.ultra ? 'Ultra' : NIVEL[quality.level]}${quality.pref === 'auto' ? ' (automática)' : ''}`;
     cel.chamadas.textContent = i ? `${nf(a.calls || i.calls)}, sombra ${nf(a.t ? a.sombra / a.t * 1000 : 0)}/s` : 'sem cena'; cel.tris.textContent = i ? nf(a.tris || i.tris) : '-';
     cel.toque.textContent = onde.toque.n ? `${nf(onde.toque.at(0.5))} ms, pior ${nf(onde.toque.max)}` : '-';
     for (const k of ['tela', 'script', 'gpu', 'toque']) a[k].clear(); Object.assign(a, { t: 0, cena: 0, sombra: 0, calls: 0, tris: 0, travas: 0, trava: 0 });
@@ -103,7 +103,7 @@ function criar(ready) {
     return [`LEGACY FC, medidor, ${new Date().toLocaleString('pt-BR')}, versão ${buildName()}`,
       `Aparelho: ${i?.crisp?.gpu || 'placa não informada'}; ${nav.hardwareConcurrency || '?'} núcleos; ${nav.deviceMemory || '?'} GB ou mais; janela ${innerWidth} × ${innerHeight}, densidade ${nf(devicePixelRatio, 2)}; quadro da tela ${nf(hz.at(0.5), 1)} ms`,
       `Navegador: ${nav.userAgent}`,
-      `Nitidez: ${sharp.pref}, ${sharp.width} × ${sharp.height} (${pct()}%), classe ${sharp.cls || '-'}, ${sharp.samples} amostras; qualidade: ${quality.pref}, em ${NIVEL[quality.level]}`,
+      `Nitidez: ${sharp.pref}, ${sharp.width} × ${sharp.height} (${pct()}%), classe ${sharp.cls || '-'}, ${sharp.samples} amostras; qualidade: ${quality.pref}, em ${quality.ultra ? 'Ultra' : NIVEL[quality.level]}`,
       `Abertura: primeira imagem ${nf(fcp?.startTime)} ms; página pronta ${nf(abre?.loadEventEnd)} ms; cena ${nf(cenaEm)} ms; ${R.length} arquivos, ${nf(R.reduce((s, r) => s + (r.transferSize || 0), 0) / 1024)} KB pela rede`,
       `Memória: ${mem ? nf(mem.usedJSHeapSize / 1048576) + ' MB de script' : 'não informada'}; ${i ? `${nf(i.geos)} geometrias, ${nf(i.texs)} texturas, ${nf(i.progs)} programas` : 'sem cena'}`,
       '', 'Lugar | tempo | quadros por segundo | quadro ms típico / 95% / pior | script ms típico / 95% | placa ms típico / 95% | chamadas / triângulos | sombra por s | densidade | toques: ms típico / pior | travas (maior ms)', ...linhas, '', 'Mudanças do automático:', ...(trocas.length ? trocas : ['nenhuma'])].join('\n');

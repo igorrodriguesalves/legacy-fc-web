@@ -7,6 +7,7 @@ import { derbyMark } from './world.js';
 
 let seg = 'table';
 let round = null;   // null = acompanha a rodada atual
+const penaltyText = (team, n) => `${clubName(team)} perdeu ${n} ${n === 1 ? 'ponto' : 'pontos'} por dívida.`;
 
 /** Ficha do time: colocação, fase, força por setor e, se a simulação já tem, treinador e jeito de jogar. */
 function teamSheet(ctx, id) {
@@ -25,7 +26,11 @@ function teamSheet(ctx, id) {
     content: h('div', { class: 'stack' },
       h('div', { class: 'card card--tint thead' }, clubBadge(t, 58),
         h('div', null, h('strong', null, `${r.pos}º lugar, ${r.pts} ${r.pts === 1 ? 'ponto' : 'pontos'}`), h('span', { class: 'muted small' }, `${r.w} V, ${r.d} E, ${r.l} D. ${r.gf} gols feitos, ${r.ga} sofridos`),
-          h('div', { class: 'cluster' }, form.length > 0 && formDots(form), next && h('span', { class: 'pill pill--info' }, icon('calendar-check', 13), 'Próximo adversário')))),
+          h('div', { class: 'cluster' }, form.length > 0 && formDots(form),
+            t.favorite && h('span', { class: 'pill pill--warn' }, icon('flame', 13), 'Favorito'),
+            t.crisis && h('span', { class: 'pill pill--bad' }, icon('triangle-alert', 13), 'Em crise'),
+            next && h('span', { class: 'pill pill--info' }, icon('calendar-check', 13), 'Próximo adversário')))),
+      r.penalty > 0 && h('p', { class: 'why' }, icon('triangle-alert', 17), penaltyText(t, r.penalty)),
       !t.isPlayer && (coach || seen) && h('div', { class: 'card stack' },
         coach && coach.name && h('div', { class: 'traitrow' }, h('span', { class: 'tile', style: { '--tile': '#7b5cd6' } }, icon('user-round', 19)),
           h('div', null, h('strong', null, `${coach.name}${coach.profile ? ', ' + String(coach.profile).toLowerCase() : ''}`), h('span', { class: 'muted small' }, coach.desc || 'Treinador'))),
@@ -66,7 +71,7 @@ function tableView(ctx) {
       info.relegate > 0 && h('span', null, h('i', { class: 'down' }), info.relegate > 1 ? 'Caem de divisão' : 'Cai de divisão'),
       state.teams.some((t) => t.favorite) && h('span', { class: 'trow__k--fav' }, icon('flame', 13), 'Favorito'),
       state.teams.some((t) => t.crisis) && h('span', { class: 'trow__k--cri' }, icon('triangle-alert', 13), 'Em crise')),
-    rows.some((r) => r.penalty > 0) && h('p', { class: 'why' }, icon('triangle-alert', 17), rows.filter((r) => r.penalty > 0).map((r) => `${clubName(sim.teamById(state, r.teamId))} perdeu ${r.penalty} ${r.penalty === 1 ? 'ponto' : 'pontos'} por dívida.`).join(' ')),
+    rows.some((r) => r.penalty > 0) && h('p', { class: 'why' }, icon('triangle-alert', 17), rows.filter((r) => r.penalty > 0).map((r) => penaltyText(sim.teamById(state, r.teamId), r.penalty)).join(' ')),
     state.season.fixtures.length > 0 && h('div', { class: 'stack roomy' }, h('h3', { class: 'section-title' }, `Rodada ${Math.min(state.season.round, state.season.totalRounds - 1) + 1}`), gamesCard(ctx, Math.min(state.season.round, state.season.totalRounds - 1))),
   ];
 }

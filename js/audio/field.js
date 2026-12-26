@@ -53,6 +53,7 @@ const SPOT = { 1: { field: 0.32, crowd: 1, drums: 1 }, 2: { field: 0.7, crowd: 0
 export class Field {
   constructor(match) {
     this.m = match; this.level = 1; this.busy = 0; this.next = { step: 0, call: 0, keeper: 0, coach: match.e.now + 6 }; this.run = 0;
+    this.wet = 0; this.camera = 1;
     this.set(1, 0);
   }
   names() { return [...Object.keys(FIELD_RECIPES)]; }
@@ -68,6 +69,30 @@ export class Field {
   }
   play(name, o) { return this.m.e.play(name, { bus: 'field', send: 0.06 + this.m.echo + (this.level < 2 ? 0.1 : 0), ...o }); }
   any(base, k, o) { return this.play(base + '-' + (1 + Math.floor(this.m.r() * k)), o); }
+  follow(level) {
+    this.camera = level;
+    if (!this.m.key.on) this.set(level);
+  }
+  weather(c) {
+    if (c?.place === 'match') this.wet = clamp(Number(c.wet ?? c.rain) || 0);
+  }
+  // A transmissão escolhe o microfone do lance. Na geral entra mais estádio.
+  // Ao fechar a câmera, o som direto se aproxima do centro e recupera os agudos.
+  contact(name, pan, gain, send, rate = 1, focus = false) {
+    const { m, level } = this, { e } = m;
+    const direct = level === 3 ? 1 : level === 2 ? .58 : 0;
+    const ground = name === 'quique' || name === 'dividida';
+    const damp = ground ? this.wet : 0;
+    const lp = e.light || (direct === 1 && !damp) ? 0 : lerp(6800, 14500, direct) * (1 - .38*damp);
+    const sound = e.play(name, {
+      gain: gain * lerp(.96, 1.12, direct) * (1 - .12*damp),
+      pan: pan * lerp(.92, .51, direct), rate: rate * (1 - .055*damp),
+      send: clamp(send * lerp(1.06, .68, direct)), lp,
+    });
+    if (sound && focus && m.people && !m.slow && !m.recent('fieldFocus', .36)) {
+      e.hold('contato', { crowd: .87, drums: .82 }, .11, { attack: .012, release: .22 });
+    }
+  }
   /** Barulho de quem está com a bola perto do gol. */
   tick(until) {
     const { m, next } = this, { e, r } = m, near = this.level >= 2, hot = clamp(m.danger);

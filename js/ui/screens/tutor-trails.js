@@ -148,8 +148,8 @@ export const TRAILS = [
   { id: 'manchete', icon: 'newspaper', color: '#5d7fa8', title: 'A primeira manchete', about: 'Pressão, badalação e quem fala de você', place: 'club', when: (c) => (c.ask('pressFeed') || []).length > 0 && c.state.stats.played >= 1,
     steps: [
       { at: '#open-press', tap: true, title: 'Você virou assunto', text: (c) => { const f = c.ask('pressFeed')?.[0]; return f ? `Saiu em ${f.outletName}: "${f.title}". Toque para ler.` : 'Toque para ler o que falam do clube.'; }, show: 'press' },
-      { at: ['.pr-thermos', '.pr-thermo'], sheet: true, title: 'Dois termômetros', text: (c) => { const p = c.ask('pressInfo'); return p ? `Pressão em ${Math.round(p.pressure)}, badalação em ${Math.round(p.hype)}. Pressão alta corrói a diretoria; badalação puxa público e patrocínio.` : 'Pressão corrói a diretoria; badalação puxa público e patrocínio.'; }, show: 'press:veiculos' },
-      { at: 'button[data-aba="veiculos"]', tap: true, sheet: true, title: 'Quem cobre o clube', text: 'Cada veículo tem o seu tom e a sua boa vontade. Toque para conhecer.', show: 'press:veiculos' },
+      { at: '.pr-sheet button[data-aba="veiculos"]', tap: true, sheet: true, title: 'Quem cobre o clube', text: 'Toque em Veículos para ver quem fala do clube e como anda a pressão.', show: 'press:veiculos' },
+      { at: '.pr-sheet .pr-thermos', sheet: true, title: 'Dois termômetros', text: (c) => { const p = c.ask('pressInfo'); return (p ? `Pressão em ${Math.round(p.pressure)}, badalação em ${Math.round(p.hype)}. ` : '') + 'Pressão alta abala a confiança da diretoria. Badalação atrai público e patrocínio.'; }, show: 'press:veiculos' },
       { title: 'Regra de vestiário', sheet: true, text: 'Não compre briga com todo mundo. Veículo de mal com o clube conta pior a mesma vitória.' },
     ] },
 
