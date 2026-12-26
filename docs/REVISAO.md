@@ -129,7 +129,7 @@ Em outra prova, 10.104 poses comparadas com a versão anterior, incluindo cinco 
 
 ### Reações da arquibancada
 
-A biblioteca passou de 153 a 172 gestos. Dezenove movimentos novos cobrem a entrada, o passe sugerido para a ponta, a cobrança de revisão, a torcida que espreita o pênalti entre as mãos, o quase gol, a defesa, o gol, a comemoração e a despedida. Há reações sentadas, pedidos para a arquibancada levantar, a mão no peito e a batida no escudo. Dois vizinhos do mesmo grupo se viram e tocam as mãos. Se outro lance interrompe o gesto, os dois reagem juntos. Os blocos se respondem em dois tempos nas palmas e no canto. Os saltos começam pela flexão das pernas.
+Na primeira rodada a biblioteca passou de 153 a 172 gestos. Com os incidentes descritos adiante, chegou a 180. Dezenove movimentos novos cobrem a entrada, o passe sugerido para a ponta, a cobrança de revisão, a torcida que espreita o pênalti entre as mãos, o quase gol, a defesa, o gol, a comemoração e a despedida. Há reações sentadas, pedidos para a arquibancada levantar, a mão no peito e a batida no escudo. Dois vizinhos do mesmo grupo se viram e tocam as mãos. Se outro lance interrompe o gesto, os dois reagem juntos. Os blocos se respondem em dois tempos nas palmas e no canto. Os saltos começam pela flexão das pernas.
 
 O trabalho compreende a escolha e animação das poses, as bandeiras, os retratos usados nos setores distantes e os tempos dos grupos. Nenhuma mudança em modelo, simulação, áudio ou lotação. Os gestos estão na textura compartilhada, preparada uma vez. Ela cresce 36,52 KiB e continua sendo uma só.
 
@@ -179,6 +179,31 @@ Na bancada de áudio do jogo, antes e depois da mudança, renderizei oito trecho
 | Radinho | −22,9 | −10,5 |
 
 Os três lances leves chegaram a −4,3, −4,3 e −4,0 dBTP. O ensaio do radinho cobre o áudio do jogo. Faltam ouvir a voz do sistema Android e conferir o equilíbrio nos alto-falantes do aparelho, com fone e em mono. Três testes em `tests/som-campo.test.mjs` protegem os disparos, a câmera e o piso.
+
+## Confusão em campo e na torcida
+
+No apito final, um jogador oferece a mão e usa o cumprimento para pentear o cabelo. O outro olha a própria mão vazia. Há um pedido de revisão por gestos, o jogador que disfarça com as mãos nas costas, quem distrai o colega e espia o cartão, o goleiro que se encolhe e o juiz que descansa o braço. O gandula olha para trás enquanto se afasta. O banco pede calma e um expulso ainda protesta enquanto sai. As onze variações aproveitam os tempos da cena, com a versão completa a 1× e movimento normal. O contato entre camisas e a raspada das travas acompanham o empurrão. A risada acompanha a fuga do gandula.
+
+A arquibancada ganhou oito gestos. Um vizinho se abaixa e espia, outro o protege, um terceiro salva o refresco e olha quanto sobrou. Na invasão, uns fazem binóculos e outros apontam para o lado errado. Nos cartões, imitam o árbitro, juram que foi na bola e perdem a conta. As reações dependem do incidente, da fileira e da distância, com proteção entre pares do mesmo setor. Respeitam a redução de movimento e os portões fechados. Corrigi também uma exceção ao levar gol sem informações de organização da torcida, reproduzida na bateria de lances em WebGL.
+
+### Provas do apito
+
+- Rodei `node tools/prova-confusao.mjs` nas duas escalas. Em cada uma, 1.584 cenas e nenhum erro, incluindo movimento reduzido, salto da cena e velocidades de reprodução.
+- No cenário dirigido em 416 × 537, comparei o jogo aos 42 minutos e a confusão final com 12 expulsões. Permaneceram o placar, os cartões, 598 quadros e 13 planos no apito. Em 26 amostras pareadas das duas sequências, 23 mantiveram o número de chamadas e três tiveram uma a menos. Um reserva pode ser representado por um atleta livre em campo. Conferi as identidades das punições na simulação. O lance durante a partida devolveu o controle e a bola ao jogo. Conferi a cena final também em 932 × 640.
+- Na bancada de 1.602 torcedores, 151 pares reagiram à chuva de objetos em 0,10 a 0,83 segundo. Conferi os 180 gestos em 41 instantes cada, inclusive a interrupção por gol, a textura compartilhada, a mão do copo e os cotovelos. Os oito gestos acrescentam 15,375 KiB à textura existente. Em 932 × 640, a bancada do estádio teve 1.623 pessoas articuladas, 73 bandeiras e 40 chamadas de desenho antes e durante a confusão. De perto, braços de vizinhos com estaturas diferentes ainda podem se sobrepor.
+- O roteiro de 13 passos em WebGL passou em 416 × 537 para casa e visitante, incluindo pênaltis, trave, falta, cabeçada e finalização de primeira.
+
+![Provocação depois do gol, defesa do companheiro e cartões](evidencias/6-provocacao.webp)
+
+![Confusão depois do apito](evidencias/6-confusao.webp)
+
+![Detalhes da bancada e reações na arquibancada](evidencias/6-vizinhos.webp)
+
+## Qual versão está aberta
+
+Em Ajustes, a versão e a hora de montagem em Brasília aparecem mesmo quando a instalação do jogo está indisponível. No pacote vale a hora que o empacotador grava em `versao.json`. A prévia local é identificada como teste. Conferi o mesmo código e a mesma data do pacote na tela em 416 × 537, 932 × 640 e 1280 × 800, além da prévia em 416 × 537.
+
+![Versão e horário nas três larguras](evidencias/6-hora.webp)
 
 ## Do primeiro toque à terceira temporada
 

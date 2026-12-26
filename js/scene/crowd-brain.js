@@ -113,7 +113,7 @@ export class Brain {
     this.order = null; this.gone = [0, 0, 0]; this.seen = []; this.reset(); return n;
   }
   /** Todo mundo de volta ao lugar e ao jeito de sempre, cada um num ponto do próprio gesto. */
-  reset() { this.duo?.fill(-1, 0, this.n); this.t = 0; this.ola = 0; this.gone = [0, 0, 0]; this.want = [0, 0, 0]; this.acc = 0; this.late = null; for (let i = 0; i < this.n; i++) { this.next[i] = 0; this.olaT[i] = Infinity; if (this.st[i]) this.mass.lay[i].show(this.mass.slot[i]); this.st[i] = 0; } for (const c of this.chant) c.end = 0; this.fresh = true; }
+  reset() { this.turn = 0; this.replyUntil = 0; this.duo?.fill(-1, 0, this.n); this.t = 0; this.ola = 0; this.gone = [0, 0, 0]; this.want = [0, 0, 0]; this.acc = 0; this.late = null; for (let i = 0; i < this.n; i++) { this.next[i] = 0; this.olaT[i] = Infinity; if (this.st[i]) this.mass.lay[i].show(this.mass.slot[i]); this.st[i] = 0; } for (const c of this.chant) c.end = 0; this.fresh = true; }
 
   /** Ficha do humor de cada grupo (o mesmo objeto de Atmosphere.side), clima e intensidade. */
   bind(side) { this.side = side; }
@@ -135,9 +135,49 @@ export class Brain {
     }
     M.lay[i].clip(M.slot[i], id, mir, t, fade, sp, ph); this.cur[i] = id; this.next[i] = t + (q.once ? q.dur / sp : dur);
   }
+  /** Só na chegada da notícia. O degrau reage em cadeia, sem sorteio do jogo nem relógio à parte. */
+  commotion(kind, side, origin) {
+    if (!this.n || this.reduced || this.A?.closedDoors) return;
+    const thrown = kind === 'crowd:objects', duck = thrown || kind === 'crowd:brawl';
+    const chase = kind === 'crowd:invasion', fight = kind?.startsWith('fight:');
+    const card = kind === 'yellow' || kind === 'red';
+    if (!duck && !chase && !fight && !card) return;
+    const t = this.t, turn = ++this.turn, q = this.replies ??= new Int16Array(this.mass.max);
+    q.fill(0, 0, this.n); this.replyUntil = t + .98;
+    // O sinal do gesto indica o lado. Os índices vêm da fileira antes do embaralhamento.
+    for (let i = 0; i < this.n; i++) {
+      if (q[i] || this.st[i] || this.type[i] >= TYPE.father || this.duo[i] >= 0) continue;
+      const p = this.P[i], mine = (this.grp[i] === 1) === (side === 1);
+      const r = fr(this.rn[i] * 13.71 + turn * .38197);
+      if (r >= (card ? .44 : duck && mine ? .84 : .63)) continue;
+      const j = this.R[i], v = fr(this.rn[i] * 47.13 + turn * .23);
+      const wait = origin ? Math.min(.59, Math.hypot(p.x - origin.x, p.z - origin.z) * .034)
+        : fr((p.k ?? i) / 12 + turn * .37) * (card ? .25 : .54);
+      const at = t + .06 + wait + .14 * this.rn[i];
+      let id;
+      if (duck && (mine || r < .35)) {
+        id = ID['duck-peek'];
+        if (v < .37 && j >= 0 && !q[j] && !this.st[j] && this.duo[j] < 0 && this.type[j] < TYPE.father &&
+            this.type[i] !== TYPE.kid && this.grp[j] === this.grp[i] && Math.abs(p.y - this.P[j].y) < .15) {
+          // A mão vai na direção de +x local. O vizinho se agacha um pouco antes.
+          q[j] = -id; this.next[j] = at; this.olaT[j] = Infinity;
+          q[i] = ID['mind-head']; this.next[i] = at + .095; this.olaT[i] = Infinity; continue;
+        }
+        if (v > (thrown ? .53 : .77) && (this.can[i] & CAN.snack)) id = ID['save-cup'];
+      } else if (chase || duck) id = v < .46 ? ID.binoculars : ID['wrong-way'];
+      else if (v < (kind === 'red' || kind === 'fight:final' ? .48 : .14)) id = ID['lost-count'];
+      else if (fight && v > .78) id = ID.binoculars;
+      else id = mine ? ID['all-ball'] : ID['balcony-ref'];
+      q[i] = (id === ID['save-cup'] || this.rn[i] < .5) ? id : -id; this.next[i] = at; this.olaT[i] = Infinity;
+    }
+  }
   _turned(i, s) { return sm(fr(this.rn[i] * 11.9) - 0.05, fr(this.rn[i] * 11.9) + 0.05, (s.pNow || 0) * 1.1 - 0.05) > 0.5; }
   think(i, t) {
     if (this.st[i]) return this._trip(i, t); const g = this.grp[i], s = this.side[g], m = MOOD[s.name] ? s.name : 'base', W = MOOD[m], ty = this.type[i], r = this.r, fest = FEST.has(m), I = this.I; if (ty === TYPE.rider) { this.next[i] = Infinity; return; }
+    if (!this.reduced && t < this.replyUntil && this.replies[i]) {
+      const reply = this.replies[i]; this.replies[i] = 0;
+      this._set(i, Math.abs(reply), t, 0, .17, { mir: reply < 0, ph: 0 }); return;
+    }
     let f = clamp(this.e[i] * (0.62 + 0.55 * I), 0, 1), can = this.can[i], dur = W[4] + (W[5] - W[4]) * r(); const fade = W[6] * (0.8 + 0.5 * r());
     if (this._turned(i, s) && m !== 'goal') { this._set(i, r() < 0.7 ? ID.cross : ID.hips, t, 4 + 5 * r(), 0.8); return; }
     if (ty === TYPE.father || ty === TYPE.umbrella) { const up = fest || (m === 'attack' && r() < 0.3), F = ty === TYPE.father, id = F ? (up ? ID['shoulders-hop'] : ID.shoulders) : up ? ID['umbrella-hop'] : ID.umbrella, ph = up ? 0 : fr(this.rn[i] * 5.1); this._set(i, id, t, up ? 1.8 + 2 * r() : 3 + 3 * r(), 0.4, { ph, mir: false, sp: 1 }); if (F) { const j = this.mate[i]; if (j < this.n) this._set(j, up ? ID['ride-hop'] : ID.ride, t, 1e9, 0.4, { ph, mir: false, sp: 1 }); } return; }
@@ -173,6 +213,7 @@ export class Brain {
     const L = LAT[s.name] || LAT.base, t = this.t, r = this.r, wave = s.name === 'goal' || (s.name === 'lost' && s.wave < .3 && (s.ox || s.oz)), P = this.P; if (RUSH.has(s.name)) { this.lap = null; this.ola = 0; for (let i = 0; i < this.n; i++) this.olaT[i] = Infinity; }
     for (let i = 0; i < this.n; i++) {
       if (this.grp[i] !== g || this.st[i] || this.type[i] === TYPE.rider) continue;
+      if (t < this.replyUntil && this.replies[i]) continue;
       const j = this.duo[i];
       if ((j >= 0 && j < i) || (same && r() > .3)) continue;
       let d = L[0] + (L[1] - L[0]) * r() * this.slow[i];

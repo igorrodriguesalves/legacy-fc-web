@@ -236,7 +236,17 @@ export class MatchSound {
         return;
       }
       case 'header': this.field.contact('cabecada', pan, .36, .2 + echo); return;
-      case 'tackle': if (!this.recent('tackle', .15)) { this.field.contact('dividida', pan, .38, .15 + echo); this.field.tackle(pan); } return;
+      case 'escape':
+        if (this.people && !e.light && e.taped('risada') && !this.recent('escape', 1)) this.crowd('risada', { gain: .12, pan: -.4 });
+        return;
+      case 'tackle':
+        if (this.recent('tackle', .15)) return;
+        if (c.kind === 'shove') {
+          // Palma na camisa e a trava de quem recua. Sem som de chute nem grito de dor.
+          this.field.play('toca-aqui', { gain: .22, pan: pan*.6, rate: .72, lp: 1300 });
+          this.field.play('trava-2', { t: e.now + .13, gain: .13, pan: pan*.6 + .06, rate: .86 });
+        } else { this.field.contact('dividida', pan, .38, .15 + echo); this.field.tackle(pan); }
+        return;
       case 'bounce': if (!this.recent('bounce', .08)) this.field.contact('quique', pan, lerp(.1, .24, c.power ?? .5), echo, .95 + this.r()*.1); return;
       case 'save':
       case 'post':

@@ -12,7 +12,7 @@ import { mountAssistant } from './screens/tutor-ask.js';
 import { soundSection } from './screens/sound.js';
 import { progressCard } from './screens/backup.js';
 import { guardSaves } from './screens/saves.js';
-import { installCard } from '../pwa.js';
+import { installCard, versionLabel, versionTime } from '../pwa.js';
 import { audio } from '../audio/index.js';
 import { bindFaces } from './portrait.js';      // retratos: ao carregar, o desenho se apresenta a face.js (docs/ROSTOS.md)
 import { newPageMoment } from './screens/legacy.js';      // caderno do pai: a página nova espera a tela ficar livre (docs/LEGADO.md)
@@ -336,6 +336,11 @@ export function createShell({ ui, sim, scene, save, onNewGame, onImport }) {
           h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, 'Novo jogo'), h('span', { class: 'row__sub' }, 'Fundar outro clube do zero')),
           h('span', { class: 'row__end' }, icon('chevron-right', 18)))),
         progressCard({ sim, save, getState: () => ctx.state, onImport: (st) => { sheet.close(); onImport(st); } }), installCard(),
+        h('div', { id: 'game-version', class: 'card card--flush' },
+          h('div', { class: 'row' },
+            h('span', { class: 'tile', style: { '--tile': '#365274' } }, icon('clock')),
+            h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, versionLabel()),
+              h('span', { class: 'row__sub num' }, versionTime())))),
         h('p', { class: 'muted', style: { fontSize: '13px', padding: '0 4px' } }, 'Legacy FC é um jogo independente. Clubes, jogadores e campeonatos são fictícios. Feito com Three.js e ícones Lucide.')]),
       onClose: () => { settingsRow = null; },
     });

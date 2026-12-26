@@ -63,3 +63,20 @@ test('A bola se destaca de perto. Piso molhado amortece o quique. Modo leve disp
   m.e.light = true;
   assert.equal(bounce().lp, 0);
 });
+
+test('Confusão usa palma na camisa e passo de recuo. Só há risada com público e gandula em cena.', () => {
+  const { m, events } = studio();
+  m.e.taped = name => name === 'risada';
+  m.crowd = (name, opts) => events.push({ name, ...opts });
+  m.cue({ type: 'tackle', kind: 'shove' });
+  m.cue({ type: 'tackle', kind: 'shove' });
+  assert.deepEqual(events.map(x => x.name), ['toca-aqui', 'trava-2']);
+  assert.equal(events[1].t, m.e.now + .13);
+  m.cue({ type: 'escape' });
+  assert.equal(events.length, 2);
+  m.people = 3000;
+  m.cue({ type: 'escape' });
+  m.cue({ type: 'escape' });
+  assert.equal(events.length, 3);
+  assert.equal(events[2].name, 'risada');
+});

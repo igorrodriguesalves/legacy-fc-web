@@ -332,6 +332,54 @@ clip('farewell', { dur: 2.63 }, (p, u) => {
     .sway(u).T(2, 3*w(u)).H(-4, 13*w(u)).mouth(.39);
 });
 
+// O susto anda pelo degrau. Quem se abaixou só levanta a cabeça depois de uma espiada.
+clip('duck-peek', { dur: 2.36, once: 1 }, (p, u) => {
+  const a = hump(u, .02, .96, .18), b = hump(u, .36, .69, .12), k = a - .45*b;
+  p.crouch(47*k).both(.25 - .11*k, 1.12 + .64*k, .23 - .14*k + .78*k*(1-k), .39 + .56*k)
+    .T(29*k, -6*b).H(9*k - 22*b, 25*b).mouth(.68*a);
+});
+// Um braço faz de telhado para o amigo, o outro pede calma.
+clip('mind-head', { dur: 2.31, once: 1 }, (p, u) => {
+  const a = hump(u, .03, .93, .2), b = hump(u, .34, .85, .16);
+  p.L(.22 + .29*a, 1.11 + .55*a, .2 - .14*a, .4).R(.23, 1.05 + .39*b + .1*w(u, 3)*b, .22 + .29*b)
+    .T(4*a, -6*a, 9*a).H(17*a, 34*a - 30*b).mouth(a);
+});
+// A prioridade é não derramar o refresco. Confere o copo antes de olhar para o gramado.
+clip('save-cup', { dur: 2.54, once: 1, item: ITEM.cup }, (p, u) => {
+  const a = hump(u, .04, .7, .17), b = hump(u, .59, .95, .14);
+  p.R(.15, 1.11 + .71*a, .34 - .17*a + .44*a*(1-a)).L(.22 - .12*a, 1.03 + .66*a, .26 - .18*a + .88*a*(1-a), .38 + .56*a)
+    .crouch(32*a).T(8*a, 6*a).H(-8*a + 28*b, -20*b).mouth(.7*a);
+});
+// Perde de vista quem correu e vira para o outro lado, atrasado.
+clip('wrong-way', { dur: 2.68, once: 1 }, (p, u) => {
+  const a = hump(u, .02, .48, .14), b = hump(u, .36, .98, .2), k = a - b;
+  p.L(.19, 1.07 + .55*a, .22 + .28*a).R(.19, 1.07 + .55*b, .22 + .28*b)
+    .root(0, .055*k, 20*k).T(10, -8*k, 23*k).H(-9, 28*k).mouth(.75*(a+b));
+});
+clip('binoculars', { dur: 2.81, once: 1 }, (p, u) => {
+  const a = hump(u, .06, .97, .18), b = a*w(u, 1.45);
+  p.both(.23 - .16*a, 1.07 + .64*a, .24 - .055*a + .48*a*(1-a), .58)
+    .root(0, .046*b).T(14*a, 6*b, 20*b).H(-12*a, 19*b);
+});
+// O juiz do degrau tira o cartão imaginário do bolso. O vizinho garante que foi na bola.
+clip('balcony-ref', { dur: 2.12, once: 1 }, (p, u) => {
+  const a = hump(u, .03, .46, .15), b = hump(u, .28, .99, .16);
+  p.R(.2 - .09*a, 1.09 + .21*a + .87*b, .27 - .09*a - .16*b + .78*b*(1-b), .43)
+    .L(.2, .98 + .39*b, .14 + .39*b).T(5*a - 6*b, 0, 12*b).H(18*a, 15*b).mouth(b);
+});
+clip('all-ball', { dur: 2.22, once: 1 }, (p, u) => {
+  const a = hump(u, .03, .62, .17), b = hump(u, .47, .99, .19);
+  p.both(.24 - .1*a + .21*b, 1.21 - .16*a + .17*b, .19 + .22*a + .13*b, .54)
+    .crouch(16*a).T(22*a - 7*b).H(-17*a, b*18*w(u, 4)).mouth(.87*(a+b));
+});
+// Desconta as expulsões nos dedos e, sem acreditar, leva as mãos à cabeça.
+clip('lost-count', { dur: 2.44, once: 1 }, (p, u) => {
+  const a = hump(u, .02, .64, .16), b = hump(u, .5, 1, .17);
+  p.L(.18 - .08*a, 1.26 + .18*a + .54*b, .2 + .2*a - .12*b + .67*b*(1-b), .47)
+    .R(.22 - .25*a + .075*w(u, 3)*a, 1.22 + .18*a + .58*b, .23 + .1*a - .15*b + .7*b*(1-b), .47)
+    .T(8*a - 6*b).H(19*a - 9*b, 12*a + 10*w(u, 4)*b).mouth(.85*b);
+});
+
 export const NAMES = Object.keys(F);
 export const ID = Object.fromEntries(NAMES.map((n, i) => [n, i]));
 /** Ficha de cada gesto: { dur (s) ou beats, once, sit, item }. `k` é a velocidade que o shader entende: laço livre (0 a 100), preso à batida (100 + laços por batida) ou uma vez só (negativa). */

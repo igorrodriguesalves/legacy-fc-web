@@ -219,7 +219,7 @@ export class Atmosphere {
 
   _reset() { this.fx.clear(); this.fx.t = 0; this.items.length = 0; this.shown.monitor = this.shown.screen = null; Object.assign(this.hole, { k: 0, to: 0, f: 0, fTo: 0 }); this.mass.U.uHole.value.w = this.mass.U.uHole2.value.y = 0; this.guards.drop('cordon'); this.waveT = 22; this.tell = !!this.A; for (const s of this.side) { s.name = 'base'; s.left = 0; s.wave = 99; } this.brain.reset(); this.sitTo = this.mosaic = this.mosaicT = this.roll = 0; this.bigFrom = this.bigTo = 0; this.t = 0; this.saluteAt = this.keyAt = -99; this.beat = this.drift = 0; this.side.forEach((s) => { this._target(s); s.cur.set(s.to); }); }
   _mood(i, name, d = 0, force = false) {
-    if (i === 0 && this.sec) this._mood(2, name === 'lost' && this.A.organized > 0.5 && !force ? 'support' : name, d, force || name === 'lost'); // a organizada não para de cantar quando o time leva
+    if (i === 0 && this.sec) this._mood(2, name === 'lost' && (this.A?.organized ?? 0.6) > 0.5 && !force ? 'support' : name, d, force || name === 'lost'); // a organizada não para de cantar quando o time leva
     const s = this.side[i]; if (!force && s.left > 0 && RANK[name] < RANK[s.name]) return; s.name = name; s.d = d; s.left = MOOD[name] ? MOOD[name][7] : 2.2; this._target(s); }
   /** Alvo de cada humor; os sem tabela dependem da intensidade do jogo ou do perigo do lance. */
   _target(s) {
@@ -230,6 +230,7 @@ export class Atmosphere {
   }
   cue(type, data = {}) {
     if (!this.ready || !this.group.visible) return; const d = data || {}, a = d.side === 'away' ? 1 : 0, b = 1 - a; this.life.cue(type, d, a);
+    if (type === 'goal' || type === 'miss' || type === 'save' || type === 'keyplay' || type === 'halftime' || type === 'fulltime') this.brain.replyUntil = 0;
     switch (type) {
       case 'salute': this.sitTo = 0; this._salute(); break;
       case 'entrance': this.sitTo = 0; this._mood(0, 'entrance'); this._mood(1, 'entrance'); this._entrance(); break;
@@ -238,7 +239,14 @@ export class Atmosphere {
       case 'goal': this.sitTo = 0; this._mood(a, 'goal'); this._mood(b, 'lost'); this._goal(a, d); break;
       case 'miss': case 'save': { const k = this.t - this.keyAt < 7; this._mood(a, 'hands', 0, k); this._mood(b, k ? 'saved' : 'relief', 0, k); this.keyAt = -99; break; }
       case 'keyplay': this._keyplay(d, a, b); break;
-      case 'foul': case 'card': this._mood(b, 'boo'); if (type === 'card') this._mood(a, d.color === 'red' ? 'hands' : 'boo'); break;
+      case 'incident': if (d.phase === 'start') this.brain.commotion(d.kind, a); return;
+      case 'foul': case 'card':
+        this._mood(b, 'boo');
+        if (type === 'card') {
+          this._mood(a, d.color === 'red' ? 'hands' : 'boo');
+          this.brain.commotion(d.color, a);
+        }
+        break;
       case 'halftime': this.sitTo = 1; this._mood(0, 'rest'); this._mood(1, 'rest'); for (const s of this.side) if (s.name !== 'rest') { s.name = 'rest'; s.left = 1e9; s.d = 0; this._target(s); } break;
       case 'fulltime': this.sitTo = 0; if (d.winner === 'home' || d.winner === 'away') { const w = d.winner === 'away' ? 1 : 0; this._mood(w, 'win'); this._mood(1 - w, 'lost'); this._volley(w, 0.5, 12, null); this._flares(w, 0.4, 8); this._paper(w, 0.3, 0.6); } else { this._mood(0, 'applause'); this._mood(1, 'applause'); } break;
       default: return;
@@ -354,6 +362,7 @@ export class Atmosphere {
       case 'exit': this.life.leave(i, d.k ?? 0.3, d.rate || 12, true); if (!i) this.life.leave(2, (d.k ?? 0.3) * 0.4, d.rate || 12, true); return null;
       case 'brawl': {
         const H = this.hole, U = this.mass.U; if (d.on === false) { H.fTo = 0; H.to = this.zone && H.k > 0 ? 0.62 : 0; return null; } const S = this.sec, back = S ? { x: ox + S.cx + S.u[0] * S.w * 0.5, z: oz + S.cz + S.u[1] * S.w * 0.5, ry: S.ry } : { x: ox + (this.level ? 6 : 5), z: oz + (this.spot[0].z - 0.5), ry: 0 }; const Z = this.zone = this.zone || rift(this.P, back); if (!Z) return null;
+        this.brain.commotion('crowd:brawl', i, Z);
         const f = Z.rows[0], l = Z.rows.at(-1), dep = Math.hypot(l.x - f.x, l.z - f.z), R = this.level > 2 ? 2.3 : this.level ? 2 : 1.7; U.uHole.value.set(Z.x, Z.z, R, H.k); U.uHoleU.value.set(Z.u[0], Z.u[1], Z.n[0], Z.n[1]); U.uHole2.value.set(dep / 2 + 0.5, H.f, -dep / 2); H.to = 1; H.fTo = 1; if (this.actors) this.cast.forEach((q, j) => { if (Math.hypot(q.x - Z.x, q.z - Z.z) < R + 1.6) this.actors.setActive(j, false); }); /* no corte: ritmista não fica no meio do clarão */ this._mood(0, 'riot', 0, true); this._mood(1, 'riot', 0, true); this._stances();
         this.fx.plume(this.fx.t + 0.4, f.x - Z.n[0] * 0.8, f.y + 0.3, f.z - Z.n[1] * 0.8, [0.82, 0.82, 0.84], 5, 34, 0.8); if (dep > 2) this.fx.plume(this.fx.t + 1.6, l.x, l.y + 0.3, l.z, this._smokeCol(1), 4.5, 26, 0.8); return view(Z, R * 2 + 5);
       }
