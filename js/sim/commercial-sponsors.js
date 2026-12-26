@@ -305,6 +305,7 @@ export function dealRisks(state, deal) {
 
 export const sponsorOffers = (state) => state.sponsors.offers.map((offer) => {
   const replaces = replacedBy(state, offer);
+  const penalty = replaces ? penaltyOf(state, replaces) : 0;
   return {
     ...offer,
     slotLabel: slotLabel(state, offer.slot),
@@ -312,9 +313,10 @@ export const sponsorOffers = (state) => state.sponsors.offers.map((offer) => {
     fitText: fitText(state, offer),
     risks: dealRisks(state, offer),
     replaces,
-    penalty: replaces ? penaltyOf(state, replaces) : 0,
+    penalty,
     untilSeason: state.season.number + offer.seasonsLeft - (isLate(state) ? 0 : 1),   // última temporada do contrato
-    blocked: sectorClash(state, offer, replaces),   // '' = pode assinar
+    // '' = pode assinar. Sem caixa para a multa do contrato que sai, já vem travada com o motivo (o mesmo de acceptSponsor)
+    blocked: sectorClash(state, offer, replaces) || (penalty > 0 && penalty > state.club.money ? `Falta caixa para a multa de ${brl(penalty)} do contrato atual.` : ''),
   };
 });
 

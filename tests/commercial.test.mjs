@@ -134,11 +134,15 @@ test('troca de contrato cobra multa e credibilidade; sem caixa, nada muda', () =
   const info = com.sponsorOffers(s)[0];
   assert.equal(info.replaces.id, old.id);
   assert.equal(info.penalty, 1000 * 14 * 3 * RULES.penaltyShare);
+  assert.equal(info.blocked, '', 'com caixa para a multa, a proposta vem livre');
   s.club.money = info.penalty - 1;
   const before = clone(s);
+  assert.equal(com.sponsorOffers(s)[0].blocked, com.acceptSponsor(clone(s), o.id).reason, 'sem caixa para a multa, a proposta já vem travada, com o motivo do comando');
+  assert.match(com.sponsorOffers(s)[0].blocked, /^Falta caixa para a multa de R\$ /);
   refused(com.acceptSponsor(s, o.id));
   assert.deepEqual(s, before);
   s.club.money = info.penalty + 10;
+  assert.equal(com.sponsorOffers(s)[0].blocked, '');
   const ledger = s.sim.ledger.fines;
   const r = com.acceptSponsor(s, o.id);
   assert.equal(r.penalty, info.penalty);
