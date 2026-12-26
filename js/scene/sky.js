@@ -9,6 +9,7 @@ import { makeSkyDome } from './sky-dome.js';
 import { Lamps } from './sky-lamps.js';
 import { Rain } from './sky-rain.js';
 import { ENTORNO } from './scale.js';
+import { lampUniform } from './stadium-optics.js';
 
 // A consulta é da simulação (js/sim/weather.js, pura). Sem ela, o céu fica limpo e a hora é a do relógio.
 const SIM = await import('../sim/weather.js').catch((e) => { console.warn('Céu sem a tabela de horários:', e?.message || e); return null; });
@@ -68,7 +69,18 @@ export function createSky(o) {
       U.drift.value = reduced ? 0 : .002 + .009 * P.wind;
     }
     // Estádio: refletores, poças de luz, placas, manto do nível 6 e gramado molhado são dele; aqui só se diz a hora e a chuva.
-    const k = Math.max(r.night, r.lamps), key = `${Math.round(k * 50)}|${Math.round(r.wet * 25)}|${inside}`; if (st && (st !== last || key !== lightKey)) { last = st; lightKey = key; try { const q = st.setLight?.({ hour: lampHour(k), rain: r.wet, inside }); if (q && q.lit !== lit) { lit = q.lit; P = read(); target = recipe(P); settled = false; } } catch (e) { console.warn('Céu: o estádio não acendeu.', e?.message || e); } }
+    const k = Math.max(r.night, r.lamps);
+    // O chão pode continuar molhado quando o ar já clareou.
+    const mist = quality.ultra && inside ? Math.max(r.rain, r.fog.k) : 0;
+    const key = `${Math.round(k * 50)}|${Math.round(r.wet * 25)}|${inside}|${Math.round(mist * 25)}`;
+    if (st && (st !== last || key !== lightKey)) {
+      last = st; lightKey = key;
+      try {
+        const q = st.setLight?.({ hour: lampHour(k), rain: r.wet, mist, inside });
+        if (q?.profile) lampUniform(U).value = q.profile;
+        if (q && q.lit !== lit) { lit = q.lit; P = read(); target = recipe(P); settled = false; }
+      } catch (e) { console.warn('Céu: o estádio não acendeu.', e?.message || e); }
+    }
     if (lamps.set(r.lamps, st, SKY_KEYS.raiz && !lit && (P?.level ?? 3) < 2 && r.night > 0.1 ? P.level : -1)) o.shadow?.();      // a gambiarra da várzea só sobe com a noite chegando, nunca numa tarde de chuva
     rain.set(r, { wind: P?.wind, lit, inside, level: P?.level, real: inside && ENTORNO > 1, low: st?.lens?.state === 'low', cap: SKY_KEYS.rain ? { alta: 1, media: 0.72, baixa: 0 }[quality.level] ?? 0.72 : 0 });
     const w = cl(r.rain * 1.3 + (inside ? r.wet * 0.2 : 0)); if (Math.abs(w - wetOn) > (w === 0 || w === 1 ? 0.001 : 0.12)) { wetOn = w; try { if (inside) o.getMatch?.()?.actors?.setWet?.(w); else o.getLife?.()?.setWet?.(w); } catch { /* sem roupa molhada */ } }      // na chuva, uniforme e cabelo molhados: na partida e no treino
@@ -88,7 +100,7 @@ export function createSky(o) {
   }
   /** Respingo no quique da bola, na dividida e no chute forte, com o campo molhado. */
   function hear(c) { if (dead || (!SKY_KEYS.splash && !quality.ultra) || mode !== 'match' || !shown || shown.wet < 0.3 || !c) return; const p = c.type === 'bounce' ? 0.55 : c.type === 'tackle' ? 0.9 : c.type === 'kick' && c.power > 0.72 ? 0.35 : c.type === 'save' ? 0.5 : 0; if (!p) return; const b = o.getMatch?.()?.ballMesh?.mesh; if (!b || b.position.y > 1.2) return; b.getWorldPosition(v); rain.splash(v.x, 0.16, v.z, p * shown.wet); }
-  const offPref = onSkyMode(() => { if (!dead && mode === 'club') { clock = 0; retarget(true); o.wake?.(); } }), offQ = onQuality(() => { if (!dead && shown) { settled = false; o.wake?.(); } });      // a qualidade mudou: chuva e estrelas se ajustam na hora
+  const offPref = onSkyMode(() => { if (!dead && mode === 'club') { clock = 0; retarget(true); o.wake?.(); } }), offQ = onQuality(() => { if (!dead && shown) { settled = false; lightKey = ''; o.wake?.(); } });      // a qualidade mudou: chuva e estrelas se ajustam na hora
   return {
     sync, update, hear,
     /** Repete o aviso da hora e do tempo de agora: alguém acabou de começar a ouvir os cues da cena. */

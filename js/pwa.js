@@ -3,8 +3,8 @@
 import { h, icon, toast, openSheet } from './ui/kit.js';
 
 // tools/pack.mjs grava as duas; o VERSION daqui e o do sw.js saem sempre iguais no mesmo pacote
-const VERSION = "52ceda44eb";
-const BUILT = "26/12/2026, 19:00";
+const VERSION = "df374ecbdc";
+const BUILT = "26/12/2026, 19:02";
 
 // A prévia servida direto do repositório ainda não tem pacote.
 // Ao empacotar, prevalece sempre a hora do pacote que o navegador carregou.
