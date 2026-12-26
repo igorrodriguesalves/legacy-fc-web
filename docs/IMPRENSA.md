@@ -88,7 +88,7 @@ Busca na web em 25/12/2026: nenhum resultado apontou veículo com os nomes novos
 | `press-hooks.js` | porta de entrada da ligação: é só daqui que o resto da simulação importa |
 | `press.js` | entrada: criação, jogo, semana, virada, consultas e o que o resto da simulação lê |
 | `press-data.js` | veículos, rótulos e todos os números |
-| `press-core.js` | sorteio próprio, frase sem repetir, publicação e `effectLog` (toda mudança passa por ele e se explica) |
+| `press-core.js` | sorteio próprio, frase sem repetir (até 30 lembradas por bloco), publicação e `effectLog` (toda mudança passa por ele e se explica) |
 | `press-facts.js` | fatos do jogo e da tabela, notas. Se não está aqui, a imprensa não sabe |
 | `press-match.js` | matérias do jogo, por ângulo e tom |
 | `press-week.js` | o que mudou no clube na semana, opinião e bastidor |

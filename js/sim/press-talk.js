@@ -295,6 +295,6 @@ export const REACTIONS = {
 export const WORN = ['A sala já conhece essa resposta. Pouca gente anotou.', 'Você repetiu o discurso, e a imprensa percebeu.', 'Mesma frase, mesmo tom: desta vez não colou.'];
 export const SKIPPED = {
   leave: ['Você saiu pela porta dos fundos. O elenco entendeu; a imprensa ficou falando sozinha.', 'Cadeira vazia, garrafinha fechada. Quem ganha a vida perguntando não esquece.'],
-  title: ['Treinador do {t} não aparece na coletiva', 'Cadeira vazia: {t} deixa a imprensa esperando', '{t} foge das perguntas', 'Perguntas sem dono: ninguém fala pelo {t}', 'Microfone aberto, cadeira vazia no {t}'],
+  title: ['Treinador do {t} não aparece na coletiva', 'Cadeira vazia: {t} deixa a imprensa esperando', '{t} foge das perguntas', 'Perguntas sem dono: ninguém fala pelo {t}', 'Microfone aberto, cadeira vazia no {t}', 'Coletiva do {t} tem pergunta e não tem resposta', '{t} deixa os repórteres falando sozinhos', 'Sala cheia, cadeira vazia no {t}', 'Quem explica o {t}? Hoje, ninguém', 'Entrevista cancelada: {t} prefere o silêncio', 'Treinador do {t} sai sem falar', 'O {t} não quis conversa', 'Coletiva sem treinador: {t} não se explica', 'Imprensa espera, {t} não vem', 'Garrafinha fechada, microfone mudo: a coletiva do {t}'],
   text: ['A sala estava cheia, e a cadeira do treinador, vazia. O {t} não explicou a ausência.', 'Havia o que perguntar ao {t}. Faltou quem respondesse.'],
 };

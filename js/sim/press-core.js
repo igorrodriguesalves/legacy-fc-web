@@ -14,6 +14,8 @@ import { TABLE_TALK } from './press-week-text.js';
 export const stream = (state, topic) => createRng(`${state.sim?.seed ?? 'antigo'}:imprensa:${topic}`);
 export const weekStream = (state, topic) => stream(state, `${topic}:${state.season.number}:${state.season.round}`);
 
+const SAID_MAX = 30;   // teto da memória de frases por bloco: nenhum bloco de títulos passa disto
+
 export const memoOf = (state) => state.sim.press;
 export const pressOf = (state) => state.press;
 export const freshId = (state, prefix) => `${prefix}${memoOf(state).nextId++}`;   // contador próprio: não mexe nos ids do resto do jogo
@@ -44,7 +46,7 @@ export function say(state, rng, key, pool, facts) {
   // Tudo que cabe já saiu: volta a frase usada há mais tempo.
   const list = fresh.length ? fresh : [recent.filter((i) => fits.includes(i)).at(-1) ?? fits[0]];
   const i = list[Math.floor(random(rng) * list.length)];
-  said[key] = [i, ...recent.filter((x) => x !== i)].slice(0, Math.max(1, Math.min(14, pool.length - 1)));
+  said[key] = [i, ...recent.filter((x) => x !== i)].slice(0, Math.max(1, Math.min(SAID_MAX, pool.length - 1)));
   return render(typeof pool[i] === 'string' ? pool[i] : pool[i][1], facts);
 }
 export const hasLine = (pool, facts) => !!pool?.some((item) => typeof item === 'string' || item[0](facts));
