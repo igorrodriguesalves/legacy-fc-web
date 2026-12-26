@@ -24,8 +24,14 @@ function flatShadow(U, sun, alpha) {
 export class Mob {
   /** atmo: a torcida da partida (material, relógio e gestos); actors: de quem vêm o rumo e a força da sombra. */
   constructor(atmo, actors, max) {
-    const M = atmo.mass; this.U = M.U; this.max = max; this.L = new Layer(nearGeo(), atmo.walkMat || M.mat, max, 'rua-gente'); this.group = new THREE.Group(); this.group.name = 'rua-multidao'; this.group.add(this.L.mesh); this.L.mesh.renderOrder = 0;
-    const s = this.sh = new THREE.InstancedMesh(this.L.mesh.geometry, flatShadow(M.U, actors.U.uSun, actors.U.uAlpha), max); s.instanceMatrix = this.L.mesh.instanceMatrix; s.frustumCulled = false; s.renderOrder = 1; s.name = 'rua-gente-sombra'; s.onBeforeRender = (r, _s, c) => shadowPlane(r, c, s); this.group.add(s); this.n = 0; this.k = 0;
+    // A arquibancada oculta pausa seu relógio. A rua continua andando no mesmo
+    // tempo da frota, sem alterar a batida ou a lotação da torcida do estádio.
+    const M = atmo.mass, mat = M.mat.clone(), zero = () => new THREE.Vector4(0, 0, 0, 0);
+    this.U = { ...M.U, uT: actors.time, uBeat: { value: 0 }, uIn: { value: 2 }, uP: { value: [zero(), zero(), zero()] }, uHole: { value: zero() }, uCover: { value: zero() } };
+    mat.onBeforeCompile = (shader) => { M.mat.onBeforeCompile(shader); Object.assign(shader.uniforms, this.U); };
+    mat.customProgramCacheKey = M.mat.customProgramCacheKey;
+    this.max = max; this.L = new Layer(nearGeo(), mat, max, 'rua-gente'); this.group = new THREE.Group(); this.group.name = 'rua-multidao'; this.group.add(this.L.mesh); this.L.mesh.renderOrder = 0;
+    const s = this.sh = new THREE.InstancedMesh(this.L.mesh.geometry, flatShadow(this.U, actors.U.uSun, actors.U.uAlpha), max); s.instanceMatrix = this.L.mesh.instanceMatrix; s.frustumCulled = false; s.renderOrder = 1; s.name = 'rua-gente-sombra'; s.onBeforeRender = (r, _s, c) => shadowPlane(r, c, s); this.group.add(s); this.n = 0; this.k = 0;
   }
   colors(home, away) { this.H = [solid(home.primary), solid(home.secondary)]; this.V = [solid(away.primary), solid(away.secondary)]; }
   begin(wet) { this.n = 0; this.k = 0; this.wet = wet; this.t = this.U.uT.value; }
@@ -36,11 +42,18 @@ export class Mob {
     if (this.n >= this.max) return -1; const i = this.n++, L = this.L, r = () => this.rnd(), [a, b] = o.away ? this.V : this.H, fan = !o.plain && r() < (o.club ?? 0.84), u = r(), girl = !o.kid && r() < 0.36, shirt = fan ? (u < 0.72 ? a : u < 0.9 ? b : PAPER) : PLAIN[r() * PLAIN.length | 0], rain = this.wet && r() < 0.62;
     const kid = o.kid ? 1 : 0, s = (o.s || 0.95 + r() * 0.09) * (kid ? 0.66 + r() * 0.1 : girl ? 0.95 : 1), q = { shirt, trim: fan ? (shirt === b ? a : b) : PAPER, leg: JEANS[r() * JEANS.length | 0], skin: SKIN[r() * SKIN.length | 0], hair: HAIR[r() * HAIR.length | 0], ph: r() * 6.28, side: 0, heat: 0.6, rn: r(), girth: 0.95 + r() * (girl ? 0.12 : 0.26), hip: 0.3, body: kid ? -1 : girl ? 1 : 0, yaw: 0, card: 0 };
     q.dress = (rain ? WEAR.rain : r() < 0.12 && !girl && !kid ? WEAR.tank : r() < 0.1 ? WEAR.long : WEAR.tee) + (r() < 0.42 || kid ? WEAR.shorts : 0) + (fan && r() < 0.6 ? WEAR.club : 0); if (rain) q.trim = [C('#f2d13c'), PAPER, C('#8fc3e0'), q.trim][r() * 4 | 0]; q.cut = girl ? (r() < 0.6 ? CUT.long : CUT.tail) : r() < 0.14 ? CUT.bald : r() < 0.12 ? CUT.afro : 0; if (!girl && !kid && r() < 0.3) q.cut += CUT.beard; q.hat = rain ? HAT.hood : r() < 0.26 ? HAT.cap : r() < 0.06 ? HAT.bucket : 0;
-    if (o.role) Object.assign(q, o.role); const walk = o.v > 0, f = o.ry || 0; q.yaw = walk ? H : 0; L.look(i, q); L.place(i, o.x, o.y || 0, o.z, walk ? f - H : f, s); if (walk) L.go(i, -(o.s0 || 0), (o.len || 24) - (o.s0 || 0), this.t, (o.len || 24) / o.v); else L.show(i); L.A.aNow.array[i * 4] = 0;
+    if (o.role) Object.assign(q, o.role); const walk = o.v > 0, f = o.ry || 0; q.yaw = walk ? H : 0; L.look(i, q); if (walk) {
+      // O passo da arquibancada começa com um desvio de 20 cm para sair do banco.
+      // Na calçada já se anda em linha reta, junto do guarda-chuva e sem cruzar a grade.
+      const lead = 0.5, a = f - H, len = o.len || 24;
+      L.place(i, o.x - lead * Math.cos(a) - 0.2 * s * Math.sin(a), o.y || 0, o.z + lead * Math.sin(a) - 0.2 * s * Math.cos(a), a, s);
+      L.go(i, lead - (o.s0 || 0), lead + len - (o.s0 || 0), this.t, len / o.v);
+    } else { L.place(i, o.x, o.y || 0, o.z, f, s); L.show(i); }
+    L.A.aNow.array[i * 4] = 0;
     const id = ID[o.clip || (walk ? 'walk' : 'idle')] ?? ID.idle; L.clip(i, id, o.mir ?? r() < 0.5, this.t, 0.02, (o.sp || 1) * (walk ? o.v / (o.clip === 'run' || o.clip === 'run-arms' ? 3.4 : o.clip === 'sad-walk' ? 0.95 : 1.3) / s : 0.9 + r() * 0.2), r()); return i;
   }
   end() { const { L } = this; L.n = L.mesh.count = this.sh.count = this.n; L.mesh.visible = this.sh.visible = this.n > 0; L.upload(); }
-  dispose() { this.L.dispose(); this.sh.material.dispose(); this.sh.removeFromParent(); this.group.removeFromParent(); }
+  dispose() { this.L.mesh.material.dispose(); this.L.dispose(); this.sh.material.dispose(); this.sh.removeFromParent(); this.group.removeFromParent(); }
 }
 /** Roupa de quem trabalha na rua, para a multidão. */
 export const ROLE = {

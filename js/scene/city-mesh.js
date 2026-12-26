@@ -12,7 +12,7 @@ export const blend = (a, b, t) => { a = col(a); b = col(b); return [a[0] + (b[0]
 
 /** Tipos de superfície, resolvidos no fragment shader. */
 /** De perto: 12 em diante só ganham desenho próprio com a câmera próxima; de longe são cor lisa. */
-export const T = { ASPH: 12, WALK: 13, MOSAIC: 14, DIAMOND: 15, WIRE: 16, PANE: 18, STRIPE: 19, BLINK: 22, SLAT: 23, BARS: 24, LEAF: 25, ZINC: 26, WATER: 27, GOODS: 28, CERAMIC: 29, NET: 30, CURTAIN: 31, PUFF: 32, PLAIN: 0, WINDOW: 1, GLASS: 2, SIGN: 3, FLAG: 4, TILE: 5, BRICK: 6, SHOP: 7, BALCONY: 8, GROUND: 9, COBBLE: 10, CROP: 11, PAINT: 20, SKIN: 21 };
+export const T = { ASPH: 12, WALK: 13, MOSAIC: 14, DIAMOND: 15, WIRE: 16, PANE: 18, STRIPE: 19, BLINK: 22, SLAT: 23, BARS: 24, LEAF: 25, ZINC: 26, WATER: 27, GOODS: 28, CERAMIC: 29, NET: 30, CURTAIN: 31, PUFF: 32, LAMP: 34, PLAIN: 0, WINDOW: 1, GLASS: 2, SIGN: 3, FLAG: 4, TILE: 5, BRICK: 6, SHOP: 7, BALCONY: 8, GROUND: 9, COBBLE: 10, CROP: 11, PAINT: 20, SKIN: 21 };
 
 /** Vértice solto (árvore, poste, fio...): some quando a célula dele está desenhada de perto. O tipo leva +64 e o uv, o centro da peça. */
 export const SOFT = 64;
@@ -185,6 +185,7 @@ vec3 citySurface(){
   #ifdef MOVE
   if (t == 0. && uGlow > .003) { if (c.r > .8 && c.g > .7 && c.b > .4 && c.b < .62) cityGlow += vec3(1.,.93,.7)*uGlow*1.5; else if (c.r > .4 && c.g < .07) cityGlow += vec3(1.,.1,.05)*uGlow*.9; }      // noite: farol e lanterna, pelas duas cores de city-move.js
   #endif
+  if (t == 34.) cityGlow += vec3(1.,.74,.35)*2.*uGlow;
   if (t != 4. && t != 20. && t != 33.) c = mix(c, vec3(dot(c, vec3(.3,.59,.11))), .14);
   float in1 = near ? uNear*smoothstep(0.,5.,min(96.-abs(vW.x), 112.-abs(vW.z))) : 0.;
   if (vNw.y > .9 && vW.y < .5) { float s = texture2D(uShade, vec2(vW.x/uSpan+.5, .5-vW.z/uSpan)).r; c *= mix(vec3(1.), vec3(.60,.61,.70), s*(1.-in1)); }
@@ -200,7 +201,7 @@ attribute vec4 iA; attribute vec4 iB; attribute vec3 iC; attribute vec4 iE; vary
 #endif
 varying float vLife;
 `;
-// iA: origem e direção; iB: percurso, velocidade, fase, espécie (0 rodando, 1 andando, 2 fumaça, 3 parado); iE: trecho visível, altura, onde dobra, para que lado.
+// iA: origem e direção; iB: percurso, velocidade, fase, espécie (-1 carreata sem troca de modelo, 0 rodando, 1 andando, 2 fumaça, 3 parado); iE: trecho visível, altura, onde dobra, para que lado.
 // Perto da câmera (uFocus: centro e raio), o veículo simples encolhe até sumir e o detalhado (CLOSE) aparece no mesmo lugar. Gente: iE.x = 1 é quem já virou ator.
 const MOVE = `
 float mL = iB.x, mq = 0., mS = 1., mY = iE.y; vec2 mD = iA.zw, mB = iA.xy;
@@ -217,7 +218,7 @@ else if (iB.w < 2.5) { mq = fract(iB.z + uTime*iB.y); mY += mq*mL; mS = .35+1.5*
   mB += vec2(.35,-.2)*mq*mL*.6; }
 else mS = 1.-iE.x;
 vec2 mW = iB.w < 2.5 ? cityWarp(mB) : mB; if (iB.w < 1.5) mD = normalize(cityWarp(mB+mD)-mW);
-if (iB.w < .5) { float inside = 1.-smoothstep(uFocus.z-3., uFocus.z, distance(mW, uFocus.xy));
+if (iB.w >= 0. && iB.w < .5) { float inside = 1.-smoothstep(uFocus.z-3., uFocus.z, distance(mW, uFocus.xy));
 #ifdef CLOSE
   mS *= step(.5, inside);
 #else

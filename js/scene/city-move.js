@@ -1,5 +1,6 @@
 // Cidade: o que anda. Carros, ônibus, motos, trem, gente e fumaça, instanciados; o percurso inteiro é calculado no shader.
 import * as THREE from './three.js';
+import { CARS as models } from './city-near-cars.js';
 import { rng } from './geo.js';
 import { Mesher, T, col } from './city-mesh.js';
 
@@ -9,6 +10,13 @@ const PAINT = [1, 1, 1], DARK = '#22282c', G0 = '#2c4654', G1 = '#7fa9b8';
 
 function wheels(m, xs, z, r) { for (const x of xs) for (const s of [-1, 1]) m.box(x, 0, s * z, r * 2, r * 1.7, 0.22, DARK); }
 const MODEL = {
+  carreata(m) {
+    models.pickup(m, PAINT, T.PAINT, true);
+    m.box(0, 0.015, 0, 3.5, 0.018, 1.6, '#383940');
+    m.cyl(-0.74, 0.86, -0.56, 0.04, 0.034, 2.08, '#544533', 6);
+    m.box(-1.52, 1.89, -0.56, 1.61, 1.02, 0.044, PAINT, T.PAINT);
+    for (const h of [2.05, 2.67]) m.box(-1.52, h, -0.56, 1.61, 0.08, 0.057, '#fff7db');
+  },
   car(m) { m.box(0, 0.02, 0, 3.4, 0.02, 1.7, '#30353a'); m.box(0, 0.3, 0, 3.1, 0.55, 1.45, PAINT, T.PAINT, PAINT, 9, 9, 0.06); m.box(-0.2, 0.85, 0, 1.8, 0.5, 1.3, G0, 0, PAINT, 9, 9, 0.18); m.box(-0.2, 1.34, 0, 1.4, 0.03, 0.92, PAINT, T.PAINT, PAINT); wheels(m, [-0.95, 0.95], 0.66, 0.3); m.box(1.55, 0.5, 0, 0.04, 0.14, 1.2, '#f2e6bd'); m.box(-1.55, 0.5, 0, 0.04, 0.14, 1.2, '#b8392c'); },
   bus(m) { m.box(0, 0.02, 0, 8, 0.02, 2.3, '#30353a'); m.box(0, 0.4, 0, 7.6, 2.2, 2.1, PAINT, T.PAINT, PAINT, 99, 99); m.box(0, 1.35, 0, 7.66, 0.75, 2.16, G0, 0, G1); m.box(0, 2.6, 0, 7.4, 0.12, 1.9, '#e6e2d8'); m.box(0, 0.75, 0, 7.66, 0.25, 2.16, '#e6e2d8'); wheels(m, [-2.4, 2.4], 0.98, 0.42); },
   moto(m) { m.box(0, 0.02, 0, 1.7, 0.02, 0.5, '#30353a'); m.box(0, 0.42, 0, 1.1, 0.35, 0.26, PAINT, T.PAINT, PAINT, 9, 9); for (const x of [-0.6, 0.6]) m.box(x, 0, 0, 0.5, 0.5, 0.14, DARK); m.box(-0.15, 0.75, 0, 0.36, 0.7, 0.46, '#4a5a68'); m.blob(-0.1, 1.62, 0, 0.21, 0.23, 0.21, '#c9c4b8', '#efece2'); },
@@ -24,7 +32,7 @@ const CARS = ['#e8e5de', '#c3c7c9', '#3a4248', '#b5463a', '#3f6f9b', '#8d9494', 
 /** Junta instâncias e devolve as malhas. lanes: { x, z, dx, dz, len, bend, turn, y, off }. */
 export class Movers {
   constructor(mat) { this.mat = mat; this.list = []; }
-  begin() { this.q = { car: [], bus: [], moto: [], man: [], train: [], puff: [] }; }
+  begin() { this.q = { car: [], carreata: [], bus: [], moto: [], man: [], train: [], puff: [] }; }
   add(k, a, b, c, e) { this.q[k].push([a, b, c, e]); }
   /** Distribui n veículos nas faixas sem que dois ocupem o mesmo lugar em nenhum instante do ciclo. */
   traffic(lanes, n, mix, look, F, seed = 5) {
