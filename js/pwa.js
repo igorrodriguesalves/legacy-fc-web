@@ -8,7 +8,7 @@ const BUILT = '';
 
 // A prévia servida direto do repositório ainda não tem pacote.
 // Ao empacotar, prevalece sempre a hora do pacote que o navegador carregou.
-const PREVIEW = '26/12/2026, 11:39';
+const PREVIEW = '26/12/2026, 12:00';
 export const versionLabel = () => BUILT ? `Versão ${VERSION}` : 'Versão de teste';
 export const versionTime = () => `${BUILT || PREVIEW} (Brasília)`;
 

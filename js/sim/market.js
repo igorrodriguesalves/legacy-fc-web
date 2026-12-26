@@ -46,6 +46,9 @@ export const sellPrice = (state, playerId) => {
   return Math.round(player.value * SELL_RATE * worldRules(state).marketPrices);
 };
 
+// O prazo da oferta é o mesmo que o reforço assina, contando a temporada atual.
+export const signingSeasons = (player) => (player.age >= 33 ? 1 : player.age >= 31 ? 2 : 3);
+
 export function buyPlayer(state, listingId) {
   if (state.match) return fail('Espere o apito final para negociar.');
   const index = state.market.listings.findIndex((l) => l.id === listingId);
@@ -61,7 +64,7 @@ export function buyPlayer(state, listingId) {
   const preseason = state.season.round === 0;
   meetSquad(state, player.id, preseason);
   player.role = naturalRole(state, player);
-  player.contract = { seasons: player.age >= 33 ? 1 : player.age >= 31 ? 2 : 3 };
+  player.contract = { seasons: signingSeasons(player) };
   // Um em cada três reforços vem de um rival da liga: a cena lê formerTeamId para a comemoração contida contra o ex-clube.
   // Sai da semente e do jogador, sem gastar sorteio, e não mexe em força nem em dinheiro.
   const rivals = state.teams.filter((t) => !t.isPlayer);

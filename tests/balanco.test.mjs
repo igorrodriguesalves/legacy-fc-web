@@ -176,6 +176,25 @@ test('save antigo ganha a linha de TV e as marcas do balanço sem mudar jogo nov
   checkState(old);
 });
 
+test('garoto da comunidade não ocupa a vaga de um reforço na virada', () => {
+  for (const sobe of [false, true]) {
+    const s = start('virada-comunidade');
+    finishAs(s, sobe ? 1 : 97);
+    assert.equal(s.season.summary.promoted, sobe);
+    for (const p of s.squad) {
+      p.contract.seasons = 1;   // elenco curto na virada
+      if (p.pos === 'GK') p.injuredWeeks = 1;
+    }
+    assert.ok(sim.autoLineup(s).called > 0);
+    assert.ok(s.squad.some((p) => p.temp));
+    const salvo = sim.migrate(clone(s));
+    assert.equal(sim.startNextSeason(salvo).ok, true);
+    assert.equal(salvo.squad.filter((p) => !p.temp).length, BALANCE.squadFill[sobe ? 1 : 0]);
+    assert.deepEqual(sim.lineupIssues(salvo), []);
+    checkState(salvo);
+  }
+});
+
 test('quem sobe acha reforço do nível da divisão nova e o auxiliar completa o elenco', () => {
   const levels = [];
   for (let k = 0; k < 12; k++) {

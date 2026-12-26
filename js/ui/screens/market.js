@@ -50,6 +50,8 @@ function offerDetails(ctx, l, close, inline, preview = false) {
   const { state } = ctx, { id, player: p } = l;
   const mine = state.squad.filter((x) => x.pos === p.pos).sort((a, b) => b.ovr - a.ovr);
   const why = blocked(ctx, l);
+  const warning = state.season.over && ctx.sim.signingSeasons(p) === 1
+    ? 'O contrato vence na virada. Sem renovação, ele sai antes de estrear.' : '';
   const cmp = (label, q, isNew) => h('div', { class: ['cmp', isNew && 'cmp--new'] },
     h('span', { class: 'cmp__l' }, h('strong', null, nickOf(q)), h('span', { class: 'muted' }, label)),
     meter(q.ovr, 99, isNew ? 'club' : 'info'), ovrBadge(q.ovr));
@@ -58,6 +60,7 @@ function offerDetails(ctx, l, close, inline, preview = false) {
   return {
     title: inline ? `Proposta para ${nickOf(p)}` : nickOf(p),
     content: duo([
+      warning && h('p', { class: 'why' }, icon('triangle-alert', 17), warning),
       h('div', { class: 'card card--tint pcard' }, freeFace(p, { size: 74, mood: 'neutral' }) || shirt({ primary: '#8b9aa5', secondary: '#dfe7ec' }, 74),
         h('div', { class: 'pcard__t' }, h('strong', null, p.name), h('span', { class: 'muted' }, `${POS_NAME[p.pos]}, ${years(p.age)}`)),
         h('div', { class: 'pcard__ovr' }, ovrBadge(p.ovr), h('span', null, 'força'))),
@@ -77,10 +80,10 @@ function offerDetails(ctx, l, close, inline, preview = false) {
       onClick: () => {
         if (pending) return false;
         pending = true;
-        assistantGate(ctx, { kind: 'buy', listingId: id }).then(async (go) => {
+        assistantGate(ctx, { kind: 'buy', listingId: id }, { note: warning }).then(async (go) => {
           if (!go) return;
-          if (preview && go !== 'forced' && !await confirmDialog({
-            title: `Contratar ${nickOf(p)}?`, text: `O clube paga ${moneyFull(l.price)} agora e ${moneyFull(p.wage)} por semana.`,
+          if ((preview || warning) && go !== 'forced' && !await confirmDialog({
+            title: `Contratar ${nickOf(p)}?`, text: `O clube paga ${moneyFull(l.price)} agora e ${moneyFull(p.wage)} por semana.` + (warning ? ` ${warning}` : ''),
             confirmLabel: `Contratar por ${money(l.price)}`,
           })) return;
           const r = ctx.sim.buyPlayer(ctx.state, id);

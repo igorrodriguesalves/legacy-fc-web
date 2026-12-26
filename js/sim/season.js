@@ -3,7 +3,7 @@ import { CLUBS } from './names.js';
 import { chance, gauss, int, range, shuffle } from './rng.js';
 import { addNews, book, brl, clamp, fail, nextId, niceMoney, round2, thousands } from './util.js';
 import { divisionInfo, divisionText, leagueTable, makeFixtures, stadiumLevelFor, stadiumStyleFor, teamById } from './league.js';
-import { autoLineup } from './lineup.js';
+import { autoLineup, removeTemps } from './lineup.js';
 import { BUILDINGS } from './buildings.js';
 import { priceLimits, refPrice } from './economy.js';
 import { freeAgent, marketWage, playerValue, roundWage, youthPlayer } from './players.js';
@@ -296,6 +296,7 @@ export function startNextSeason(state) {
     club.ticketPrice = Math.min(club.ticketPrice, priceLimits(state).max);
   }
 
+  removeTemps(state);   // a escalação automática pode ter chamado garotos da comunidade depois da última rodada
   expireContracts(state, lines);
   ageSquad(state, lines);
   adjustWages(state, promoted, relegated);
