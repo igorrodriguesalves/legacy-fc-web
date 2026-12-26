@@ -1,8 +1,20 @@
 // Estrutura do jogo: HUD, painel de três alturas, barra de abas e o ctx entregue às telas (contrato 6.2 e 6.3).
-import { h, icon, money, clubBadge, openSheet, confirmDialog, openSheetCount, toast, emptyState, applyClubColors, SIDE_PANEL } from './kit.js';
+import { h, icon, money, clubBadge, openSheet, confirmDialog, openSheetCount, toast, emptyState, applyClubColors, duo } from './kit.js';
+import { view, isSheet, onLayout, setScreen } from './layout.js';
+import { displaySection } from './screens/display.js';
+import { registerKeys, tabKeys, holdNext } from './keys.js';
 import { askEvent, showLines } from './dialogs.js';
+import { askWorldEvent } from './screens/world.js';
 import { openFinance } from './screens/finance.js';
+import { guideSettings } from './screens/guide.js';
+import { autoTutor } from './screens/tutor.js';
+import { mountAssistant } from './screens/tutor-ask.js';
+import { soundSection } from './screens/sound.js';
+import { progressCard } from './screens/backup.js';
+import { guardSaves } from './screens/saves.js';
+import { installCard } from '../pwa.js';
 import { audio } from '../audio/index.js';
+import { bindFaces } from './portrait.js';      // retratos: ao carregar, o desenho se apresenta a face.js (docs/ROSTOS.md)
 
 const TABS = [
   { id: 'club', label: 'Clube', icon: 'stadium' },
@@ -15,19 +27,16 @@ const SAVE_TEXT = {
   local: ['smartphone', 'Salvo neste aparelho', '#7a8a94'],
   syncing: ['cloud-upload', 'Enviando para a nuvem', '#0a84ff'],
   cloud: ['cloud', 'Salvo na nuvem', '#1fae4b'],
+  conflict: ['cloud-alert', 'Salvo só neste aparelho', '#d7791e', 'A nuvem guarda outro jogo. Toque para escolher qual vale.'],
+  memory: ['triangle-alert', 'Este jogo não está sendo salvo', '#d8453b', 'Exporte o progresso antes de fechar a página.'],
 };
-const MARGIN = 8;
 const HEADER = 76; // quanto do conteúdo aparece no peek
+/** Fração da altura em cada posição do painel. Em pé e aberto (pilha), a cena nunca some. */
+const TALL = { folha: { half: 0.52, full: 1 }, pilha: { half: 0.52, full: 0.68 } };
+audio.listen();      // todo gesto acorda o áudio e tem o seu som (js/audio/ui.js)
 
-// todo clique acorda o áudio: o navegador só deixa tocar dentro de um gesto
-document.addEventListener('click', (e) => {
-  audio.unlock();
-  const b = e.target.closest?.('button');
-  if (!b || b.disabled || b.matches('.panel__handle, #set-mute, [data-act="sound"]')) return;
-  audio.ui(b.matches('.btn--primary') ? 'confirm' : 'tap');
-}, true);
-
-export function createShell({ ui, sim, scene, save, onNewGame }) {
+export function createShell({ ui, sim, scene, save, onNewGame, onImport }) {
+  try { audio.linkScene?.(scene); } catch (err) { console.warn('Som sem ligação com a cena:', err?.message || err); }   // ritmo da bateria para a arquibancada e qualidade gráfica para o som
   let running = false;
   let current = null;      // { id, view }
   let token = 0;           // descarta import() que chegou depois de outra troca de aba
@@ -50,7 +59,7 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
   const panel = h('section', { class: 'panel glass glass--strong' }, handle, scroller);
 
   const drop = h('span', { class: 'tabbar__drop', 'aria-hidden': 'true' }, h('i'));
-  const tabs = TABS.map((t) => h('button', { class: ['tab', 'tab--' + t.id], type: 'button', id: 'tab-' + t.id, onClick: () => tapTab(t.id) },
+  const tabs = TABS.map((t) => h('button', { class: ['tab', 'tab--' + t.id], type: 'button', id: 'tab-' + t.id, dataset: { tip: t.label }, onClick: () => tapTab(t.id) },
     h('span', { class: 'tab__icon' }, icon(t.icon, 23)), h('span', { class: 'tab__label' }, t.label)));
   const tabbar = h('nav', { class: 'tabbar glass', 'aria-label': 'Seções' }, drop, tabs);
 
@@ -61,6 +70,7 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
   const ctx = {
     state: null, sim, scene, topSlot,
     commit() {
+      audio.commit(null, ctx.state, sim);      // compara com o retrato anterior e toca a recompensa certa
       save.write(ctx.state);
       renderHud();
       safe(() => scene.sync(ctx.state));
@@ -70,9 +80,16 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
     go,
     setPanel(pos) { panelPos = pos; layout(); },
     setImmersive,
+    /** Extra: abre a decisão que está na mesa assim que a tela ficar livre. */
+    askPending: () => { refused = 0; queueEvent(); },
     /** Extra: reenquadra a cena depois que alguém mexeu nos insets por conta própria. */
     refreshInsets: () => layout(),
   };
+
+  bindFaces(() => ctx.state);      // os retratos leem daqui as cores do clube e o capitão
+
+  /** Som padrão da cena: todo cue vai para o áudio. A tela da partida põe o ouvinte dela enquanto dura o jogo. */
+  const hearScene = (cue) => audio.cue(cue);
 
   function safe(fn) {
     try { return fn(); } catch (err) { console.error(err); return undefined; }
@@ -80,23 +97,19 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
 
   // ---------- HUD ----------
   let shownMoney = null;
-  let shownWorks = null;     // obras em andamento
   function renderHud() {
     const { club, season } = ctx.state;
     applyClubColors(club.colors);
     hudClub.replaceChildren(clubBadge({ ...club, isPlayer: true }, 28), h('strong', null, club.short));
     hudClub.setAttribute('aria-label', club.name + ', ir para o clube');
-    hudMoney.replaceChildren(icon('wallet', 17), h('strong', { class: 'num' }, money(club.money)));
-    hudMoney.setAttribute('aria-label', 'Caixa ' + money(club.money) + ', abrir finanças');
+    const deals = safe(() => sim.commercialAlerts?.(ctx.state)), offers = deals?.offers || 0, bare = !!deals?.vacant?.includes('master');
+    hudMoney.replaceChildren(icon('wallet', 17), h('strong', { class: 'num' }, money(club.money)), (offers > 0 || bare) && h('b', { class: 'cm-segdot' }, offers || '!') || '');
+    hudMoney.setAttribute('aria-label', 'Caixa ' + money(club.money) + (offers ? `, ${offers} ${offers === 1 ? 'proposta' : 'propostas'} de patrocínio` : bare ? ', camisa sem patrocinador máster' : '') + ', abrir finanças');
     hudMoney.classList.toggle('is-bad', club.money < 0);
     if (shownMoney != null && shownMoney !== club.money && hudMoney.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       hudMoney.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 380, easing: 'ease-out' });
     }
-    if (shownMoney != null && club.money > shownMoney) audio.ui('cash');
     shownMoney = club.money;
-    const works = Object.values(ctx.state.buildings).filter((b) => b.buildWeeksLeft > 0).length;
-    if (shownWorks != null && works > shownWorks) audio.ui('build');
-    shownWorks = works;
     const round = Math.min(season.round + 1, season.totalRounds);
     hudSeason.replaceChildren(
       h('strong', null, sim.DIVISIONS[season.division].name),
@@ -105,37 +118,43 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
 
   // ---------- painel ----------
   function heights() {
-    const H = ui.clientHeight;
-    const bottom = MARGIN + safeBottom();
+    const H = ui.clientHeight, k = TALL[view.split] || TALL.folha, css = getComputedStyle(frame);
+    const margin = parseFloat(css.getPropertyValue('--m')) || 8;
+    const bottom = margin + (parseFloat(css.paddingBottom) || 0);
     const topEl = immersive ? topSlot : hud;
-    const top = topEl.offsetHeight ? topEl.offsetTop + topEl.offsetHeight : MARGIN;
-    const dock = immersive ? 0 : tabbar.offsetHeight + MARGIN;
-    const full = H - top - MARGIN - bottom;
+    const top = topEl.offsetHeight ? topEl.offsetTop + topEl.offsetHeight : margin;
+    const dock = immersive ? 0 : tabbar.offsetHeight + 8;
+    const full = Math.min(H - top - margin - bottom, Math.round(H * k.full));
     return {
       top, bottom, full,
-      half: Math.min(full, Math.round(H * 0.52)),
+      half: Math.min(full, Math.round(H * (view.short ? k.half + 0.03 : k.half))),
       peek: Math.min(full, handle.offsetHeight + HEADER + dock),
     };
   }
-  function safeBottom() { return parseFloat(getComputedStyle(frame).paddingBottom) || 0; }
 
   function layout() {
     if (!running) return;
     const m = heights();
-    const desk = SIDE_PANEL.matches;
     panel.dataset.pos = panelPos;
     handle.setAttribute('aria-label', panelPos === 'full' ? 'Diminuir painel' : 'Aumentar painel');
-    panel.style.height = desk ? '' : m[panelPos] + 'px';
-    if (desk) scene.setInsets({ top: m.top, right: ui.clientWidth - panel.offsetLeft, bottom: 0, left: 0 });
-    // em full a cena está coberta: mantém o enquadramento do half para não mexer a câmera à toa
-    else scene.setInsets({ top: m.top, right: 0, bottom: (panelPos === 'peek' ? m.peek : m.half) + m.bottom, left: 0 });
+    panel.style.height = isSheet() ? m[panelPos] + 'px' : '';
+    scene.setInsets(freeArea(m));
+  }
+  /** Quanto da janela a interface cobre em cada lado. A cena enquadra o lote ou o campo no que sobra. */
+  function freeArea(m) {
+    const bar = frame.classList.contains('is-cut') ? 34 : 0;      // tarja de baixo da cena de corte, quando o painel não recolhe
+    if (view.split === 'lado') return { top: m.top, right: ui.clientWidth - panel.offsetLeft, bottom: bar, left: immersive ? 0 : view.rail };
+    if (view.split === 'mesa') return { top: m.top, right: 0, bottom: ui.clientHeight - panel.offsetTop + bar, left: 0 };
+    // na folha em full a cena está coberta: mantém o enquadramento do half para não mexer a câmera à toa
+    const pos = panelPos === 'full' && view.split === 'folha' ? 'half' : panelPos;
+    return { top: m.top, right: 0, bottom: m[pos] + m.bottom, left: 0 };
   }
 
   // alça: toque alterna, arrasto escolhe a altura mais próxima (com impulso)
   let drag = null;
   let dragged = false;
   handle.addEventListener('pointerdown', (e) => {
-    if (SIDE_PANEL.matches) return;
+    if (!isSheet()) return;
     drag = { y: e.clientY, h: panel.offsetHeight, last: e.clientY, t: e.timeStamp, v: 0 };
     dragged = false;
     handle.setPointerCapture(e.pointerId);
@@ -178,7 +197,7 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
   // ---------- abas ----------
   function moveDrop(id) {
     const i = TABS.findIndex((t) => t.id === id);
-    drop.style.transform = `translateX(${i * 100}%)`;
+    drop.style.setProperty('--i', i);
     if (drop.firstChild.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       drop.firstChild.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.24, .86)', offset: 0.35 }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' });
     }
@@ -201,16 +220,22 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
     current = { id, view: null };
     moveDrop(id);
     let screen;
+    // rede lenta: em vez de um painel vazio, o contorno do que vem
+    const slow = setTimeout(() => { if (my === token) root.replaceChildren(h('div', { class: 'skel', role: 'status', 'aria-label': 'Carregando' }, h('i'), h('i'), h('i'))); }, 160);
     try {
       screen = (await import(`./screens/${id}.js`)).default;
     } catch (err) {
+      clearTimeout(slow);
       if (my !== token) return;
       console.info(`Tela "${id}" indisponível:`, err && err.message);
       unavailable(id);
       return;
     }
+    clearTimeout(slow);
     if (my !== token) return;
+    root.replaceChildren();
     panelPos = screen.panel || 'half';
+    setScreen(id);
     layout();
     scroller.scrollTop = 0;
     root.classList.remove('is-in');
@@ -234,7 +259,7 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
 
   function leave() {
     if (current && current.view && current.view.unmount) safe(() => current.view.unmount());
-    if (current && current.id === 'match') { safe(() => scene.setMode('club')); audio.enterClub(); }
+    if (current && current.id === 'match') { safe(() => scene.setMode('club')); scene.onCue = hearScene; audio.enterClub(); }
     current = null;
     root.replaceChildren();
   }
@@ -249,21 +274,22 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
   }
 
   // ---------- dilemas ----------
-  /** Só pergunta com a tela livre: fora da partida e sem outra folha aberta. */
+  /** Só pergunta com a tela livre: fora da partida (também a salva pela metade, que a simulação não deixa responder) e sem outra folha aberta. */
+  let refused = 0;
   function queueEvent() {
     if (asking || !running || !ctx.state.pendingEvent) return;
     asking = true;
     const wait = async () => {
-      while (running && (immersive || openSheetCount())) await new Promise((r) => setTimeout(r, 300));
+      while (running && (immersive || openSheetCount() || ctx.state.match)) await new Promise((r) => setTimeout(r, 300));
       if (!running || !ctx.state.pendingEvent) { asking = false; return; }
       const state = ctx.state;
       const title = state.pendingEvent.title;
-      const choice = await askEvent(state);
+      const choice = await (askWorldEvent(ctx) || askEvent(ctx));
       const res = choice == null || state !== ctx.state ? null : sim.resolveEvent(state, choice);
       if (res && res.ok) await showLines(title, res.lines);
       else if (res && res.reason) toast(res.reason, 'warn');
       asking = false;
-      if (running && res && res.ok) ctx.commit();
+      if (running && res && res.ok) { refused = 0; ctx.commit(); } else if (res && ++refused < 2) queueEvent();      // recusada: volta na hora, uma vez só; depois espera a próxima ação
     };
     setTimeout(() => wait().catch((err) => { asking = false; console.error(err); }), 350);
   }
@@ -272,62 +298,35 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
   let settingsRow = null;
   function renderSaveRow() {
     if (!settingsRow) return;
-    const [ic, text, color] = SAVE_TEXT[saveStatus] || SAVE_TEXT.local;
+    const [ic, text, color, hint] = SAVE_TEXT[saveStatus] || SAVE_TEXT.local;
     settingsRow.replaceChildren(h('span', { class: 'tile', style: { '--tile': color } }, icon(ic)),
       h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, text),
-        h('span', { class: 'row__sub' }, 'O jogo salva sozinho a cada decisão.')));
+        h('span', { class: 'row__sub' }, hint || 'O jogo salva sozinho a cada decisão.')));
+    settingsRow.disabled = saveStatus !== 'conflict';
   }
   save.onStatus((st) => { saveStatus = st; renderSaveRow(); });
-
-  /** Volume, mudo e narração. Os ajustes ficam guardados no aparelho. */
-  function soundRows() {
-    const vol = h('input', {
-      id: 'set-volume', class: 'slider', type: 'range', min: 0, max: 100, step: 1, 'aria-label': 'Volume',
-      onInput: () => { audio.setVolume(vol.value / 100); if (audio.muted && vol.value > 0) audio.setMuted(false); paint(); },
-      onChange: () => audio.ui('confirm'),
-    });
-    vol.value = Math.round(audio.volume * 100);
-    const flip = (id, label, onClick) => h('button', { id, class: 'switch', type: 'button', role: 'switch', 'aria-label': label, onClick }, h('i'));
-    const mute = flip('set-mute', 'Som do jogo', () => { audio.setMuted(!audio.muted); audio.unlock(); paint(); });
-    const radio = flip('set-narration', 'Narração de rádio', () => { audio.setNarration(!audio.narration); paint(); });
-    const out = h('strong', { class: 'num' });
-    const ic = h('span', { class: 'tile', style: { '--tile': '#8a5cf0' } });
-    function paint() {
-      out.textContent = vol.value + '%';
-      vol.style.setProperty('--v', vol.value + '%');
-      vol.classList.toggle('is-off', audio.muted);
-      ic.replaceChildren(icon(audio.muted ? 'volume-x' : 'volume-2'));
-      mute.setAttribute('aria-checked', String(!audio.muted));
-      radio.setAttribute('aria-checked', String(audio.narration));
-    }
-    paint();
-    return h('div', { class: 'card card--flush' },
-      h('div', { class: 'row' }, ic, h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, 'Som do jogo')), h('span', { class: 'row__end' }, mute)),
-      h('div', { class: 'row' }, h('span', { class: 'tile', style: { '--tile': '#2f86d6' } }, icon('sliders-horizontal')),
-        h('span', { class: 'row__main' }, h('span', { class: 'row__title volume__t' }, 'Volume', out), vol)),
-      audio.canNarrate && h('div', { class: 'row' }, h('span', { class: 'tile', style: { '--tile': '#d7791e' } }, icon('radio')),
-        h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, 'Narração de rádio'), h('span', { class: 'row__sub' }, 'Fala os gols, as expulsões, o intervalo e o fim')), h('span', { class: 'row__end' }, radio)));
-  }
+  const guard = guardSaves({ sim, save, running: () => running, free: () => !immersive && !asking && !ctx.state?.pendingEvent, getState: () => ctx.state, onOpen: (st) => onImport(st) });
 
   function openSettings() {
-    settingsRow = h('div', { class: 'row' });
+    settingsRow = h('button', { class: 'row row--tap', type: 'button', id: 'save-status', onClick: () => { if (saveStatus === 'conflict') { sheet.close(); guard.ask(); } } });
     renderSaveRow();
     const sheet = openSheet({
       title: 'Ajustes',
-      content: h('div', { class: 'stack' },
-        audio.supported && soundRows(),
+      content: duo([displaySection()], [soundSection(),
+        guideSettings(ctx),
         h('div', { class: 'card card--flush' }, settingsRow,
           h('button', { class: 'row row--tap', type: 'button', id: 'new-game', onClick: async () => {
             const ok = await confirmDialog({
               title: 'Começar de novo?',
-              text: `O ${ctx.state.club.name} continua salvo até você fundar o próximo clube. Depois disso, não dá para voltar.`,
+              text: `O ${ctx.state.club.name} continua salvo até você fundar o próximo clube. Depois disso, vai para as cópias de segurança.`,
               confirmLabel: 'Novo jogo', danger: true,
             });
             if (ok) { sheet.close(); onNewGame(); }
           } }, h('span', { class: 'tile', style: { '--tile': '#d8453b' } }, icon('rotate-ccw')),
           h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, 'Novo jogo'), h('span', { class: 'row__sub' }, 'Fundar outro clube do zero')),
           h('span', { class: 'row__end' }, icon('chevron-right', 18)))),
-        h('p', { class: 'muted', style: { fontSize: '13px', padding: '0 4px' } }, 'Legacy FC é um jogo independente. Clubes, jogadores e campeonatos são fictícios. Feito com Three.js e ícones Lucide.')),
+        progressCard({ sim, save, getState: () => ctx.state, onImport: (st) => { sheet.close(); onImport(st); } }), installCard(),
+        h('p', { class: 'muted', style: { fontSize: '13px', padding: '0 4px' } }, 'Legacy FC é um jogo independente. Clubes, jogadores e campeonatos são fictícios. Feito com Three.js e ícones Lucide.')]),
       onClose: () => { settingsRow = null; },
     });
   }
@@ -335,7 +334,10 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
   // ---------- vida ----------
   const ro = new ResizeObserver(() => layout());
   ro.observe(ui); ro.observe(topSlot); ro.observe(hud);
-  SIDE_PANEL.addEventListener('change', layout);
+  onLayout(layout);
+  holdNext(() => running && !immersive && !!(asking || ctx.state?.pendingEvent));
+  registerKeys(tabKeys(TABS, { active: () => running && !immersive, go: tapTab }));
+  registerKeys([{ key: 'f10', show: 'F10', label: 'Ajustes', group: 'Geral', when: () => running && !openSheetCount(), run: openSettings }]);
 
   return {
     ctx,
@@ -343,15 +345,19 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
     start(state) {
       running = true;
       ctx.state = state;
-      shownMoney = shownWorks = null;
+      shownMoney = null;
+      scene.onCue = hearScene;
       audio.enterClub();
+      audio.commit(state, state, sim);         // só o retrato: jogo carregado não é recompensa
       frame.hidden = false;
       renderHud();
       safe(() => { scene.setMode('club'); scene.focus(null); });
-      save.write(state);
+      save.write(state, { opening: true });
       safe(() => scene.sync(state));
       layout();
-      go(state.match ? 'match' : 'club');
+      mountAssistant(ctx);
+      go(state.match ? 'match' : 'club').then(() => { if (running && ctx.state === state) safe(() => autoTutor(ctx)); });      // clube novo: o auxiliar conduz a primeira semana
+      setTimeout(() => { for (const t of TABS) import(`./screens/${t.id}.js`).catch(() => {}); }, 1200);      // as outras abas abrem na hora
     },
     stop() {
       token++;
@@ -359,6 +365,7 @@ export function createShell({ ui, sim, scene, save, onNewGame }) {
       setImmersive(false);
       running = false;
       audio.leaveClub();
+      guard.hide();
       frame.hidden = true;
     },
   };

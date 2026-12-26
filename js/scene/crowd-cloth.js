@@ -15,23 +15,24 @@ export class Flags {
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const a = b + j * (W + 1) + i, c = a + W + 1; I.push(a, a + 1, c + 1, a, c + 1, c); }
     const g = this.geo = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('aCloth', new THREE.Float32BufferAttribute(A, 3)); g.setIndex(I);
     this.A = {}; for (const [k, n] of [['aC1', 3], ['aC2', 3], ['aF', 4]]) { this.A[k] = new THREE.InstancedBufferAttribute(new Float32Array(max * n), n); g.setAttribute(k, this.A[k]); }
-    this.U = { uT: { value: 0 }, uWave: { value: new THREE.Vector2(0.3, 0.3) }, uUp: { value: new THREE.Vector2(1, 1) } }; this.mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+    this.U = { uT: { value: 0 }, uBeat: { value: 0 }, uWave: { value: new THREE.Vector3(0.3, 0.3, 0.3) }, uUp: { value: new THREE.Vector3(1, 1, 1) }, uFurl: { value: 0 }, uHole: { value: new THREE.Vector4() } }; this.mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
     this.mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.U);
-      s.vertexShader = `attribute vec3 aCloth; attribute vec3 aC1; attribute vec3 aC2; attribute vec4 aF; uniform float uT; uniform vec2 uWave; uniform vec2 uUp; varying vec3 vF; varying vec3 vC1; varying vec3 vC2; varying float vPat; vec3 fPos;\n` + s.vertexShader.replace('#include <beginnormal_vertex>', `
-        vec3 objectNormal=normal; { float side=aF.y, w=mix(uWave.x,uWave.y,side), up=mix(uUp.x,uUp.y,side), ph=aF.x, sp=1.5, a=uT*sp*aF.w+ph+w*0., len=aF.z*1.55, fw=aF.z, fh=aF.z*.68, u=aCloth.y, v=aCloth.z;
+      s.vertexShader = `attribute vec3 aCloth; attribute vec3 aC1; attribute vec3 aC2; attribute vec4 aF; uniform float uT; uniform float uBeat; uniform vec3 uWave; uniform vec3 uUp; uniform float uFurl; uniform vec4 uHole; varying vec3 vF; varying vec3 vC1; varying vec3 vC2; varying float vPat; vec3 fPos;\n` + s.vertexShader.replace('#include <beginnormal_vertex>', `
+        vec3 objectNormal=normal; { float side=aF.y, w=side<.5?uWave.x:side<1.5?uWave.y:uWave.z, up=side<.5?uUp.x:side<1.5?uUp.y:uUp.z, ph=aF.x, sp=1.5, a=side>1.5?uBeat*.7854*(1.+step(.5,fract(ph)))+ph*.12:uT*sp*aF.w+ph, len=aF.z*1.55, fw=aF.z, fh=aF.z*.68, u=aCloth.y, v=aCloth.z;
           float sw=sin(a), cw=cos(a), dir=cw/sqrt(cw*cw+.09); vec3 q=position;
           if(aCloth.x<.5) q.y*=len; else { float om=uT*5.+ph, kk=8.5*u-om+v*1.3, r=(sin(kk)*.2+sin(kk*.47+v*3.)*.12)*sqrt(u)*(.7+.5*w), dr=(cos(kk)*1.9+cos(kk*.47+v*3.)*.5)*sqrt(u)*(.7+.5*w); q=vec3(-dir*u*fw*(.9-.06*w), len-.06-(1.-v)*fh-u*u*fh*(.28-.2*w), r*fw+(1.-abs(dir))*u*fw*.55); objectNormal=normalize(vec3(dr*dir,.12,1.)); }
-          float az=sw*(.16+.62*w), ax=(1.-up)*1.35+.12*sin(a*2.); float c=cos(az), s=sin(az); q.xy=vec2(c*q.x+s*q.y,-s*q.x+c*q.y); objectNormal.xy=vec2(c*objectNormal.x+s*objectNormal.y,-s*objectNormal.x+c*objectNormal.y); c=cos(ax); s=sin(ax); q.yz=vec2(c*q.y-s*q.z,s*q.y+c*q.z); q.y+=1.15*up; fPos=q; vF=aCloth; vC1=aC1; vC2=aC2; vPat=float(gl_InstanceID%5); }`).replace('#include <begin_vertex>', 'vec3 transformed=fPos;');
+          float az=sw*(.16+.62*w), ax=(1.-up)*1.35+.12*sin(a*2.); float c=cos(az), s=sin(az); q.xy=vec2(c*q.x+s*q.y,-s*q.x+c*q.y); objectNormal.xy=vec2(c*objectNormal.x+s*objectNormal.y,-s*objectNormal.x+c*objectNormal.y); c=cos(ax); s=sin(ax); q.yz=vec2(c*q.y-s*q.z,s*q.y+c*q.z); vec2 hd=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xz-uHole.xy; q.y+=1.15*up-(len+1.2)*max(side<.5?uFurl:0.,uHole.w*(1.-smoothstep(uHole.z+1.2,uHole.z+2.6,length(hd)))); fPos=q; // desce no mosaico e em volta do clarão
+ vF=aCloth; vC1=aC1; vC2=aC2; vPat=float(gl_InstanceID%5); }`).replace('#include <begin_vertex>', 'vec3 transformed=fPos;');
       s.fragmentShader = `varying vec3 vF; varying vec3 vC1; varying vec3 vC2; varying float vPat;\n` + s.fragmentShader.replace('#include <color_fragment>', `
-        { float u=vF.y, v=vF.z, k; if(vF.x<.5) diffuseColor.rgb=vec3(.62,.42,.16); else { if(vPat<.5) k=step(.5,fract(v*2.5)); else if(vPat<1.5) k=step(abs(u-v),.17); else if(vPat<2.5) k=step(.5,abs(step(.5,u)-step(.5,v))); else if(vPat<3.5) k=step(length(vec2((u-.5)*1.45,v-.5)),.29); else k=step(.5,fract(u*2.5)); diffuseColor.rgb=mix(vC1,vC2,k); } }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*.16;');
+        { float u=vF.y, v=vF.z, k; if(vF.x<.5) diffuseColor.rgb=vec3(.62,.42,.16); else { if(vPat<.5) k=step(.5,fract(v*2.5)); else if(vPat<1.5) k=step(abs(u-v),.17); else if(vPat<2.5) k=step(.5,abs(step(.5,u)-step(.5,v))); else if(vPat<3.5) k=step(abs(v-.5)*1.15,.52-u*.95); else k=step(.5,fract(u*2.5)); diffuseColor.rgb=mix(vC1,vC2,k); } }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*.16;');
     }; this.mat.customProgramCacheKey = () => 'atm-flag';
     this.mesh = new THREE.InstancedMesh(g, this.mat, max); this.mesh.frustumCulled = false; this.mesh.count = 0; this.mesh.name = 'bandeiras'; this.full = 0; this.max = max;
   }
-  /** list: [{ x, y, z, ry, away, size }] */
+  /** list: [{ x, y, z, ry, away, size, org }] */
   fill(list, home, away, r) {
     const d = new THREE.Object3D(), n = this.full = Math.min(this.max, list.length); const H = [solid(home.primary), solid(home.secondary)], V = [solid(away.primary), solid(away.secondary)];
-    for (let i = 0; i < n; i++) { const s = list[i], T = s.away ? V : H, f = r() < 0.5; d.position.set(s.x, s.y, s.z); d.rotation.set(0, s.ry + (r() - 0.5) * 0.5, 0); d.updateMatrix(); this.mesh.setMatrixAt(i, d.matrix); this.A.aC1.setXYZ(i, ...T[f ? 0 : 1]); this.A.aC2.setXYZ(i, ...T[f ? 1 : 0]); this.A.aF.setXYZW(i, r() * 6.28, s.away ? 1 : 0, s.size, 0.8 + r() * 0.45); }
+    for (let i = 0; i < n; i++) { const s = list[i], T = s.away ? V : H, f = r() < 0.5; d.position.set(s.x, s.y, s.z); d.rotation.set(0, s.ry + (r() - 0.5) * 0.5, 0); d.updateMatrix(); this.mesh.setMatrixAt(i, d.matrix); this.A.aC1.setXYZ(i, ...T[f ? 0 : 1]); this.A.aC2.setXYZ(i, ...T[f ? 1 : 0]); this.A.aF.setXYZW(i, r() * 6.28, s.org ? 2 : s.away ? 1 : 0, s.size, 0.8 + r() * 0.45); }
     for (const k in this.A) this.A[k].needsUpdate = true; this.mesh.instanceMatrix.needsUpdate = true; this.mesh.count = n;
   }
   dispose() { this.geo.dispose(); this.mat.dispose(); this.mesh.dispose(); this.mesh.removeFromParent(); }
@@ -72,17 +73,18 @@ export class Banners {
     this.mat = new THREE.MeshLambertMaterial({ map: this.tex, side: THREE.DoubleSide }); this.mat.onBeforeCompile = (s) => { s.uniforms.uT = this.U.uT; s.vertexShader = 'attribute vec4 aSway; uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed+=aSway.xyz*(.05+.07*sin(uT*2.3+aSway.w))*(1.+sin(aSway.w*3.));'); s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*.18;'); }; this.mat.customProgramCacheKey = () => 'atm-banner';
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat); this.mesh.frustumCulled = false; this.mesh.name = 'faixas';
   }
-  /** list: [{ x, y, z, ry, w, h, text, away }]; y é o topo. */
+  /** list: [{ x, y, z, ry, w, h, text, away, dark, inv, poles }]; y é o topo. dark: pano preto de protesto; inv: de cabeça para baixo; poles: esticada entre duas varas de bambu. */
   fill(list, home, away) {
-    const g = this.cv.getContext('2d'), rows = 8, R = 1024 / rows, seen = new Map(), P = [], N = [], T = [], S = [], I = []; g.fillStyle = '#fff'; g.fillRect(0, 0, 1024, 1024);
+    const g = this.cv.getContext('2d'), rows = 10, R = 1024 / rows, seen = new Map(), P = [], N = [], T = [], S = [], I = []; g.fillStyle = '#9e6b29'; g.fillRect(0, 0, 1024, 1024);
     for (const q of list) {
-      const key = q.text + (q.away ? 1 : 0); let row = seen.get(key);
+      const key = q.text + (q.away ? 1 : 0) + (q.dark ? 'p' : ''); let row = seen.get(key);
       if (row === undefined) {
-        if (seen.size >= rows) continue; row = seen.size; seen.set(key, row); const c = q.away ? away : home, m = row % 3, bg = m === 0 ? '#f4efe2' : hex(m === 1 ? c.primary : c.secondary), fg = m === 0 ? (lum(solid(c.primary)) > 0.55 ? '#1c242b' : hex(c.primary)) : m === 1 ? inkFor(c.primary, c.secondary) : inkFor(c.secondary, c.primary), y = row * R;
+        if (seen.size >= rows - 1) continue; /* a última linha é a cor do bambu */ row = seen.size; seen.set(key, row); const c = q.away ? away : home, m = q.main ? 1 : row % 3, bg = q.dark ? '#15181b' : m === 0 ? '#f4efe2' : hex(m === 1 ? c.primary : c.secondary), fg = q.dark ? '#f4efe2' : m === 0 ? (lum(solid(c.primary)) > 0.55 ? '#1c242b' : hex(c.primary)) : m === 1 ? inkFor(c.primary, c.secondary) : inkFor(c.secondary, c.primary), y = row * R;
         g.fillStyle = bg; g.fillRect(0, y, 1024, R); g.fillStyle = fg; g.fillRect(0, y + 5, 1024, 6); g.fillRect(0, y + R - 11, 1024, 6); g.textAlign = 'center'; g.textBaseline = 'middle'; g.save(); g.translate(512, y + R / 2 + 4); const kx = 1024 / R / (q.w / q.h); g.scale(kx, 1); let s = 96; g.font = `900 ${s}px ${FONT}`; while (g.measureText(q.text).width > 940 / kx && s > 24) { s -= 4; g.font = `900 ${s}px ${FONT}`; } g.fillText(q.text, 0, 0); g.restore();
       }
-      const n = 8, c = Math.cos(q.ry), s = Math.sin(q.ry), b = P.length / 3; for (let j = 0; j < 2; j++) for (let i = 0; i <= n; i++) { const u = i / n, o = (u - 0.5) * q.w, sag = Math.sin(u * Math.PI) * 0.07; P.push(q.x + c * o, q.y - sag - j * q.h, q.z - s * o); N.push(s, 0.25, c); T.push(u, 1 - (row + j) / rows + (j ? 0.002 : -0.002)); S.push(s * j, 0, c * j, u * 5 + q.x); }
+      const n = 8, c = Math.cos(q.ry), s = Math.sin(q.ry), b = P.length / 3; for (let j = 0; j < 2; j++) for (let i = 0; i <= n; i++) { const u = i / n, o = (u - 0.5) * q.w, sag = Math.sin(u * Math.PI) * 0.07; P.push(q.x + c * o, q.y - sag - j * q.h, q.z - s * o); N.push(s, 0.25, c); const v = q.inv ? 1 - j : j; T.push(q.inv ? 1 - u : u, 1 - (row + v) / rows + (v ? 0.002 : -0.002)); S.push(s * j, 0, c * j, u * 5 + q.x); }
       for (let i = 0; i < n; i++) I.push(b + i, b + n + 1 + i, b + n + 2 + i, b + i, b + n + 2 + i, b + i + 1);
+      if (q.poles) for (const e of [-1, 1]) for (const [ax, az] of [[c, -s], [s, c]]) { const k = P.length / 3, X = q.x + c * e * q.w / 2, Z = q.z - s * e * q.w / 2; for (const [o, y] of [[-0.045, 0], [0.045, 0], [0.045, q.y + 0.22], [-0.045, q.y + 0.22]]) { P.push(X + ax * o, y, Z + az * o); N.push(s, 0.25, c); T.push(0.5, 0.02); S.push(0, 0, 0, 0); } I.push(k, k + 1, k + 2, k, k + 2, k + 3); }
     }
     this.mesh.geometry.dispose(); const G = this.mesh.geometry = new THREE.BufferGeometry(); for (const [k, a, z] of [['position', P, 3], ['normal', N, 3], ['uv', T, 2], ['aSway', S, 4]]) G.setAttribute(k, new THREE.Float32BufferAttribute(a, z)); G.setIndex(I); this.mesh.visible = P.length > 0; this.tex.needsUpdate = true;
   }

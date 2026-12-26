@@ -1,4 +1,5 @@
 // Kit da interface: elementos, ícones, dinheiro, folhas, avisos e escudos (contrato 6.4).
+import { isSheet } from './layout.js';
 
 /** Cria um elemento. attrs: class, dataset, style (objeto), on<Evento>, demais atributos. */
 export function h(tag, attrs, ...children) {
@@ -87,6 +88,21 @@ export function signed(n) {
   return (n > 0 ? '+' : '') + money(n);
 }
 
+/**
+ * As linhas de uma semana (ou da previsão), na ordem dos mapas { chave: [ícone, rótulo] }: [{ key, icon, label, value }], value com sinal.
+ * Chave desconhecida nunca some, e a soma das linhas é sempre o resultado: o que faltar para fechar aparece como acerto.
+ */
+export function weekLines(week, income, expense) {
+  const part = (map, data, sign, other) => {
+    const vals = data || {}, keys = [...Object.keys(map), ...Object.keys(vals).filter((k) => !Object.hasOwn(map, k))];
+    return keys.filter((k) => Number.isFinite(vals[k]) && vals[k]).map((key) => { const [ic, label] = map[key] || ['circle-dollar-sign', other]; return { key, icon: ic, label, value: sign * vals[key] }; });
+  };
+  const out = [...part(income, week.income, 1, 'Outras receitas'), ...part(expense, week.expense, -1, 'Outras despesas')];
+  const gap = Number.isFinite(week.net) ? Math.round(week.net - out.reduce((t, l) => t + l.value, 0)) : 0;
+  if (gap) out.push({ key: 'gap', icon: 'circle-dollar-sign', label: gap > 0 ? 'Outras receitas' : 'Outras despesas', value: gap });
+  return out;
+}
+
 // ---------- cores ----------
 function rgb(hex) {
   let x = String(hex || '#888888').replace('#', '');
@@ -121,8 +137,8 @@ export function applyClubColors({ primary, secondary }) {
   r.setProperty('--club-ink', ink);
 }
 
-/** Verdadeiro quando o painel é coluna lateral: desktop ou celular deitado. */
-export const SIDE_PANEL = matchMedia('(min-width: 900px), (orientation: landscape) and (min-width: 640px) and (max-height: 560px)');
+/** Duas partes do conteúdo: em sequência no painel estreito, lado a lado no largo (aberto em pé, mesa). */
+export const duo = (a, b) => h('div', { class: 'duo' }, h('div', { class: 'stack' }, a), h('div', { class: 'stack' }, b));
 
 // ---------- folhas ----------
 const sheets = [];
@@ -177,7 +193,7 @@ export function openSheet({ title, content, actions = [], onClose, dismissible =
   if (dismissible && variant !== 'alert') {
     let y0 = null, dy = 0;
     top.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('button') || SIDE_PANEL.matches) return;
+      if (e.target.closest('button') || !isSheet()) return;
       y0 = e.clientY; dy = 0; top.setPointerCapture(e.pointerId); panel.style.transition = 'none';
     });
     top.addEventListener('pointermove', (e) => {
@@ -241,14 +257,17 @@ const TOAST = {
   good: ['check', 'var(--good)'], warn: ['triangle-alert', 'var(--warn)'],
   bad: ['x', 'var(--bad)'], info: ['info', 'var(--info)'],
 };
-export function toast(text, kind) {
+/** action: { label, onClick } põe um botão no aviso (Desfazer, por exemplo) e ele fica mais tempo na tela. */
+export function toast(text, kind, action) {
   let box = document.querySelector('.toasts');
   if (!box) { box = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }); document.body.append(box); }
   const [ic, color] = TOAST[kind] || TOAST.info;
   const el = h('div', { class: 'toast glass glass--strong' }, h('span', { class: 'tile tile--sm', style: { '--tile': color, borderRadius: '50%' } }, icon(ic, 16)), h('span', null, text));
+  const leave = () => { el.classList.add('is-out'); setTimeout(() => el.remove(), 260); };
+  if (action) el.append(h('button', { type: 'button', class: 'toast__act', onClick: () => { leave(); action.onClick(); } }, icon('undo-2', 16), action.label));
   box.append(el);
   while (box.children.length > 3) box.firstChild.remove();
-  setTimeout(() => { el.classList.add('is-out'); setTimeout(() => el.remove(), 260); }, 2600 + String(text).length * 28);
+  setTimeout(leave, (action ? 4600 : 2600) + String(text).length * 28);
 }
 
 // ---------- peças ----------
@@ -330,4 +349,73 @@ export function clubBadge(team, size = 28) {
         textLength: text.length === 3 ? 43 : null, lengthAdjust: 'spacingAndGlyphs',
         style: 'font-family:var(--font-num);text-shadow:none',
       }, text)));
+}
+
+// ---------- gestão do elenco (contrato v1.2) ----------
+/** A simulação já tem todas estas funções? */
+export const has = (ctx, ...names) => names.every((n) => typeof ctx.sim[n] === 'function');
+
+/** Consulta que pode ainda não existir ou falhar num save antigo: devolve null em vez de quebrar a tela. */
+export function ask(ctx, name, ...args) {
+  if (!has(ctx, name)) return null;
+  try { return ctx.sim[name](ctx.state, ...args) ?? null; } catch (err) { console.info(`Consulta ${name} falhou:`, err && err.message); return null; }
+}
+
+/** Comando com o rito completo: erro vira aviso; ok vira commit. Devolve a resposta ou null. */
+export function run(ctx, name, ...args) {
+  if (!has(ctx, name)) return null;
+  const r = ctx.sim[name](ctx.state, ...args);
+  if (!r || !r.ok) { toast((r && r.reason) || 'Não deu certo agora.', 'warn'); return null; }
+  ctx.commit();
+  return r;
+}
+
+const MOODS = [
+  [25, 'Revoltado', 'angry', '#ff5a4f'], [42, 'Insatisfeito', 'frown', '#ff9f45'], [58, 'Tranquilo', 'meh', '#e3c65a'],
+  [76, 'Contente', 'smile', '#7fd66a'], [101, 'Feliz da vida', 'laugh', '#2fd07a'],
+];
+/** Humor a partir da moral: { label, icon, color, kind }. */
+export function moodOf(morale) {
+  const [max, label, ic, color] = MOODS.find((m) => morale < m[0]) || MOODS[4];
+  return { label, icon: ic, color, kind: max <= 25 ? 'bad' : max <= 42 ? 'warn' : max <= 58 ? '' : 'good' };
+}
+export function moodFace(morale, size = 26) {
+  const m = moodOf(morale);
+  return h('span', { class: 'face-dot', role: 'img', 'aria-label': 'Humor: ' + m.label, style: { '--c': m.color, width: size + 'px', height: size + 'px' } }, icon(m.icon, Math.round(size * 0.76)));
+}
+
+/** Medidor circular com o número no meio. kind como em meter(). */
+export function ring(value, { size = 72, label, kind, max = 100 } = {}) {
+  const p = Math.max(0, Math.min(1, value / max));
+  const k = kind || (p >= 0.6 ? 'good' : p >= 0.35 ? 'warn' : 'bad');
+  const L = 2 * Math.PI * 26;
+  return h('span', { class: `ring ring--${k}`, role: 'meter', 'aria-label': label, 'aria-valuenow': Math.round(value), 'aria-valuemin': 0, 'aria-valuemax': max, style: { width: size + 'px', height: size + 'px' } },
+    s('svg', { viewBox: '0 0 64 64', width: size, height: size, 'aria-hidden': 'true' },
+      s('circle', { cx: 32, cy: 32, r: 26, class: 'ring__bg' }),
+      s('circle', { cx: 32, cy: 32, r: 26, class: 'ring__v', 'stroke-dasharray': `${L * p} ${L}`, transform: 'rotate(-90 32 32)' })),
+    h('strong', { class: 'num', style: { fontSize: Math.round(size * 0.3) + 'px' } }, Math.round(value)));
+}
+
+/**
+ * Um número comparado com o de outra pessoa: valor, seta com a diferença e uma barrinha.
+ * ref null = só o valor. color: cor da barra; badge: elemento no lugar do número (a força usa ovrBadge).
+ */
+export function versus(ic, label, value, ref, { color, badge } = {}) {
+  const v = Math.round(value), d = ref == null ? 0 : v - Math.round(ref);
+  return h('span', { class: 'vs', 'aria-label': `${label} ${v}${d ? `, ${Math.abs(d)} a ${d > 0 ? 'mais' : 'menos'}` : ref == null ? '' : ', igual'}` },
+    h('span', { class: 'vs__l' }, icon(ic, 12), label),
+    h('span', { class: 'vs__v num' }, badge || h('strong', null, v),
+      d !== 0 && h('b', { class: d > 0 ? 'is-good' : 'is-bad' }, icon(d > 0 ? 'arrow-up' : 'arrow-down', 12), Math.abs(d))),
+    h('i', { class: 'vs__b', style: { '--c': color || 'var(--club-ink)' } }, h('i', { style: { width: Math.max(3, Math.min(100, v)) + '%' } })));
+}
+
+/** Efeitos de uma conversa ou preleção: o sinal dá a cor, menos quando subir é ruim (cansaço, risco). */
+export function effectPills(list) {
+  if (!list || !list.length) return null;
+  return h('div', { class: 'cluster fx' }, list.map((t) => {
+    const up = /\+\s?\d|sobe|subiu|cresce|melhor/i.test(t), down = /[−-]\s?\d|\bcai|caiu|perde|pior/i.test(t);
+    const flip = /cansa|risco|atrito|briga/i.test(t);
+    const good = up !== down ? up !== flip : null;
+    return h('span', { class: ['pill', good != null && (good ? 'pill--good' : 'pill--bad')] }, good != null && icon(up ? 'trending-up' : 'trending-down', 13), t.replace(/-(?=\d)/g, '−'));
+  }));
 }

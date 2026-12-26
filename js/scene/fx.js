@@ -18,12 +18,14 @@ const COMMON = `
 attribute vec4 aP; attribute vec4 aV; attribute vec4 aS; attribute vec4 aC; uniform float uT; uniform vec3 uWind; varying vec4 vC; varying vec2 vU; varying float vK;
 vec3 path(float t){ float k=max(aS.z,.001), e=(1.-exp(-k*t))/k; return aP.xyz+aV.xyz*e+uWind*max(0.,t-e)+vec3(0.,-.5*aS.w*t*t/(1.+k*t*.4),0.); }
 float hash(float n){ return fract(sin(n)*43758.5453); }
+// Meia abertura do quadro na distância do ponto, em unidades de cena: pequena quer dizer colado na lente, de perto ou por teleobjetiva.
+float lens(float z){ return z>-.05?0.:-z/max(projectionMatrix[0][0],projectionMatrix[1][1]); }
 `;
 const OUT = `gl_Position=vec4(2.,2.,2.,1.);`;
 const SHADERS = {
   smoke: [`${COMMON} void main(){ float t=uT-aP.w, L=aV.w; vU=uv; vC=vec4(0.); vK=0.; if(t<0.||t>L){ ${OUT} return; }
     float a=t/L, h=hash(aP.w*7.1+aP.x*3.3+aV.x), sz=mix(aS.x,aS.y,1.-pow(1.-a,2.6)), an=h*6.28+t*(h-.5)*.7; vec4 mv=viewMatrix*vec4(path(t),1.); vec2 q=mat2(cos(an),sin(an),-sin(an),cos(an))*(uv-.5)*.55+(uv-.5)*.45; mv.xy+=q*sz; mv.z+=sz*.2;
-    gl_Position=projectionMatrix*mv; vec2 cell=vec2(step(.5,fract(h*3.7)),step(.5,fract(h*9.1))); vU=(uv+cell)*.5; float dens=fract(aC.w); vC=vec4(aC.rgb,dens*smoothstep(0.,.05,a)*pow(1.-a,1.05)); vK=a; }`,
+    gl_Position=projectionMatrix*mv; vec2 cell=vec2(step(.5,fract(h*3.7)),step(.5,fract(h*9.1))); vU=(uv+cell)*.5; float dens=fract(aC.w)*smoothstep(.35,1.1,lens(mv.z)); vC=vec4(aC.rgb,dens*smoothstep(0.,.05,a)*pow(1.-a,1.05)); vK=a; }`,
   `uniform sampler2D uMap; varying vec4 vC; varying vec2 vU; varying float vK; void main(){ vec4 k=texture2D(uMap,vU); float al=smoothstep(vK*.35,.75+vK*.25,k.a)*vC.a; if(al<.004) discard; gl_FragColor=vec4(vC.rgb*mix(k.rgb,vec3(1.),.12)*1.08,al); 
   #include <colorspace_fragment>
   }`],
@@ -36,9 +38,10 @@ const SHADERS = {
   #include <colorspace_fragment>
   }`],
   // aC.w: 0 papel picado, >0 rolo de papel, com o comprimento da fita em segundos de trajetória.
+  // Nas cenas de corte a lente chega perto: a fita, que tem uns 3 de comprido, some quando sozinha atravessaria o quadro; o picado, quando viraria um cartaz.
   paper: [`${COMMON} void main(){ float t=uT-aP.w, L=aV.w; vU=uv; vK=0.; vC=vec4(0.); if(t<0.||t>L){ ${OUT} return; } float h=hash(aP.w*5.3+aP.z*2.1+aV.z), a=t/L; vec4 mv; float sh=1.;
-    if(aC.w>0.){ float s=uv.y*aC.w; float tt=max(0.,t-s); vec3 p=path(tt); p.x+=sin(uv.y*14.+uT*6.+h*6.)*.26*sqrt(uv.y); p.z+=cos(uv.y*14.+uT*6.)*.2*uv.y; mv=viewMatrix*vec4(p,1.); mv.xy+=vec2(.8,.35)*(uv.x-.5)*aS.x*(uv.y<.12?2.2:1.); sh=.86+.14*sin(uv.y*22.+uT*7.); }
-    else { vec3 p=path(t); float w=min(1.,t*1.5); p.x+=sin(uT*2.3+h*40.)*.35*w; p.z+=cos(uT*1.9+h*60.)*.3*w; float gr=step(p.y,.12); p.y=max(p.y,.1+h*.03); float r1=uT*(4.+h*6.)+h*20., r2=h*50.+uT*2.*(h-.5); vec2 q=(uv-.5)*vec2(aS.x,aS.x*.62)*min(1.,(1.-a)*8.); vec3 n=normalize(vec3(sin(r1)*cos(r2),cos(r1),sin(r1)*sin(r2))); n=mix(n,vec3(0.,1.,0.),gr); vec3 e1=normalize(cross(n,vec3(.31,.2,.93))), e2=cross(n,e1); mv=viewMatrix*vec4(p+e1*q.x+e2*q.y,1.); sh=.62+.5*abs(dot(n,normalize(vec3(-.5,.65,.55)))); }
+    if(aC.w>0.){ float s=uv.y*aC.w; float tt=max(0.,t-s); vec3 p=path(tt); p.x+=sin(uv.y*14.+uT*6.+h*6.)*.26*sqrt(uv.y); p.z+=cos(uv.y*14.+uT*6.)*.2*uv.y; mv=viewMatrix*vec4(p,1.); float nr=smoothstep(1.9,2.7,lens((viewMatrix*vec4(path(max(0.,t-aC.w*.4)),1.)).z)); if(nr<.02){ gl_Position=vec4(2.,2.,2.,1.); return; } mv.xy+=nr*vec2(.8,.35)*(uv.x-.5)*aS.x*(uv.y<.12?2.2:1.); sh=.86+.14*sin(uv.y*22.+uT*7.); }
+    else { vec3 p=path(t); float w=min(1.,t*1.5); p.x+=sin(uT*2.3+h*40.)*.35*w; p.z+=cos(uT*1.9+h*60.)*.3*w; float gr=step(p.y,.12); p.y=max(p.y,.1+h*.03); float r1=uT*(4.+h*6.)+h*20., r2=h*50.+uT*2.*(h-.5); vec2 q=(uv-.5)*vec2(aS.x,aS.x*.62)*min(1.,(1.-a)*8.); vec3 n=normalize(vec3(sin(r1)*cos(r2),cos(r1),sin(r1)*sin(r2))); n=mix(n,vec3(0.,1.,0.),gr); q*=smoothstep(.75,1.25,lens((viewMatrix*vec4(p,1.)).z)); vec3 e1=normalize(cross(n,vec3(.31,.2,.93))), e2=cross(n,e1); mv=viewMatrix*vec4(p+e1*q.x+e2*q.y,1.); sh=.62+.5*abs(dot(n,normalize(vec3(-.5,.65,.55)))); }
     gl_Position=projectionMatrix*mv; vC=vec4(aC.rgb*sh,1.); }`,
   `varying vec4 vC; void main(){ gl_FragColor=vec4(vC.rgb,1.);
   #include <colorspace_fragment>
@@ -95,6 +98,12 @@ export class Fx {
   /** Papel picado lançado de um ponto da arquibancada. */
   burstPaper(t0, x, y, z, n, cols, dirx, dirz) { const r = this.rand; n = Math.round(n * this.k); for (let i = 0; i < n; i++) { const c = cols[i % cols.length], v = 2.5 + r() * 4; this.paper.add(x + (r() - 0.5) * 2.4, y + r() * 0.6, z + (r() - 0.5) * 1.2, t0 + r() * 0.5, dirx * v + (r() - 0.5) * 4, 5 + r() * 5.5, dirz * v + (r() - 0.5) * 4, 5 + r() * 3.5, 0.2 + r() * 0.09, 0, 1.5, 1.7, c[0], c[1], c[2], 0); } }
   roll(t0, x, y, z, vx, vy, vz) { this.paper.add(x, y, z, t0, vx, vy, vz, 2.6 + this.rand() * 0.5, 0.13, 0, 0.35, 7.5, 0.95, 0.94, 0.9, 0.42 + this.rand() * 0.2); }
+  /** Coluna de fumaça solta, sem chama: foguete de fumaça largado no degrau. */
+  plume(t0, x, y, z, col, dur, n = 40, s = 1) { const r = this.rand; n = Math.round(n * (0.4 + 0.6 * this.k)); for (let i = 0; i < n; i++) { const j = 0.88 + r() * 0.24; this.smoke.add(x + (r() - 0.5) * 0.8 * s, y, z + (r() - 0.5) * 0.5, t0 + i / n * dur, (r() - 0.5) * 0.9, 1 + r() * 0.9, (r() - 0.5) * 0.7, 2.6 + r() * 1.4, 0.6 * s, (2.4 + r()) * s, 0.7, -0.05, col[0] * j, col[1] * j, col[2] * j, 0.72); } }
+  /** Banco de fumaça baixo que escorre pelo gramado: nasce ao longo de (x, z) com largura w e anda na direção (dx, dz) por uns `reach` metros. */
+  bank(t0, x, z, dx, dz, w, reach, col, dur = 6, n = 90) {
+    const r = this.rand; n = Math.round(n * (0.4 + 0.6 * this.k)); for (let i = 0; i < n; i++) { const a = (r() - 0.5) * w, u = i / n, v = reach * (0.35 + r() * 0.75), j = 0.9 + r() * 0.2, L = dur * (0.65 + r() * 0.5); this.smoke.add(x - dz * a, 0.5 + r() * 0.9, z + dx * a, t0 + u * dur * 0.55, dx * v * 0.42 + (r() - 0.5) * 0.7, 0.14 + r() * 0.28, dz * v * 0.42 + (r() - 0.5) * 0.7, L, 1.4, 4.6 + r() * 2.6, 0.34, -0.015, col[0] * j, col[1] * j, col[2] * j, 0.42 + r() * 0.12); }
+  }
   puff(x, y, z, s = 1) { const r = this.rand; this.smoke.add(x, y, z, this.t, (r() - 0.5) * 0.25, 0.85 + r() * 0.3, (r() - 0.5) * 0.2, 2.6 + r(), 0.3 * s, 1.35 * s, 0.4, 0, 0.88, 0.87, 0.86, 0.5); }
   update(dt) {
     this.t += dt; this.uT.value = this.t;

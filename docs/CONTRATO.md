@@ -640,11 +640,591 @@ respondOffer(state, offerId, accept) → { ok, price? }
 
 ## 10.4 O que tem que acontecer no jogo
 
-- **Entrosamento**: cresce entre quem joga junto e treina junto, mais rápido entre vizinhos de posição e entre amigos; cai com rodízio demais e com briga. Pesa na força dos setores. Contratação nova chega sem entrosamento.
+- **Entrosamento**: cresce entre quem joga junto e treina junto, mais rápido entre vizinhos de posição e entre amigos; cai com rodízio demais e com briga. Pesa na força dos setores. Contratação nova chega sem entrosamento. Reforço contratado antes da 1ª rodada da temporada faz a pré-temporada com o grupo e já chega apresentado (`LIFE.bondPreseason`, 44, contra 30 de quem chega no meio do ano).
 - **Relacionamento**: personalidades combinam ou se estranham; líder segura o vestiário; panelinha se forma; vender o amigo de alguém, barrar o capitão ou quebrar promessa tem custo. Dilemas (`pendingEvent`) nascem disso.
 - **Moral com motivo**: tempo de jogo contra o status combinado, resultado, conversa com o treinador, salário e contrato, amigos no time. `playerMood` explica.
 - **Cansaço de verdade**: energia cai com minutos, pressão alta, ritmo rápido e treino forte; cansado rende menos, sobretudo no 2º tempo, e se machuca mais. Quem não joga perde ritmo de jogo. Rodar o elenco é necessário, e o banco importa.
 - **Cartões e suspensão**, contratos que vencem, propostas de outros clubes, meta da diretoria com consequência (confiança, patrocínio, torcida).
 - **Tática com contrapartida**: cada estilo, pressão, linha e ritmo tem vantagem e custo, e casa melhor ou pior com o elenco e com o jeito do adversário (ex.: linha alta sofre com contra-ataque; pressão alta rouba a bola e cansa). O relatório do olheiro dá a pista; quem lê e ajusta leva vantagem real.
 - **Adversário que pensa**: cada treinador tem perfil, muda de postura conforme placar e tempo, mexe no time no 2º tempo, sente cansaço e fase ao longo da temporada. Os rivais se reforçam; quem sobe encontra liga mais forte.
-- **Dificuldade calibrada por lote**, com quatro perfis de gerente automático: parado (só escala), básico (melhor time, obras, compras), dedicado (roda elenco, conversa, lê o olheiro, cuida de contrato) e apelão (procura exploit). Alvos: o parado estaciona e chega a cair nas divisões de cima; o básico sobe devagar; o dedicado sobe uma divisão a cada 2 ou 3 temporadas e ganha perto de 50 a 60% dos jogos numa liga do seu tamanho; nenhuma escolha isolada (uma tática, um tipo de treino, comprar e vender) domina; o caixa não explode no fim.
+- **Dificuldade calibrada por lote**, com quatro perfis de gerente automático: parado (só escala), básico (melhor time, obras, compras), dedicado (roda elenco, conversa, lê o olheiro, cuida de contrato e da folha) e apelão (procura exploit). As metas e os números em vigor são os do balanço final, logo abaixo.
+
+### Balanço final (v1.9, 25/12): metas
+
+Direção do dono: "mais brando: quando distribuirmos, os jogadores não podem desistir", sem perder "que o jogador trabalhe a equipe".
+
+1. **Depois de subir, quem reforça não cai.** Bate-volta (rebaixado na 1ª temporada depois de um acesso): básico até 10%, dedicado até 3%, parado até 30 a 35%, em toda divisão.
+2. **Começo acolhedor.** Básico com mais de 45% de vitórias na Várzea e do meio da tabela para cima no 1º ano de Estadual. O aperto cresce aos poucos: D e C médias, B e A desafiadoras e justas.
+3. **Ritmo de subida** (temporadas por acesso): dedicado de 1,8 a 2,3; básico de 2,5 a 3,2; parado de 6 a 9; pelo menos meia temporada entre dedicado e básico; nenhuma alavanca (tática, conversa, rodízio, entrosamento) domina sozinha.
+4. **Sem espiral da morte.** Rebaixado, o clube volta: caixa e moral não entram em queda sem saída.
+5. **Rede de proteção dentro da história**: regra visível, dose pequena, nenhuma mexe na sorte.
+6. **Economia de 30 temporadas**: folha e receita na mesma ordem de grandeza em toda divisão; bem administrado fecha no azul; mal administrado se endivida e sofre consequência gradual; vaquinha pequena; título da Série A disputado depois de dez temporadas.
+7. **Público nunca passa da capacidade**, com o corte no fim da conta.
+
+### Balanço final: regras (todas em dados de `js/sim/constants.js`, com teste em `tests/balanco.test.mjs`)
+
+- **Forma da liga** (`BALANCE.rivalEdge`, `rankTop`, `rankLow`): cada divisão tem um pelotão, do favorito ao último, em volta da força de mercado. A distância até o topo segura o ritmo de subida; o fundo é do tamanho de quem acabou de subir. `firstSeason` deixa os sete rivais da estreia um ponto abaixo da lista de `names.js`.
+- **Favoritos** (`favorites`, `favoriteStep`): em toda temporada os 2 a 5 rivais mais fortes ficam, no mínimo, no topo do pelotão (`team.favorite`). A liga não amolece com o tempo.
+- **Clubes em crise** (`crisisClubs`, `crisisDrop`): em toda temporada com queda, um clube a mais do que os que caem chega em crise, abaixo do pelotão (`team.crisis`). A virada anuncia quem são ("Em crise no Estadual: …") e o olheiro avisa. Só cai quem ficar atrás deles. Quem sobe junto com você chega no fundo (`comeUp`); quem cai junto vira favorito (`comeDown`).
+- **Perseguição na Série A** (`titleChase`, `state.sim.titleHeat`): cada título seu soma 1,5 ponto aos favoritos; temporada sem título tira 1; teto de 6,5 (o primeiro favorito chega a 99). O centro e o fundo da tabela não mudam.
+- **Mercado de quem sobe** (`marketFame`): o desconto de reputação do recém-promovido não passa de 1 ponto de força. Um em cada três reforços vem de um rival da liga (`player.formerTeamId`, sem gastar sorteio).
+- **Cota de TV** (`BALANCE.quota`): paga na abertura de cada temporada a partir do Estadual (R$ 60 mil, 250 mil, 1,5 mi, 15 mi, 70 mi), do tamanho de uns quatro reforços do nível da liga. No extrato sai em `income.tv`, junto com a cota de cada transmissão aceita.
+- **Sem clube** (`freeAgent`, `squadFill`): quem o auxiliar traz para completar o elenco vem 1,2 ponto abaixo da força de mercado e sem pré-temporada; depois de um acesso ele completa 20 no elenco.
+- **Valor de mercado** (`VALUE_CURVE`): dobra a cada 3,5 pontos de força até 76 e cresce mais devagar daí para cima. Um craque de 95 vale R$ 55 mi, não R$ 229 mi.
+- **Conversa individual** (`LIFE.talkLift`, `talkSlip`, `talkGames`): acertar a tecla do jogador (cobrança para profissional, ambicioso e líder; paciência para fiel, profissional, caseiro e garoto; elogio para vaidoso, calado e para quem está por baixo) rende 1,2 ponto de força por 2 jogos; errar tira 0,8. A mesma tecla repetida em menos de 5 semanas não pega.
+- **Redes de proteção** (`NETS`): torcida abraça o time em casa no jogo contra a queda da reta final (mando +40%); diretoria só pede a permanência no 1º ano depois de um acesso e cobra pela metade se a meta falhar; empréstimo de emergência com elenco curto (dilema `emergencyLoan`: um clube da divisão de cima cede um reserva até a virada e paga metade do salário; não se vende nem renova); faixa de ocasião de uma marca da praça com 3 semanas seguidas no vermelho, uma vez por temporada; manutenção reduzida para obra maior do que a divisão pede (`idleUpkeep`).
+- **Dívida em degraus** (`DEBT`), medida em semanas de folha: no vermelho não contrata nem constrói; com 4, aviso da diretoria; com 6, vaquinha da torcida (metade da dívida, até R$ 8 por torcedor vezes o nível de preços da divisão: na Série A fica abaixo de R$ 3,5 mi); com 8, a federação só registra renovação sem aumento; com 10, a diretoria vende o jogador mais valioso, e repete a cada 4 semanas; com 26, perde 3 pontos e fecha acordo com os credores (a dívida cai para 8 semanas). Tudo uma vez por temporada, menos a venda.
+- **Estádio de 100 mil** (seção 22): nível 6 em `BUILDINGS.stadium` (R$ 180 mi, 30 semanas, manutenção de R$ 260 mil, procura por ingresso +30%); `open` diz o maior nível oferecido ao jogador.
+
+### Balanço final: consultas e campos novos
+
+```js
+promotionBrief(state) → {                    // pura; para o aviso do acesso e a tela do mercado
+  division, divisionName, firstYear, preseason,          // firstYear: temporada seguinte a um acesso; preseason: janela de abertura (rodada 0)
+  league: { level, top, bottom, favorites: [ { teamId, name, level } ], crisis: [ … ], yourSize },   // level = média dos rivais; yourSize = rivais no seu nível ou abaixo
+  squad: { level, sectors: [ { pos, label, level, gap, starters } ] },                              // titulares, no papel, por setor
+  gap, weakest: [ setor ], needed,                         // needed = reforços do nível da liga que fecham a diferença
+  market: { better, affordable, level, price },            // nomes da lista que melhoram o time, quantos o caixa paga, força e preço típicos
+  text,                                                    // duas ou três frases prontas
+}
+debtInfo(state) → { level: 'ok' | 'red' | 'warn' | 'bailout' | 'embargo' | 'sale' | 'points', debt, weeks, wages, steps: [ { id, weeks, label, text, reached } ], text, next }
+```
+
+- `weekReport.income.tv` e `weeklyForecast().income.tv` (rótulo "Cota de TV"). `startNextSeason` devolve `tvQuota`; `buyPlayer` devolve `preseason`.
+- `team.favorite` e `team.crisis` nos rivais; `leagueTable()` traz `penalty` na linha do seu clube quando há pontos tirados (`state.season.penalty`).
+- `contractInfo()` traz `embargo` e, para emprestado, `loan: true`; `player.loan = { from }`.
+- `playerMood()` traz `talkEffect` (frase pronta ou `null`); o resultado de `talkToPlayer` lista o efeito em `effects` ("Força +1,2 nos próximos 2 jogos"); `player.lift` e `player.liftGames` são internos.
+- `buildingInfo()` traz `upkeepText` (manutenção reduzida) e `maxLevel` segue `BUILDINGS[id].open`.
+- Internos em `state.sim`: `titleHeat`, `promotedSeason`, `relegatedSeason`, `debt`, `redWeeks`, `localSeason`, `loanWeek`. `migrate` completa todos sem mudar jogo novo; save antigo recebe a liga nova na virada seguinte.
+
+### Balanço final: resultados
+
+Medição: `tools/balanco/painel.mjs` (uso em `tools/balanco/LEIA.md`); retratos em `out/balanco/antes.md` e `out/balanco/depois.md`. Os números desta tabela são atualizados a cada lote de confirmação.
+
+| Medida | Antes (20:35) | Depois (lote x5, 22:21) | Meta |
+| --- | --- | --- | --- |
+| Bate-volta do básico | 48,8% (Estadual 51%) | 2,0% (Estadual 8%; D, C, B e A 0%) | até 10% |
+| Bate-volta do dedicado | 22,7% (Estadual 36%) | 0% (0 em 119) | até 3% |
+| Bate-volta do parado | 75% | 0% (0 em 29); com o clube do dedicado, de 4% a 21% | até 30 a 35% |
+| Temporadas por acesso: dedicado, básico, parado, apelão | 2,19; 3,24; 12,5; 5,9 | 1,78; 2,56; 8,5; 4,4 | 1,8 a 2,3; 2,5 a 3,2; 6 a 9; apelão atrás do básico |
+| Vitórias do básico na Várzea | 49,6% | 47,0% | acima de 45% |
+| Posição do básico no 1º ano: Estadual, D, C, B, A | 7,9 de 10; 8,9 de 12; sem dados acima | 4,9 de 10; 4,4 de 12; 5,4 de 14; 5,9 de 16; 7,3 de 18 | meio da tabela ou acima |
+| Reforçar no 1º ano de Estadual (mesmo clube, mesma liga): vitórias do básico e do parado | 24,6% e 24,0% | 34,0% e 28,7%; bate-volta 4% e 21% | diferença nítida |
+| Depois de uma queda forçada, volta em 1 temporada (básico e dedicado) | sem medida | 100% | sem espiral |
+| Série A depois de 10 temporadas, dedicado: campeão; folha sobre receita; caixa mediano; elenco | 69%; 1,64; -R$ 413 mi; 15 | 58%; 1,10; +R$ 59 mi; 18,5 | disputado e no azul |
+| Maior vaquinha | R$ 329,6 mi | R$ 4,0 mi | pequena |
+| Alavancas do dedicado (parte do ganho sobre o básico): tática, conversa, rodízio, entrosamento | 36%, 20%, 37%, 30% | 37%, 35%, 24%, 22% | nenhuma domina |
+| Duração, dedicado: chega à Série A; 1º título; começa o Templo | sem medida | temporada 10 (210 rodadas); 11 (278); 15 (394) | bem mais longa que a primeira versão |
+| Duração, básico: chega à Série A; 1º título | sem medida | temporada 14 (274 rodadas); 17 (466) | |
+
+## 10.5 Troca e escalação (adendo): consultas puras, sem conta na tela
+
+```js
+pitchSlots(state) → [ { slot, pos, id, booked, oneFromBan, energyBand, ratingBand } ]   // as 11 vagas, na ordem da formação; na partida, quem está em campo. id null = vaga aberta
+subPreview(state, outId, inId) → null | {              // na partida testa a substituição; fora dela, a troca na escalação. null = a simulação recusaria
+  before, after, delta,                                // cada um { atk, mid, def, ovr }, com 2 casas; ovr = total, igual a teamStrength
+  verdict: 'melhora' | 'igual' | 'piora',
+  out, in,                                             // { id, slot, pos (da vaga), ovr, energy, sharpness, tie, improvise, cost }
+}                                                      // tie = entrosamento médio com os vizinhos (ou null); cost = pontos de força perdidos fora da posição
+subAdvice(state) → [ {                                 // até 3, a mais importante primeiro; [] fora da partida ou sem troca possível
+  outId, inId, slot, reason: 'keeper' | 'injured' | 'tired' | 'booked' | 'poor', urgency: 'high' | 'mid' | 'low',
+  tag, text,                                           // 'no bagaço' e a frase curta, prontos
+  improvise, cost, delta, verdict,                     // improvise: não há reserva da posição
+} ]
+lineupProblems(state) → [ { kind, playerId, slot, text, blocking } ]   // playerId e slot podem ser null
+rotationAdvice(state) → [ { restId, playId, slot, why: 'spent' | 'tired' | 'promise' | 'minutes' | 'rusty', delta } ]   // até 5; [] durante a partida
+```
+
+- **Rodízio**: `spent` e `tired` poupam `restId`; `promise`, `minutes` e `rusty` (sem ritmo) dão jogo a `playId`. Cada `delta` já conta com as trocas anteriores: aplicar a lista na ordem, com `setStarter(state, slot, playId)`, soma os deltas. Limiares em `ROTATE` (`swap-data.js`).
+- **Última rodada fechada**: `state.lastWeek = { season, round, recovered: [ids], hurt: [ids] }`, quem voltou de lesão e quem se machucou (no jogo ou no treino). `round` = `season.round` depois do fechamento. `null` em jogo novo e em save antigo, até fechar uma rodada; pode citar quem já saiu do clube.
+- **Voz do jogador** (`js/sim/voice.js`): `playerMood` traz `says` (a fala, em primeira pessoa) e `topic` (o assunto, em chave: `minutes`, `wage`, `friendGone`, `tired`, `winning`…). A fala não muda dentro da mesma semana se o motivo for o mesmo.
+- **Conversa**: `talkToPlayer` → `{ ok, text, effects, tone: 'good' | 'neutral' | 'bad', reply, morale, bond }`. `reply` é a resposta dele; `text` continua sendo a cena contada. `morale` é quanto a moral andou. `bond` só existe em "Fazer as pazes": `{ playerId, delta, value }`; nas outras é `null`.
+- **Preleção**: `teamTalk` → `{ ok, text, effects, tone, reactions: [ { playerId, tone } ] }`, uma reação por titular (ou por quem está em campo, no intervalo).
+- **Recados**: cada item de `squadReport` traz `kind` e `playerIds` (lista, vazia quando não é de ninguém); `playerId` continua. Tipos: `injured`, `suspended`, `spent`, `tired`, `rusty`, `oneFromBan`, `banned`, `noKeeper`, `angry`, `unhappy`, `minutes`, `promise`, `clique`, `rift`, `apart` (amigos longe um do outro), `noCaptain`, `captainOut`, `contract`, `contractBench`, `offer`, `chemistry`, `training`, `tactics`, `sponsor`.
+
+- `kind` que trava (`blocking: true`): `injured`, `suspended`, `exhausted`, `keeper` (jogador de linha no gol), `missing` (vaga vazia; `slot` é a primeira). Só avisa: `position` (fora de posição), `noKeeper` (nenhum goleiro apto), `short` (menos de onze aptos).
+- `lineupIssues(state)` continua devolvendo só as frases, agora tiradas dos itens que travam, na mesma ordem.
+- Limiares e textos das sugestões: `js/sim/swap-data.js`.
+- `booked` = amarelo neste jogo; `oneFromBan` = pendurado, pela regra real de suspensão. `energyBand` e `ratingBand` são ids de `bands()` → `{ energy, rating }`, listas de `{ id, below, tone: 'bad' | 'warn' | 'good', label }` da pior para a melhor (`below: null` na última). `ratingBand` é `null` enquanto não há nota. `playerFitness` também traz `booked`, `oneFromBan` e `energyBand`, para banco e elenco.
+- `reason: 'keeper'`: gol vazio ou com improvisado e goleiro no banco; `outId` é o jogador de linha que dá a vaga.
+- **Auxiliar troca sozinho**: `setAutoSubs(state, on)` → `{ ok, on }`, a qualquer hora; `autoSubs(state)` → boolean. Guardado em `state.settings.autoSubs`, desligado por padrão. Ligado, `stepMatch` devolve cada troca como lance: `{ type: 'sub', auto: true, playerId (= inId), playerName, outId, inId, reason, tag, text, side, minute, score, kind: null }`, logo depois do lance que parou o jogo. Esses eventos não contam no teto de 26. Toda troca sai de `subAdvice`, com urgência alta ou média; regras em `AUTO` (`swap-data.js`). A simulação rápida usa a mesma regra, com a chave ligada ou não.
+- Sem onze aptos ou sem goleiro, garotos da comunidade completam o time por um jogo, no `startMatch` ou no `autoLineup`. Goleiro fora no meio do jogo sem outro no banco: alguém da linha vai para o gol, pela troca ou, sem troca, na conta da defesa.
+
+## 9.13 Cidade em volta do clube — `js/scene/city.js`
+
+O lote do clube deixa de flutuar no vazio: em volta dele existe uma cidade que cresce junto com o estádio. `js/scene/index.js` já carrega o módulo se existir:
+
+```js
+export function createCity({ world, mats, rig, reduced, renderer, getState, getMode, getVenueLevel, wake }) → {
+  sync(state, mode)     // depois de todo commit; só reconstrói quando o porte muda
+  setMode(mode)         // 'club' | 'match' (na partida, o porte segue o estádio do jogo: getVenueLevel())
+  update(dt)            // carros, gente, luzes; barato
+  dispose()
+}
+```
+
+Porte da cidade = nível do estádio (0 a 5), com crescimento contínuo dentro do nível conforme `club.fans`: 0 zona rural, 1 vila, 2 bairro, 3 cidade do interior, 4 cidade grande, 5 metrópole. A cidade veste as cores do clube conforme a torcida cresce (bandeiras nas janelas, muros pintados). Dono: frente CIDADE (`js/scene/city*.js`, `dev/cidade.html`).
+
+---
+
+# Contrato v1.3 — comercial: patrocínios, sócio-torcedor e negócios do clube
+
+Pedido do dono: os patrocinadores fazem parte da economia do clube e aparecem nos LEDs do estádio e na camisa; o shopping pode ser receita do clube; fã-clube da torcida. Frentes: **COMERCIAL-SIM** (`js/sim/commercial*.js`, `tests/commercial*.mjs`, e depois as ligações no resto de `js/sim/`), **UI-COMERCIAL** (`js/ui/screens/finance.js`, `js/ui/screens/commercial.js` novo, `css/comercial.css` novo). A parte 3D (placas, LED, camisa, fachada, negócios na cidade) vem numa etapa seguinte e só lê o estado. Tudo fictício: nenhuma marca real.
+
+## 11.1 Estado
+
+```js
+state.sponsors = {
+  slots: {                 // propriedades vendidas; null = vaga
+    master: deal | null,   // peito da camisa (máster)
+    back: deal | null,     // costas e barra traseira
+    sleeve: deal | null,   // mangas e ombros
+    shorts: deal | null,   // calção
+    kit: deal | null,      // fornecedor de material esportivo
+    screen: deal | null,   // placar e telão
+    naming: deal | null,   // nome do estádio
+    training: deal | null, // centro de treinamento e uniforme de treino
+    boards: [ deal ],      // placas de beira de campo e muro: quantas couberem no estádio atual (muro pintado na várzea, placa estática, LED nos grandes)
+  },
+  offers: [ offer ],       // propostas na mesa
+  credit: 50,              // credibilidade comercial do clube, 0–100
+}
+deal = {
+  id, slot,
+  brand: { id, name, short, sector, tier, colors: { primary, secondary } },   // short: até 10 letras, para camisa e placa; tier: 'local' | 'regional' | 'nacional' | 'global'
+  weekly,                  // R$ por semana
+  bonus: { win, promotion, title },
+  seasonsLeft,             // temporadas restantes
+  clauses: [ 'performance' | 'relegation' | 'exclusive' | 'image' ],
+  target: number | null,   // colocação exigida pela cláusula de desempenho
+  fanEffect,               // quanto a torcida gosta (+) ou torce o nariz (−) para a marca
+}
+offer = deal + { expiresRound, countered: false }
+state.members = { price: 20, count: 0, clubs: 0, campaigns: 0 }   // sócio-torcedor: mensalidade (R$/mês), sócios, fã-clubes espalhados pela cidade, campanhas feitas na temporada
+state.ventures = { [ventureId]: { level: 0, buildWeeksLeft: 0 } }  // negócios do clube fora do lote
+```
+
+`VENTURE_IDS = ['bar', 'downtown', 'museum', 'mall', 'hotel']`: sede social com bar; loja no centro; museu e tour do estádio; shopping do clube; hotel. `SPONSOR_SLOTS` lista as propriedades na ordem acima. `weekReport.income` ganha `members` e `ventures`; `sponsor` passa a ser a soma dos contratos (mais bônus da rodada).
+
+## 11.2 Consultas
+
+```js
+sponsorSlots(state) → [ { slot, label, where, unlocked, lockText, capacity, deals: [ deal ], weekly } ]   // where: onde a marca aparece, em uma frase
+sponsorOffers(state) → [ offer + { slotLabel, fitText, risks: [string], replaces: deal | null, penalty } ]   // penalty: multa para trocar o contrato atual
+commercialSummary(state) → { weekly: { sponsors, members, ventures, store }, total, credit, lines: [string] }
+membersInfo(state) → { count, clubs, price, min, max, weekly, potential, text, canCampaign: { ok, reason }, campaignCost }
+listVentures(state) → [ { id, name, desc, level, maxLevel, unlocked, lockText, buildWeeksLeft, weekly, upkeep, next: { cost, weeks, weekly, text } | null, canBuild: { ok, reason } } ]
+```
+
+## 11.3 Comandos
+
+```js
+acceptSponsor(state, offerId)             // fecha; se a vaga está ocupada, rescinde o atual pagando a multa
+counterSponsor(state, offerId, ask)       // ask: 'money' | 'shorter' | 'bonus' | 'no-clause'; uma contraproposta por oferta → { ok, accepted, offer?, text }
+dropSponsor(state, dealId)                // rescinde, com multa e perda de credibilidade
+setMemberPrice(state, price)
+runMemberCampaign(state)                  // gasta dinheiro, traz sócios; limite por temporada
+buildVenture(state, id)
+```
+
+## 11.4 Regras
+
+- O valor de cada propriedade vem da **exposição**: divisão, torcida, público médio, fase, reputação e credibilidade. A sede (`office`) melhora a negociação e traz mais propostas.
+- Escada de marcas com cara de Brasil: comércio do bairro pintado no muro da várzea (padaria, açougue, autopeças), marcas regionais (supermercado, café, cerâmica), nacionais (banco digital, telefonia, cervejaria, montadora) e globais. Um setor por vez nas propriedades de uniforme (duas cervejarias não convivem); marca concorrente pode exigir exclusividade.
+- Contrato com prazo, bônus e cláusulas: meta de colocação (não bateu, paga menos ou sai), corte em rebaixamento, exclusividade, imagem (crise do clube derruba). Casa de apostas paga mais, parte da torcida não gosta e pode dar crise. Vender o nome do estádio rende muito e mexe com a torcida.
+- Negociação com risco: pedir mais pode render ou fazer a marca desistir; a chance depende da credibilidade.
+- **Sócio-torcedor**: receita recorrente que cresce com torcida, humor, resultados e estádio, e cai com mensalidade alta demais. Fã-clubes se espalham pela cidade conforme a torcida cresce e trazem sócios e torcida visitante.
+- **Negócios**: cada um destrava com o porte do clube e da cidade (nível do estádio), custa, leva semanas e rende por semana conforme a torcida. O shopping é o maior de todos.
+- Dilemas comerciais entram em `pendingEvent` (marca polêmica, patrocinador ameaça sair, concorrente oferece o dobro).
+- Calibragem: patrocínio, sócios e negócios juntos ficam entre um terço e metade da receita de um clube bem gerido em cada divisão; nenhuma das três fontes sozinha resolve o caixa.
+
+---
+
+# Contrato v1.4 — fechamento: Brasil 100%, marcas satíricas, patrocínio em cena, dobrável e revisão de texto
+
+Pedidos do dono (25/12): "use nomes e marcas artificiais, pode fazer sátira com analogia às marcas reais"; "os nomes e os comentários devem ser 100% brasileiros; revisão dos textos e da ortografia, com vocabulário de futebol entre o formal e o informal"; "responsividade em celular dobrável, vou jogar num Galaxy Z Fold8"; "patrocinadores nos LEDs do estádio e na camisa"; "esforço maior dos agentes". Tudo das versões anteriores continua valendo.
+
+## 12.1 Tudo brasileiro
+
+- **Escada de divisões** (índices 0 a 5; tamanhos, acessos e quedas não mudam): `varzea` Várzea, `estadual` Estadual, `serie-d` Série D, `serie-c` Série C, `serie-b` Série B, `serie-a` Série A. O jogo vai "da várzea à Série A". Saves guardam o índice, não o nome.
+- Nenhum clube, jogador, técnico ou cidade estrangeiro. Saem as listas `ES` e `WORLD` de `names.js`; todas as divisões sorteiam nomes brasileiros, com variedade regional (Nordeste, Norte, Sul, Sudeste, Centro-Oeste) e apelidos de boleiro.
+- Clubes inventados com cara de Brasil: Estadual com clubes de cidades do interior; Séries D a A com clubes do país inteiro. Cidades e bairros inventados ou genéricos. Pode haver piscadela por analogia (mascote, cores, jeito), nunca o nome, o escudo ou o apelido oficial de um clube real.
+- Continua valendo: nenhum nome que forme o de jogador, técnico ou dirigente conhecido.
+
+## 12.2 Marcas e nomes: artificiais, com sátira
+
+- Toda marca (patrocinador, loja, outdoor, emissora, jornal, fornecedora, banco, casa de apostas, federação, troféu) é inventada. A graça vem **do ramo e do futebol**, não das letras do nome real: lido sozinho, ninguém acha que é a marca verdadeira nem uma imitação (o dono pensa em vender o jogo). Exemplos do tom: banco "Banco Gaveta Funda", entregas "Chegou Quente", atacado "Fardo Cheio", varejo "Lojas Sofá de Canto", aérea "Voo Rasante Linhas Aéreas", material esportivo "Meião Esportes" e "Canela de Ferro", refrigerante "Soluço", streaming "Vira-Noite Filmes".
+- Limites: nunca o nome real nem logotipo, tipografia ou mascote real; a piada é com o nome, sem atribuir crime, calote ou defeito a empresa identificável; nada de sátira com religião, política partidária, etnia, gênero ou tragédia; sem palavrão.
+- Comércio de bairro continua existindo e não precisa parodiar ninguém (padaria, açougue, autopeças, depósito de material de construção).
+- `brand.short` segue com até 10 letras maiúsculas e legível de longe.
+
+## 12.3 Guia de texto (vale para tudo que o jogador lê ou ouve)
+
+- **Português do Brasil**, ortografia vigente, acentuação e crase conferidas. Nunca termo de Portugal: equipa, golo, guarda-redes, relvado, balneário, adeptos, camisola, bancada, época, jornada, canto, fora de jogo, grande penalidade, ecrã, desporto.
+- **Dois registros.** Gestão (finanças, contratos, obras, ajustes, tutoriais): claro e direto, quase formal, com o termo certo do futebol (folha salarial, bilheteria, luvas, multa rescisória, janela, acesso, rebaixamento, entrosamento, departamento médico). Bola rolando (narração, notícias, vestiário, torcida, dilemas, legendas das cenas): língua de arquibancada e de rádio, viva e curta, sem palavrão.
+- **Vocabulário**: goleiro, zagueiro, lateral, volante, meia, ponta, atacante, centroavante; técnico, treinador ou "professor" na boca do jogador; escanteio, impedimento, pênalti, falta, tiro de meta, lateral, acréscimos, prorrogação; rodada, temporada, tabela, artilheiro, pendurado, suspenso; gíria com medida: na gaveta, tirou tinta da trave, frango, caneta, chapéu, lençol, carrinho, retranca, ferrolho, sufoco, pintura, golaço, matou no peito, bola na rede, é campeão.
+- Bordões de narrador são **inventados**: nada de copiar frase que seja marca registrada de narrador, comentarista, programa ou música de torcida real.
+- Números no padrão brasileiro (R$ 1.250, 1,5, 45'), frases curtas, sem ponto de exclamação em série, sem emoji. Rótulo de botão cabe no celular (até uns 18 caracteres).
+- A revisão mexe só em texto visível e falado: nunca em chave, id, nome de variável, interpolação (`${…}`) ou número de regra. Teste que confere texto é atualizado junto.
+
+## 13. Patrocínio na cena
+
+```js
+brandLite = { name, short, colors: { primary, secondary } }
+team += { sponsor: brandLite | null }      // máster de cada clube da liga (decorativo, estável na temporada)
+match += { branding: {
+  venueName,                               // "Arena <marca>" se o nome foi vendido; senão o nome do estádio do mandante
+  boards: [ brandLite ],                   // placas do estádio do jogo, na ordem: em casa as do clube; fora, as do mandante (sorteio com semente)
+  screen: brandLite | null, naming: brandLite | null,
+  shirts: { home: { master, back, sleeve, shorts, kit }, away: { master, back, sleeve, shorts, kit } },   // cada um brandLite | null; home/away = mandante/visitante da partida
+} }
+```
+
+- A simulação preenche `team.sponsor` (liga nova, virada de temporada, `migrate`) e `match.branding` ao criar a partida. Consulta `clubBranding(state)` devolve o mesmo formato para o modo clube (estádio do jogador, uniforme de treino em `training`).
+- A cena lê e desenha: muro pintado à mão (estádios 0 e 1), placas fixas (2 e 3), LED com rodízio e mensagem de gol (4 e 5); moldura do placar e do telão; nome na fachada; máster no peito e marca nas costas dos dois times; colete e portão do CT com a marca de treino; outdoors e negócios do clube na cidade. Sem contrato, a vaga aparece vazia ("ANUNCIE AQUI" no muro, placa em branco), nunca uma marca inventada na hora.
+- Custo: no máximo 3 chamadas de desenho a mais e um atlas de textura de até 1024 px; movimento do LED no shader; com `reduced`, LED parado.
+- `match.branding` ausente (save antigo no meio de um jogo): a cena cai em `clubBranding` ou em vagas vazias, sem erro.
+
+## 14. Dobrável: Galaxy Z Fold8
+
+O aparelho do dono tem formato passaporte: tela externa de 5,5" em 10:16 (1248 × 1972) e interna de 7,6" em 4:3 (2448 × 1848), deitada por natureza. O jogo roda dentro do app do Claude, que tira altura. Faixas de área útil em px de CSS a cobrir (a densidade muda com o zoom de tela do aparelho):
+
+| Postura | Largura × altura |
+| --- | --- |
+| Fechado, em pé | 384 a 480 × 520 a 760 (baixo e largo: a altura é o aperto) |
+| Aberto, deitado | 800 a 1000 × 540 a 720 (vinco vertical no meio) |
+| Aberto, em pé | 600 a 720 × 760 a 940 |
+| Mesa (meio dobrado, vinco horizontal) | 600 a 720 × 760 a 940, com a metade de cima e a de baixo separadas |
+
+- Leiaute fluido por **largura e altura da janela**, sem lista de aparelhos: `compacto` (largura < 600), `duplo` (largura ≥ 600: cena de um lado, painel do outro; em pé e alto, cena em cima e painel embaixo), `largo` (≥ 1000). Altura < 620 pede folhas mais baixas, barra e HUD enxutos.
+- No `duplo` deitado, a divisão cai no vinco (metade e metade) quando a janela ocupa a tela inteira; nada importante em cima do vinco. Usar `env(viewport-segment-*)` e `device-posture` quando existirem, com reserva por proporção da janela.
+- **Modo mesa**: partida e maquete na metade de cima, controles na de baixo. Entra sozinho quando o aparelho informa a postura e também por escolha em Ajustes → Tela: Automático, Celular, Dois painéis, Mesa.
+- Abrir, fechar e girar no meio do jogo (até no meio da partida ou de uma cena de corte) não perde estado, não recarrega e não corta a cena: o canvas e as folhas se ajustam em até 300 ms.
+- Toque: alvos de 44 px, nada colado na borda arredondada, áreas seguras respeitadas. Resolução da cena limitada para manter a fluidez na tela interna (teto de `devicePixelRatio` e ajuste automático se o quadro cair).
+- Conferir em 384×520, 416×600, 440×660, 480×760, 616×800, 704×900, 816×560, 880×600, 932×640, 1000×720 e nos tamanhos de antes (390×844 e 1280×800).
+
+## 15. Donos desta etapa (todos com esforço extra-alto)
+
+| Frente | Arquivos |
+| --- | --- |
+| COMERCIAL-B | `js/sim/**`, `tests/**`, `docs/COMERCIAL.md`: liga o comercial na economia, marcas satíricas, `team.sponsor`, `match.branding`, `clubBranding`, escada nova e nomes brasileiros |
+| PLACAS-3D | `js/scene/stadium*.js`, `js/scene/brands.js` (novo), `js/scene/director/squad.js`, pontos de ligação em `js/scene/match.js`, `index.js`, `life*.js`, `city*.js`, `dev/placas.html` |
+| RESPONSIVO | `css/**`, `index.html`, `js/ui/shell.js`, `js/ui/kit.js`, `js/main.js`, ajustes de leiaute nas telas, `js/scene/camera.js` e redimensionamento em `js/scene/index.js`, `dev/dobravel.html` |
+| REVISÃO (por último) | texto visível e falado em `js/sim/**`, `js/ui/**`, `js/scene/**`, `js/audio/**`, `index.html` |
+
+---
+
+# Contrato v1.5 — mundo vivo (eventos, arquibancada, arbitragem, rodada ao vivo) e engenharia de áudio
+
+Pedidos do dono (25/12): "eventos: briga de torcidas, sinalizadores, as organizadas com os instrumentos; eventos políticos, como a proibição das bets, que afetou muito os times"; "sem mata-mata, os eventos acontecem ao acaso; uma decisão do juiz contra ou a favor; pesquise para não tomar decisão errada"; "um agente especializado em engenharia de áudio, no jogo e nos menus, para deixar o jogador viciado, como no Brasfoot". Tudo das versões anteriores continua valendo. Acréscimos pequenos às seções antigas: o cotidiano emite `{ type: 'life', id, sound: 'place', near, open, site }` ao abrir e fechar uma obra (9.11); o cue `cutscene` da substituição leva `side` (9.12); cues `wipe` e `clap` existem (9.5).
+
+## 16.1 Estado
+
+```js
+state.world = {
+  active: [ worldEvent ],        // eventos em vigor (lei, economia, futebol, cidade), cada um com prazo
+  rules: {                       // efeito somado do que está em vigor; o resto da simulação só lê daqui
+    bannedSectors: [],           // setores proibidos de patrocinar (ex.: 'bet')
+    sponsorMarket: 1,            // multiplica o valor de propostas novas de patrocínio
+    ticketDemand: 1,             // multiplica a procura por ingresso
+    barIncome: 1,                // bar e comida no estádio e nos negócios do clube
+    wageDemand: 1, marketPrices: 1, prizes: 1, buildCost: 1, youthGrowth: 1,
+    awayFans: true,              // false = torcida única
+    flares: 'tolerated',         // 'allowed' | 'tolerated' | 'banned': o rigor do tribunal com sinalizador
+    var: false,                  // há árbitro de vídeo na divisão atual
+  },
+  log: [ { season, round, id, title } ],   // histórico recente
+}
+worldEvent = { id, kind: 'law' | 'economy' | 'football' | 'city', title, text, started: { season, round }, weeksLeft: number | null, effects: { …parte de rules } }
+
+state.supporters = {             // a torcida organizada do clube (nome inventado)
+  name, size,
+  relation: 60,                  // relação com a diretoria, 0–100
+  heat: 20,                      // tensão, 0–100
+  band: 1,                       // bateria: 0 sem instrumentos … 3 bateria completa
+  support: { tickets: false, travel: false, instruments: false },   // o que o clube banca
+  policy: { flares: 'tolerate', organized: 'welcome' },             // flares: 'tolerate' | 'ban'; organized: 'welcome' | 'restrict' | 'ban'
+  record: { incidents: 0, fines: 0 },                               // na temporada
+}
+state.discipline = {             // tribunal
+  closedDoors: 0,                // jogos em casa com portões fechados a cumprir
+  sectorBan: 0,                  // jogos com o setor da organizada interditado
+  awayBan: 0,                    // jogos fora sem a sua torcida
+  touchlineBan: 0,               // jogos com o treinador suspenso (sem preleção e com substituições limitadas)
+  pending: [ { id, kind, text, round } ],   // processos esperando julgamento
+}
+match += {
+  stakes: { derby: boolean, decisive: 'title' | 'promotion' | 'relegation' | null, label },
+  atmosphere: { organized: 0..1, band: 0..3, flares: boolean, mosaic: boolean, protest: boolean, tension: 0..1, closedDoors: boolean, awayFans: boolean },
+  referee: { name, style: 'caseiro' | 'rigoroso' | 'deixa jogar' | 'confuso', var: boolean },
+  incidents: [ incident ],       // o que já aconteceu nesta partida, na ordem
+  others: [ { homeId, awayId, goals: [ { minute, side } ] } ],   // os outros jogos da rodada, sorteados no começo da partida; o fim da rodada usa estes placares
+}
+team += { rivalId }              // o rival de cada clube (clássico); o do jogador vale para match.stakes.derby
+incident = { minute, kind, side, favors: 'home' | 'away' | null, stops: segundos de jogo parado, text }
+```
+
+`incident.kind`: arbitragem `ref:penalty` (pênalti duvidoso marcado), `ref:no-penalty`, `ref:goal-off` (gol anulado), `ref:goal-on` (gol irregular validado), `ref:red` (expulsão rigorosa), `ref:var` (revisão que confirma ou muda); arquibancada `crowd:flares`, `crowd:mosaic`, `crowd:protest`, `crowd:brawl`, `crowd:objects`, `crowd:invasion`, `crowd:chant` (canto que rende punição). O evento de partida que nasce de um incidente leva `event.incident` (o próprio objeto); gol anulado é `event.kind` novo `goal-off:offside` ou `goal-off:var`; os demais reaproveitam os tipos de jogada existentes.
+
+## 16.2 Consultas
+
+```js
+worldInfo(state) → { headline, active: [ { id, kind, title, text, left, effects: [string] } ], rules }
+supportersInfo(state) → { name, size, relation, relationLabel, heat, heatLabel, band, bandLabel, support, policy, text, risks: [string], asks: [ { id, label, hint, cost } ], costs: { tickets, travel, instruments } }
+disciplineInfo(state) → { lines: [string], closedDoors, sectorBan, awayBan, touchlineBan, pending: [ { id, text, when, canAppeal, appealCost } ] }
+matchStakes(state) → { derby, decisive, label, text } | null          // do próximo jogo (ou do jogo em andamento)
+refereeReport(state) → { name, style, grade, errors: [ { minute, text, favors } ], text } | null   // depois do jogo
+liveRound(state) → [ { homeId, awayId, home, away, homeShort, awayShort, score: [h, a], lastGoal: { minute, side } | null } ]   // os outros jogos no minuto atual
+liveTable(state) → mesma forma de leagueTable, com os placares do minuto atual
+```
+
+## 16.3 Comandos (padrão `{ ok, … }` / `{ ok: false, reason }`)
+
+```js
+setSupport(state, key, on)            // 'tickets' | 'travel' | 'instruments': custa por semana; melhora relação, festa e caravana
+setStandPolicy(state, key, value)     // flares: 'tolerate' | 'ban'; organized: 'welcome' | 'restrict' | 'ban'
+talkToSupporters(state, askId)        // reunião com a organizada (opções de supportersInfo().asks) → { ok, text, effects: [string] }
+appealPunishment(state, id)           // recorrer: custa, pode reduzir, manter ou piorar → { ok, text }
+```
+
+Decisões pedidas ao jogador entram em `pendingEvent` como hoje, com ids `mundo:*`, `torcida:*` e `juiz:*` (ex.: reclamar da arbitragem na coletiva, pedir os áudios à federação ou engolir).
+
+## 16.4 Regras
+
+- **Acaso com causa.** Nada é garantido; a chance sobe com clássico, jogo decisivo, tensão da organizada, público, divisão e política da casa. Erros de arbitragem caem para os dois lados; árbitro `caseiro` puxa de leve para o mandante. Frequência memorável sem cansar: polêmica de arbitragem em cerca de 1 jogo a cada 3, erro que muda o placar em 1 a cada 8 a 10; incidente de arquibancada em 1 a cada 4 a 6 jogos em casa (a maioria é festa: sinalizador, mosaico); briga é rara; 1 ou 2 eventos de mundo por temporada.
+- **Tribunal** (nome inventado): multa, perda de mando com portões fechados, setor interditado, torcida única; julgamento algumas rodadas depois, com recurso. Portões fechados: renda zero, sem vantagem de casa, estádio vazio e mudo. Patrocinador com cláusula de imagem reage.
+- **Organizada**: festa (bateria, faixa, mosaico, sinalizador) aumenta a vantagem de casa, o público e o espetáculo; tensão alta vira protesto, cobrança no CT e confusão. Bancar ingresso, caravana e instrumento compra paz e barulho e custa dinheiro; reprimir derruba a festa e a relação, e reduz multa.
+- **Eventos de mundo**, com instituições inventadas e sem pessoa, partido ou governo real: proibição do patrocínio de apostas (e possível regulamentação temporadas depois), crise que encolhe patrocínio e bilheteria, lei seca no estádio e sua liberação, torcida única em clássico, nova cota de TV, incentivo à base, calendário apertado, obra pública que valoriza a região. Cada um muda `rules` por um prazo e aparece nas notícias com causa e efeito claros.
+- **Arbitragem**: todo jogo tem árbitro com estilo; `var` vale nas duas divisões de cima; com vídeo, menos erro fica de pé e o jogo para mais. Depois do jogo, `refereeReport` mostra a nota e os erros. Reclamar em público agrada a torcida e arrisca multa e suspensão do treinador.
+- **Rodada ao vivo**: `others` é sorteado no começo da partida com o minuto de cada gol; `liveRound` e `liveTable` mostram o minuto atual; `finishMatch` fecha a rodada com esses mesmos placares.
+- **Calibragem**: o saldo médio dos eventos sobre caixa, humor e pontos fica perto de zero; os alvos de dificuldade da seção 10.4 continuam valendo. Nenhum evento tira o controle do jogador sem aviso e sem escolha.
+- **Tom**: confusão de arquibancada aparece sem sangue nem ferido em cena; texto de notícia, não de crônica policial. Nada de etnia, religião, orientação ou política partidária.
+
+## 16.5 Cena e som
+
+- A atmosfera lê `match.atmosphere`: setor da organizada com faixa e bateria visível conforme `band`, sinalizador e fumaça conforme `flares`, mosaico, protesto (faixas e torcida de costas), arquibancada vazia com `closedDoors`, sem visitante com `awayFans: false`.
+- O diretor encena `event.incident` sozinho, como faz com o gol: cenas de corte novas `var` (`{ decision: 'goal-off' | 'penalty' | 'red' | 'confirmed', side }`: gesto da tela, juiz no monitor, estádio em suspense, decisão) e `trouble` (`{ kind: 'brawl' | 'objects' | 'invasion' | 'flares', side }`: jogo parado, cordão de policiais, fumaça, jogadores pedindo calma). Jogada nova para `goal-off:*` (festa interrompida pela bandeira ou pelo vídeo).
+- Cues novos: `{ type: 'incident', kind, side, phase: 'start' | 'end' }`, `{ type: 'var', phase: 'check' | 'decision', decision }`, `{ type: 'atmosphere', band, organized, closedDoors, awayFans, tension }` no começo da partida e quando mudar, `{ type: 'other-goal', important: boolean }` (gol em outro jogo; quem emite é a interface).
+
+## 17. Engenharia de áudio — `js/audio/**`
+
+- **Som de interface com assinatura**: cada gesto responde (toque, aba, abrir e fechar folha, alternar, deslizar, confirmar, negar), sem cansar: variações, volume baixo, nada estridente.
+- **Recompensa e expectativa**: caixa registradora na renda, contagem subindo no fechamento da rodada, assinatura de contrato, obra pronta, jogador que evoluiu, subida e descida na tabela, vinhetas originais de gol, vitória, derrota, acesso, título e queda; rufar antes de revelar resultado; "plim" de gol em outro jogo, com versão especial quando o gol mexe com a sua posição.
+- **Partida**: organizada com bateria no nível de `band`, estádio vazio e com eco em portões fechados, suspense do vídeo, tumulto, cantos mais fortes em clássico e decisão.
+- **Mixagem e masterização**: grupos (interface, clube, torcida, bateria, efeitos, voz, música), volumes separados em Ajustes (Geral, Torcida, Efeitos, Interface, Música), prioridade e abaixamento automático, limitador no fim, equalização para alto-falante de celular e para fone, alvo de volume por cena, nada estoura e nada some.
+- **Música**: cama rítmica opcional nos menus (percussão brasileira gerada por síntese), com volume próprio e desligável; só fica ligada por padrão se ficar boa.
+- API: `audio.ui(name)` com a lista completa de nomes; `audio.commit(prev, next)` (a interface chama depois de cada comando; o áudio compara os estados e toca a recompensa certa); `audio.setMix({ … })`; ligação por delegação de eventos em `js/audio/ui.js`, sem espalhar chamadas pelas telas; atributo `data-sound` para casos especiais. Vibração curta do aparelho nos momentos fortes quando houver suporte, desligável.
+- Tudo sintetizado ou das gravações que já estão em `assets/audio/`; nenhum arquivo novo baixado, nenhuma melodia, vinheta ou bordão existente copiado.
+
+## 18. Donos (esforço extra-alto)
+
+| Frente | Arquivos |
+| --- | --- |
+| EVENTOS-SIM | novos `js/sim/world*.js`, `js/sim/stands.js`, `js/sim/referee.js`, `js/sim/live.js`, `tests/world*.mjs`, `docs/EVENTOS.md`; depois a ligação no resto de `js/sim/` |
+| EVENTOS-CENA | `js/scene/crowd*.js`, `fx.js`, `cutscenes-events.js` (novo), ligação em `cutscenes.js`, `match.js`, `director/**`, `dev/eventos.html` |
+| EVENTOS-UI | `js/ui/screens/world.js` (novo), `css/mundo.css` (novo), ligação em `club.js`, `match.js`, `league.js`, `shell.js`, `dev/mundo.html` |
+| ÁUDIO | `js/audio/**`, `dev/som.html`, linhas de ligação em `js/ui/shell.js` |
+
+---
+
+# Contrato v1.6 — imprensa
+
+Pedido do dono (25/12): "a imprensa: jornais, rádio, TV e até canais no YouTube (com outro nome); a imprensa influencia muito o futebol". Tudo das versões anteriores continua valendo.
+
+## 19.1 Estado
+
+```js
+state.press = {
+  outlets: [ outlet ],       // veículos que cobrem o clube nesta divisão (mudam ao subir ou cair)
+  pressure: 30,              // pressão sobre o treinador, 0–100
+  hype: 40,                  // badalação do clube, 0–100
+  feed: [ story ],           // matérias recentes, a mais nova primeiro (até 40)
+  ratings: { [playerId]: grade },    // nota da imprensa no último jogo, 0 a 10
+  conference: null | { moment: 'pre' | 'post', questions: [ question ], answered: [ id ] },
+  rumors: [ { id, kind: 'in' | 'out' | 'coach', playerId?, outletId, text, expiresRound } ],
+  tv: null | { round, outletId, fee, kickoff },   // jogo escolhido para a transmissão
+  silence: 0,                // semanas de lei do silêncio em vigor
+  exclusives: 0,             // exclusivas dadas no mês
+}
+outlet = { id, name, kind: 'jornal' | 'radio' | 'tv' | 'portal' | 'canal', tone: 'serio' | 'popular' | 'corneta' | 'chapa-branca', reach: 0..1, stance: -100..100, persona: { name, role } }
+story = { id, round, outletId, kind: 'manchete' | 'cronica' | 'notas' | 'opiniao' | 'boato' | 'bastidor' | 'entrevista' | 'video', title, text, mood: -2..2, about: { playerId?, teamId?, topic? }, hot: boolean }
+question = { id, outletId, text, answers: [ { id, label, tone, hint } ] }
+```
+
+## 19.2 Consultas
+
+```js
+pressInfo(state) → { pressure, pressureLabel, hype, hypeLabel, text, outlets: [ outlet + { kindLabel, toneLabel, stanceLabel, reachLabel } ] }
+pressFeed(state, { limit?, kind?, outletId? }) → [ story + { outletName, outletKind, when } ]
+matchPress(state) → { headline, stories: [ story ], ratings: [ { playerId, name, grade, note } ], star, flop } | null   // repercussão do último jogo
+conferenceInfo(state) → { moment, questions: [ question + { outletName, persona } ], remaining } | null
+rumorMill(state) → [ { id, text, outletName, about, options: [ { id, label, hint } ] } ]
+tvOffer(state) → { round, opponent, outletName, fee, kickoff, effects: [string] } | null
+pressActions(state) → { exclusive: { ok, reason, outlets: [ … ] }, silence: { ok, reason, weeks }, openTraining: { ok, reason, cost } }
+```
+
+## 19.3 Comandos (padrão `{ ok, … }` / `{ ok: false, reason }`)
+
+```js
+answerPress(state, questionId, answerId) → { ok, text, effects: [string] }   // coletiva
+skipConference(state) → { ok, text, effects }                                // sair sem falar também é escolha
+answerRumor(state, rumorId, optionId)       // 'deny' | 'confirm' | 'silence'
+giveExclusive(state, outletId)              // melhora a boa vontade daquele veículo; os outros reclamam
+setSilence(state, weeks)                    // lei do silêncio: blinda o elenco, azeda a imprensa
+openTraining(state)                         // treino aberto para a imprensa e os canais: badalação sobe, o adversário vê
+respondTv(state, accept)                    // aceitar a transmissão: cota e exposição, horário pior e menos público
+```
+
+## 19.4 Regras
+
+- **A cobertura cresce com a divisão**: na Várzea, rádio comunitária, jornal do bairro e o canal de vídeo de um torcedor; no Estadual, jornal da cidade, rádio AM e portal; nas Séries D e C, TV regional e portais; nas Séries B e A, TV aberta, canal esportivo, mesa-redonda e grandes canais de vídeo. Cada veículo tem tom (sério, popular, corneteiro, chapa-branca), alcance e boa vontade com o clube.
+- **Depois de cada jogo**: manchete, crônica, notas dos jogadores, o craque e o pior em campo. **Durante a semana**: opinião, bastidor, boato de mercado (verdadeiro ou não), vídeo do canal de torcedor. Texto por modelos com variação, sempre coerente com o que aconteceu (placar, quem jogou, arbitragem, arquibancada, mercado, dinheiro).
+- **Efeito real e moderado**: a pressão sobe com resultado abaixo da meta e com crise, e desce com vitória; pressão alta acelera a queda de confiança da diretoria e do humor da torcida e agita o vestiário (o vaidoso cresce com elogio e sente a crítica; o quieto detesta holofote; o líder segura). A badalação puxa público, valor de patrocínio e pedida salarial. Boato de saída mexe com o jogador até ser respondido. Transmissão paga cota e dá exposição ao patrocinador, com horário pior e menos gente no estádio.
+- **Coletiva** antes e depois de jogo importante (não em todo jogo): 2 ou 3 perguntas, cada resposta com contrapartida clara (blindar o elenco, cobrar em público, humildade, confiança, provocar o rival, reclamar do juiz). Provocação vira motivação do adversário; reclamação pode ir ao tribunal.
+- **Trato com a imprensa**: exclusiva, resposta atravessada, lei do silêncio e treino aberto mudam a boa vontade de cada veículo; veículo de mal com o clube cobre pior a mesma notícia.
+- **Tudo inventado**: nomes de veículos por paródia de nome (12.2); a plataforma de vídeo tem nome próprio inventado; personagens fictícios (o corneteiro, a repórter de campo, o ex-jogador comentarista, o dono do canal). Nenhum jornalista, emissora, programa, canal ou bordão real, nem imitação reconhecível de pessoa real.
+- Saldo médio dos efeitos perto de zero; alvos da 10.4 preservados; decisões pedidas ao jogador respeitam a fila de dilemas.
+
+## 19.5 Cena, som e interface
+
+- **Cena**: cabine de rádio (na várzea, mesa com guarda-sol e microfone), tribuna de imprensa, câmeras e caminhão de transmissão quando há TV, repórter de campo; sala de coletiva na sede com painel de patrocinadores ao fundo; cenas de corte `interview` (zona mista com o craque do jogo) e `conference`.
+- **Som**: vinhetas originais de rádio e de TV, burburinho e flashes da coletiva (cue `{ type: 'press', kind }`).
+- **Interface**: banca com capas de jornal, rádio, mesa-redonda e canal de vídeo com miniaturas exageradas; notas dos jogadores; termômetro de pressão e de badalação; coletiva; boatos no Mercado.
+
+Donos: IMPRENSA-SIM (`js/sim/press*.js`, `tests/press*.mjs`, `docs/IMPRENSA.md`), IMPRENSA-UI (`js/ui/screens/press.js`, `css/imprensa.css`, `dev/imprensa.html`), IMPRENSA-CENA (`js/scene/press*.js`, `cutscenes-press.js`, acréscimos em `stadium*.js` e `life*.js`).
+
+## 19.6 Esclarecimentos da imprensa (v1.7)
+
+- **Humor para a cena**: a cena lê só números. `story.mood` vai de −2 a 2 (19.2); a pressão vem de `pressInfo(state).pressure` (0 a 100). Não existe humor em palavra nem em V/E/D.
+- **Rodadas**: `press.tv.round`, `story.round` e `press.ratedRound` usam a mesma base de `match.round` (a rodada da temporada, **começando em 0**, como a simulação grava; as telas mostram `round + 1`).
+- **Notas no apito final**: ao encerrar a partida, a simulação grava no mesmo passo as notas (`press.ratings`), `press.ratedRound = match.round` e, se houver, a coletiva `post`. A cena só usa as notas quando `press.ratedRound === match.round`.
+- **Nomes**: nenhuma tela e nenhuma cena escreve nome de veículo ou de plataforma à mão; o nome vem de `pressInfo(state)` (`outlets[].name`, `platform`).
+- **Consultas e campos fechados na fase B**: `matchRatings(state)` → `[{ playerId, rating, trend }]` (`rating: null` antes dos 15 minutos; no apito, igual à nota gravada). Extrato da semana: `income.extras` (receitas avulsas), `expense.fines` (tribunal e rescisão) e `expense.misc` (campanha, recurso, dilema pago); o extrato fecha depois do tribunal, do comercial e da imprensa, e o caixa do relatório é sempre `state.club.money`.
+
+# 20. Lances decisivos de dentro do campo (v1.7)
+
+Decisão do Igor em 25/12/2026: *"temos a visão top down, essa não tem como deixar igual ao jogo real, porém em uma falta decisiva (no caso se for gol) mostra uma visão de dentro do campo, isso para pênaltis, cruzamentos, defesas de goleiro decisivas"*.
+
+## 20.1 Regra
+
+- **Bola rolando**: visão de cima (a câmera de `director/tv.js`), limpa e legível. Não tenta imitar transmissão.
+- **Lance decisivo**: a câmera desce para o gramado e o lance acontece ali, ao vivo, com planos baixos e perto (atrás do batedor, atrás do gol, linha de fundo, lateral rasteira). Depois volta para a visão de cima ou entrega para a cena `goal`.
+- **O que é decisivo**: falta direta que vira gol; todo pênalti (gol, defesa, fora, trave); cruzamento ou escanteio que termina em gol de cabeça ou de voleio; defesa do goleiro que pesa (placar apertado, fim de jogo, clássico ou decisão por `match.stakes`, ou pênalti). O resto do jogo continua de cima.
+- **Dose**: limite por partida e intervalo mínimo entre sequências, para não virar desfile de cortes. Em 2× as sequências encurtam; em 4× só o gol, bem curto. `reduced` tira câmera lenta e balanço. Com as cenas desligadas nos Ajustes, nada disso roda.
+- **A cena nunca decide resultado**: o desfecho é o do evento da simulação. Se a sequência falhar, o lance cai no roteiro de cima que já existe.
+
+## 20.2 Quem faz o quê
+
+| Frente | Arquivos | Papel |
+| --- | --- | --- |
+| LANCE-DECISIVO | `js/scene/director/**`, `js/scene/keyplays*.js`, `dev/lances.html` | regra do que é decisivo, roteiros, planos de câmera, bola, rede, transições |
+| ANIM-JOGO | `js/scene/moves-play*.js`, registro em `actors-moves.js`/`actors.js`, `dev/anim-jogo.html` | gestos de bola parada, goleiro, barreira, cruzamento, finalização e reação curta |
+| ANIM-FESTA | `js/scene/moves-show*.js`, `cutscenes-goal.js`, `cutscenes-game.js`, `cutscenes-party.js` | comemoração e reação longa, coladas no fim do lance |
+| ANIM-TORCIDA | `js/scene/crowd*.js`, `js/scene/fx.js` | arquibancada viva atrás do lance |
+| ZOOM-ATORES | `js/scene/actors-body.js`, material e uniforme em `actors.js` | boneco que aguenta close, nos mesmos 17 ossos |
+
+A ficha dos gestos (nomes, duração, instante do contato, de onde a bola sai) fica em `docs/ANIMACOES.md`.
+
+## 20.3 Cues
+
+As sequências reutilizam `whistle`, `near`, `save`, `post`, `goal` e `cutscene`. Cue novo só com registro aqui: `{ type: 'keyplay', kind: 'free-kick' | 'penalty' | 'cross' | 'save', phase: 'setup' | 'run' | 'strike' | 'result', side, x, outcome }` (`x`: lado do campo do gol do lance; `outcome` só em `result`: `'goal' | 'save' | 'miss' | 'post'`). A tensão antes da batida e o estouro depois são do áudio; a torcida responde por fase. A rede animada é da LANCE-DECISIVO; traves e ferragens, da ZOOM-ESTÁDIO. `js/scene/director/tv.js` (níveis 1 e 2 e replay) é da frente CÂMERA-TV, sem mudar a API usada pelas cenas (`shot`, `aim`, `look`, `cut`).
+
+## 20.4 Três níveis de câmera (v1.7, referências do Igor)
+
+1. **Jogo corrido**: transmissão alta, da lateral, aberta; jogadores pequenos; lê-se o desenho do time. É a visão de cima de hoje.
+2. **Lance importante com a bola rolando** (chegada à área, drible, último passe, finalização em jogada, contra-ataque): a câmera de transmissão **fecha e gira para o gol, sem corte**; a grande área em perspectiva, o gol na borda do quadro, jogadores num tamanho em que se vê o drible e a batida. Em tela em pé, diagonal. Frequente e barato.
+3. **Bola parada decisiva e defesa decisiva**: **corte para dentro do campo**. Pênalti: câmera alta atrás do batedor, gol no alto com o goleiro na linha, a meia-lua embaixo com os jogadores esperando, placas e torcida atrás do gol. Escanteio e cruzamento: câmera baixa atrás de quem bate, bandeirinha e bola no primeiro plano, a área e o gol no plano médio. Falta: câmera baixa atrás do batedor, barreira pulando, goleiro armado, **rastro leve mostrando a curva da bola**.
+
+Cada plano é composto para três formatos a partir da área livre da interface (`rig.free()`): em pé (416×537, 390×844), dobrável aberto (932×640) e tela larga 16:9 (1280×720, 1920×1080). As referências servem só para posição de câmera: nada do visual, da interface ou das marcas de jogo comercial entra no nosso.
+
+## 20.5 Computador
+
+Decisão do Igor em 25/12/2026: *"Considere que há a versão de desktop, pense nesses detalhes também."* O computador é alvo de primeira classe (não uma tela de celular esticada): leiaute largo, mouse, teclado e qualidade gráfica mais alta. Dona: frente DESKTOP (`js/ui/layout.js`, `js/ui/keys.js`, `css/desktop.css`, controles em `js/scene/camera.js`, qualidade em `js/scene/index.js`); os detalhes ficam na seção 21, escrita por ela. Toda frente de tela e de cena testa também em 1280×800 e 1920×1080.
+
+# Adendo v1.7 à seção 16 (mundo vivo), a partir do relato da EVENTOS-SIM
+
+- **Dilemas com três saídas**: `juiz:erro`, `torcida:cobranca` e a sentença com portões fechados têm três opções; a segunda nunca cobra dinheiro. As demais continuam com duas. A interface mostra bem duas ou três e desabilita, com o motivo, a opção que o caixa não paga.
+- **Fila de dilemas**: assunto do jogo recém-acabado e sentença com prazo furam o intervalo de três semanas e adiam os outros dilemas.
+- **Campos e valores novos**: evento de partida `type: 'incident'`; `world.rules.recovery`; `world.facts`; `report.world`; decisões de vídeo `no-penalty` e `no-red`. A lista completa de `type` e `kind` fica em `docs/EVENTOS.md`.
+- **Torcida única** vale só no clássico; o setor proibido de patrocínio se chama `apostas`.
+- **Portões fechados**: a vantagem de casa cai pela metade (multiplicador 0,5 em dados), não a zero: a pesquisa da frente mostrou queda parcial em jogos sem público.
+- **Nomes**: a federação é a "Federação Geral da Bola"; menção a banco fica sem nome ou lê o catálogo.
+
+---
+
+# 21. Computador
+
+O computador é alvo de primeira classe (pedido do dono, 25/12). Navegação lateral à esquerda, cena no meio, coluna de trabalho à direita, folhas em janela.
+
+## 21.1 Leiaute
+
+- `js/ui/layout.js` grava `data-desk` em `<html>` quando a janela passa de 1100 px sem vinco nem tablet deitado, e `data-screen` com a tela aberta. Janela menor cai em dois painéis (600 a 1100) ou no leiaute de celular (menos de 600).
+- Largura da coluna (`deskColumn`): de leitura em Clube e Jogo (35% até 1500 px; depois 38%, no máximo 800); de trabalho em Elenco, Liga e Mercado (55%, no máximo 1020). A partir de 640 px de conteúdo, `duo()` e `.rows-2` abrem em duas colunas.
+- Regras só de computador ficam em `css/desktop.css`, sob `[data-desk]`; as de mouse, sob `@media (hover: hover) and (pointer: fine)`. As telas usam `@container painel` e `@container folha`, nunca largura de janela.
+- Variáveis: `--rail` (navegação lateral), `--read` (largura máxima de texto), `--sheet-w` (janela), além das da seção 14.
+- Folha comum encosta à direita, em cima da coluna. Ajustes, atalhos e dilemas abrem no meio.
+- Tamanhos de teste: 1280×800, 1440×900, 1920×1080, 2560×1080; 1110×640, 1000×720 e 560×800 (janela pequena); 2400×1350 e 1280×720 (zoom de 80% e 150%). Bancada: `dev/desktop.html`.
+
+## 21.2 Teclado — `js/ui/keys.js`
+
+| Tecla | Faz |
+| --- | --- |
+| Espaço, Enter | Continuar ou jogar; na partida, pausar |
+| `1` a `5` | Clube, Elenco, Jogo, Liga, Mercado |
+| `1` `2` `4` | Velocidade, durante a partida |
+| `P` `S` `V` `R` | Pausa, substituição, câmera, replays |
+| `M` `F` `?` `F10` | Som, tela cheia, ajuda, Ajustes |
+| `Esc` | Fecha a folha, pula a cena, sai de "ver de perto" |
+| Setas, `Tab` | Andam por abas e listas; sem nada em foco, rolam |
+
+```js
+const off = registerKeys([{ key: 'n', label: 'Próximo jogador', group: 'Elenco', run: () => …, when: () => true, sheet: false }]);   // off() no unmount
+```
+
+- Botão com `data-act` `pause`, `sub`, `camera`, `replays`, `sound`, `play`, `second`, `resume`, `close`, `continue` ou `next` já tem atalho. `data-key="next"` marca o botão que Espaço aciona, inclusive dentro de folha; nunca em botão que gasta dinheiro.
+- Espaço e Enter andam uma tela por toque: tecla presa não repete, há 450 ms entre dois avanços, o botão precisa estar na tela há esse mesmo tempo e nada avança com dilema na fila (`holdNext`, ligado pelo shell).
+- Nada funciona dentro de campo de texto nem com Ctrl, Alt ou Cmd. Os atalhos se desligam em Ajustes → Tela.
+- `data-tip="texto"` põe dica ao passar o mouse; botão só com ícone usa o próprio `aria-label`.
+
+## 21.3 Mouse na cena — `js/scene/camera.js`
+
+Clique abre a obra; duplo clique voa até ela (no chão, volta à vista geral); arrastar move; botão direito ou Alt e arrastar gira; roda aproxima no ponto do cursor. No touchpad, dois dedos movem e a pinça aproxima. Na partida a roda aproxima a vista de cima (duplo clique desfaz) e não mexe em planos de corte nem replay. Toque continua como na seção 14.
+
+## 21.4 Qualidade gráfica — `js/scene/quality.js`
+
+```js
+import { quality, onQuality } from './quality.js';
+quality.level      // 'alta' | 'media' | 'baixa'
+quality.near       // 1 | 1 | 0      detalhe de perto
+quality.crowd      // 1 | 0.8 | 0.5  riqueza da torcida (gestos, bandeiras, malha), nunca a lotação
+quality.shadows    // 4096 | 2048 | 1024
+quality.ratio      // teto de resolução; quality.msaa: suavização, só ao abrir o jogo
+const off = onQuality((q) => …);     // o nível pode mudar com o jogo aberto
+```
+
+- Escolha em Ajustes → Tela: Automática, Alta, Média, Baixa; guardada em `legacyfc.grafico.v1`, fora do save. A cena já aplica resolução, sombra e `near`; `crowd.fill` recebe `detail: quality.crowd` e cabe à torcida usar.
+- Automática começa na média. Computador com folga por uns 8 segundos sobe para a alta, uma vez só; quadro lento baixa a resolução em degraus e, no piso, o nível.
+
+# 22. O estádio de 100 mil (nível 6 do estádio, v1.8)
+
+Decisão do Igor em 25/12/2026: ele viu um rival com "150 mil" na primeira versão (era conta errada) e pediu o estádio grande para o próprio clube: *"Pode criar! Capricha no design! Usa aqueles estádios árabes futuristas da copa de 2030 como referência."*
+
+## 22.1 Regra de jogo
+
+- **Sétimo degrau do estádio (nível 6): 100.000 lugares.** É a obra dos sonhos do fim de jogo: só o clube do jogador pode ter; os rivais continuam indo até o nível 5 (70 mil).
+- **Exige** estar na Série A e ter o nível 5 pronto; custo, prazo e manutenção altos, definidos pela frente de balanço para serem uma meta de várias temporadas (e uma válvula para a economia do fim de jogo: mais bilheteria e mais patrocínio com a casa cheia).
+- Tudo que hoje é tabela por nível de estádio (0 a 5) passa a aceitar 6: dados com sétima posição, ou `Math.min(nivel, 5)` onde o comportamento do 5 serve. `migrate` não muda jogo novo; save antigo continua abrindo.
+
+## 22.2 Desenho
+
+Fictício, **sem copiar estádio de verdade**; as referências dão só os traços:
+- **Cobertura em tenda**: um manto claro e translúcido, com picos, apoiado em colunas inclinadas, com trama de treliça; à noite acende por dentro como uma lanterna.
+- **Dois paredões de lance único atrás dos gols** (o fundo das câmeras de pênalti e falta, seção 20.4) e arquibancadas laterais em mais de um lance.
+- **Pele de vidro furta-cor e metal** com faixa contínua de LED nas cores do clube e o escudo no topo; anel de luz no beiral.
+- Jardim e praça sob a borda da tenda; alma brasileira por dentro (charanga, faixas, o setor da organizada).
+- Cabe no mesmo lote do estádio (`PLOTS.stadium`, 57 × 46) e respeita as medidas do gol e do gramado.
+- Mesmas portas de saída dos outros níveis (`makeStadium`, `spots`, `nets`, frentes de setor da torcida, placas, lente de perto, `setSponsors`, `flash`, `setPress`), para torcida, imprensa, câmeras e lances funcionarem sem código novo.
+
+## 22.3 Quem faz
+
+Simulação e economia: BALANÇO-FINAL. Modelo 3D e encaixe: ZOOM-ESTÁDIO (`js/scene/stadium*.js`). Cartão da obra no Clube e textos: frentes de telas e de textos. Som de casa com 100 mil: ÁUDIO.

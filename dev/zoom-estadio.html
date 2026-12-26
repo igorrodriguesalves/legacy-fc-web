@@ -1,0 +1,92 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Legacy FC: estádio de perto</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;font:12px system-ui,sans-serif}#scene{position:fixed;inset:0;width:100%;height:100%;display:block}#ui{position:fixed;left:8px;right:8px;bottom:8px;max-height:34%;overflow:auto;display:flex;flex-wrap:wrap;gap:4px;padding:8px;border-radius:16px;background:#101a24b8;color:#fff}body.clean #ui{display:none}#ui button{border:0;border-radius:9px;padding:7px 9px;background:#ffffff2b;color:#fff;font:inherit}#log{width:100%}</style></head>
+<body><canvas id="scene"></canvas><div id="ui"><div id="log">carregando…</div></div>
+<script type="module">
+// O estádio visto pela câmera dos lances decisivos (docs/CONTRATO.md, seção 20), com gente em campo, na luz do jogo.
+// Parâmetros: ?lv=0..6&st=0..2&view=penalti&pal=0&f=1&short=LEG&clean&manual&hora=0..24&chuva=0..1&vazio&gancho (sombra do sol fechada no gramado, como o relato pede a index.js)
+import * as THREE from '../js/scene/three.js';
+import { makeMaterials, disposeGroup } from '../js/scene/geo.js';
+import { makeTerrain } from '../js/scene/terrain.js';
+import { makeStadium } from '../js/scene/stadium.js';
+import { STADIUM } from '../js/scene/layout.js';
+import { Rig } from '../js/scene/camera.js';
+import { TV } from '../js/scene/director/tv.js';
+import { Atmosphere } from '../js/scene/crowd.js';
+import { setQuality } from '../js/scene/quality.js';
+const $ = (s) => document.querySelector(s), Q = new URLSearchParams(location.search), canvas = $('#scene'), log = (t) => { $('#log').textContent = t; };
+if (Q.get('q')) setQuality(Q.get('q')); window.setQuality = setQuality;
+if (Q.has('clean')) document.body.classList.add('clean');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.toneMapping = THREE.NeutralToneMapping;
+const world = new THREE.Scene(); { const c = document.createElement('canvas'); c.width = 64; c.height = 512; const g = c.getContext('2d'), k = g.createLinearGradient(0, 0, 0, 512); [[0, '#6fa9d2'], [0.3, '#a3cbe0'], [0.55, '#d3dfdc'], [0.78, '#f6d9b6'], [1, '#efb48f']].forEach(([t, q]) => k.addColorStop(t, q)); g.fillStyle = k; g.fillRect(0, 0, 64, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; world.background = t; }
+const mats = makeMaterials(); world.add(new THREE.HemisphereLight('#dcebff', '#a58a5e', 1.85)); const sun = new THREE.DirectionalLight('#ffdcae', 3.1), sc = sun.shadow; sun.position.set(-68, 84, 74); sun.castShadow = true; sc.mapSize.set(2048, 2048); Object.assign(sc.camera, { left: -72, right: 72, top: 62, bottom: -62, near: 20, far: 240 }); sc.bias = -0.0004; sc.normalBias = 0.12; sc.radius = 3; world.add(sun, sun.target); const rim = new THREE.DirectionalLight('#dcd0e6', 0.8); rim.position.set(60, 40, -30); world.add(rim);
+const hemi = world.children.find((o) => o.isHemisphereLight); let hour = +(Q.get('hora') || 15), rain = +(Q.get('chuva') || 0);
+/** Aplica a receita de stadium.setLight() nas luzes da cena, como se pede a index.js. */
+function light() { const r = stadium.setLight({ hour, rain }); sun.color.set(r.sun.color); sun.intensity = r.sun.intensity; sun.position.set(...r.sun.position); hemi.color.set(r.hemi.sky); hemi.groundColor.set(r.hemi.ground); hemi.intensity = r.hemi.intensity; rim.color.set(r.rim.color); rim.intensity = r.rim.intensity; const c = world.background.image, g = c.getContext('2d'), k = g.createLinearGradient(0, 0, 0, 512); r.sky.forEach((q, i) => k.addColorStop([0, 0.55, 1][i], q)); if (r.night > 0 || rain) { g.fillStyle = k; g.fillRect(0, 0, 64, 512); world.background.needsUpdate = true; } }
+window.setHour = (h, c = 0) => { hour = h; rain = c; frame(); };
+const pal = [['#0b7a80', '#f2c14e'], ['#b3262e', '#f5f1e6'], ['#1f3f9c', '#ffffff'], ['#1a1a1a', '#e9e9e9'], ['#f5f5f5', '#c2242e'], ['#1c8a43', '#ffffff']];
+let level = +(Q.get('lv') || 2), style = +(Q.get('st') || 0), pi = +(Q.get('pal') || 0), view = Q.get('view') || 'penalti', frac = +(Q.get('f') || 1), auto = !Q.has('manual'), fans = !Q.has('vazio'), hook = Q.has('gancho'), stadium = null, terrain = null, ms = 0, ground = -1, noite = false;
+const c = (i) => ({ primary: pal[i % 6][0], secondary: pal[i % 6][1] }), short = Q.get('short') || 'LEG';
+const brand = (name, a, b) => ({ name, short: name.slice(0, 3).toUpperCase(), colors: { primary: a, secondary: b } }), SPONSORS = { boards: [brand('Tubaína Real', '#7a1f2b', '#ffd23e'), brand('Pneus Zé Roda', '#16181b', '#ffb400'), brand('Farinha da Vó', '#f3e7c8', '#a34a1c'), brand('Fibra Caipira', '#1c4fa0', '#ffffff'), brand('Posto Ladeira', '#0c7a44', '#ffe14a')], screen: brand('Tubaína Real', '#7a1f2b', '#ffd23e'), naming: null, venueName: null };
+const rig = new Rig(canvas), tv = Object.assign(new TV(rig, null), { guard: () => {} }), atm = new Atmosphere({ time: mats.time, emit: () => {} }); world.add(atm.group); rig.enabled = false; rig.mode = 'match';
+// Gente em campo: batedor, goleiro e barreira, só para dar escala. A bancada abre sem ela se o módulo estiver em obra.
+let cast = null, ball = null; if (!Q.has('sem-gente')) try { const [{ Actors }, { Ball }] = await Promise.all([import('../js/scene/actors.js'), import('../js/scene/ball.js')]); cast = new Actors({ count: 12, height: 1.9, time: mats.time }); ball = new Ball({ radius: 0.2 }); const g = new THREE.Group(); g.position.set(STADIUM.x, 0.1, STADIUM.z); g.add(cast.group, ball.group); world.add(g); } catch (e) { console.warn('Bancada sem gente:', e?.message || e); }
+// A rede de perto é da frente dos lances (keyplays-fx.js); sem ela, fica a de longe.
+let fx = null; try { const { KeyFx } = await import('../js/scene/keyplays-fx.js'), g = new THREE.Group(); g.position.set(STADIUM.x, 0.1, STADIUM.z); world.add(g); fx = new KeyFx({ parent: g }); } catch (e) { console.warn('Bancada sem a rede fina:', e?.message || e); }
+const GX = 16, H = Math.PI / 2;
+/** Enquadramentos baixos: câmera (px, py, pz), ponto olhado, meia-largura e meia-altura visíveis; `men`: [quem, x, z, para onde olha]; `b`: bola. */
+const LOW = {
+  alta: { p: [0.3, 9.1, 0.5], a: [15, 1.6, 0], w: 4.7, t: 4.4, b: [12.6, 0], men: [['kit', 10.7, 0.55, H], ['gk', 15.8, 0, -H]] },
+  penalti: { p: [6.6, 3.3, 0.7], a: [16, 1.45, 0], w: 5, t: 3.4, b: [12.6, 0], men: [['kit', 10.7, 0.55, H], ['gk', 15.8, 0, -H]] },
+  'penalti-esq': { p: [-6.6, 3.3, -0.7], a: [-16, 1.45, 0], w: 5, t: 3.4, b: [-12.6, 0], men: [['kit', -10.7, -0.55, -H], ['gk', -15.8, 0, H]] },
+  escanteio: { p: [17.0, 1.3, 11.9], a: [13.1, 1.35, 0.2], w: 4.6, t: 2.9, b: [15.72, 10.22], men: [['kit', 15.15, 11.0, 2.5], ['foe', 13.2, 1.6, 0.4], ['kit', 12.6, 0.2, 0.5], ['foe', 14.2, -1.2, 0.2], ['gk', 15.6, 0.3, 0]] },
+  'escanteio-fundo': { p: [17.0, 1.3, -11.9], a: [13.1, 1.35, -0.2], w: 4.6, t: 2.9, b: [15.72, -10.22], men: [['kit', 15.15, -11.0, 0.6], ['foe', 13.2, -1.6, 2.7], ['kit', 12.6, -0.2, 2.6], ['foe', 14.2, 1.2, 2.9], ['gk', 15.6, -0.3, Math.PI]] },
+  falta: { p: [3.4, 1.75, 5.6], a: [13.4, 1.35, 0.9], w: 4.3, t: 2.6, b: [8.2, 3.2], men: [['kit', 6.6, 3.9, 1.95], ['foe', 11.5, 1.05, -1], ['foe', 11.75, 1.5, -1], ['foe', 11.98, 1.95, -1], ['foe', 12.2, 2.4, -1], ['gk', 15.8, -0.5, -H]] },
+  'atras-gol': { p: [17.95, 1.75, 1.4], a: [12.4, 0.95, -0.4], w: 3.1, t: 2.1, b: [12.6, 0], men: [['kit', 11.4, -0.4, H], ['gk', 15.6, 0, -H]] },
+  rede: { p: [18.05, 2.3, -3.3], a: [15.9, 1.05, 0.4], w: 2.1, t: 1.6, b: [16.8, 0.6], men: [['gk', 15.2, 0.9, H]] },
+  rasteira: { p: [17.1, 0.8, -8.3], a: [14.2, 0.95, 0.4], w: 3.3, t: 2.1, b: [12.6, 0.4], men: [['kit', 11.9, 0.9, H], ['gk', 15.6, 0, -H]] },
+  lateral: { p: [9.2, 1.15, 11.4], a: [15, 1.6, -2], w: 5, t: 3.2, b: [12, 2], men: [['kit', 11.5, 2.3, 1.2], ['foe', 13, 1, -1], ['gk', 15.7, 0, -H]] },
+  banco: { p: [-3, 1.3, -4], a: [-5.2, 1.3, -11.6], w: 3.6, t: 2.4, b: [-5, -8], men: [['kit', -4.4, -8.2, Math.PI]] },
+  tunel: { p: [-11.4, 1.5, -6], a: [-16.4, 1.4, -12.4], w: 3.6, t: 2.4, b: [-13, -8], men: [] },
+  costas: { p: [17.2, 1.9, -9.6], a: [18.6, 0.6, -3.5], w: 2.6, t: 1.9, b: [16.8, -6], men: [] },
+  verso: { p: [19.15, 1.5, -8.4], a: [17.9, 0.55, -3.6], w: 2.4, t: 1.7, b: [16.8, -6], men: [], so: true },
+  dentro: { p: [17.0, 0.62, -1.95], a: [13.2, 1.0, 0.7], w: 3, t: 2, b: [12.6, 0], men: [['kit', 11.7, 0.5, H], ['gk', 15.5, 0.3, -H]] },
+  'torcida-s': { p: [6, 1.4, -4], a: [11, 3.2, 14], w: 9, t: 6, b: [8, 4], men: [['kit', 8.4, 3, 0.4]] },
+  chao: { p: [9.4, 0.7, 2.4], a: [13.6, 0.1, -0.4], w: 2.4, t: 1.5, b: [12.6, 0], men: [] },
+};
+const TOP = { tv: () => tv.orbit(0, 0.4, -1, 13.5, 5, 0.66, 0, 52), 'tv-area': () => tv.orbit(10.6, 0.4, 0, rig.w < rig.h ? 6.8 : 9.5, 5.2, 0.66, 0, 52), 'tv-longe': () => tv.orbit(-9, 0.4, -1, rig.w < rig.h ? 6.8 : 9.5, 5.2, 0.66, 0, 52), clube: () => {}, frente: () => {}, quina: () => {}, zoom: () => {}, 'zoom-gol': () => {} };
+/** Vistas da maquete do clube: de longe, no zoom e no zoom máximo. As duas de perto acendem o grupo 'perto', como index.js faz abaixo de 126 de distância. */
+const CLUB = { clube: null, zoom: [0, 0, 74], 'zoom-gol': [12, 1, 52], frente: [4, 12, 62, 0.46, 0.2], quina: [-6, 4, 120, 0.5, -0.75] };
+const q0 = {}; let nearCut = 0.5;
+function place(v) { const s = LOW[v]; if (!s) return (TOP[v] || TOP.tv)(); Object.assign(q0, { px: s.p[0], py: s.p[1], pz: s.p[2], x: s.a[0], y: s.a[1], z: s.a[2], w: s.w, t: s.t, clip: 0.06 }); tv.aim(q0); rig.des.near = nearCut; }
+function people(v) {
+  if (!cast) return; const s = LOW[v]; for (let i = 0; i < 12; i++) cast.setActive(i, false); ball.group.visible = !!s; if (!s) return; ball.set(s.b[0], 0.2, s.b[1]); s.men.forEach(([who, x, z, f], i) => { const C = who === 'foe' ? c(pi + 1) : c(pi); cast.setLook(i, who === 'gk' ? { outfit: 'keeper', keeper: true, shirt: '#f4d000', shorts: '#22282e', socks: '#22282e', number: 1 } : { outfit: 'kit', shirt: C.primary, shorts: C.secondary, socks: C.primary, trim: C.secondary, number: 7 + i }); cast.setActive(i, true); cast.place(i, x, z, f); }); cast.update(0.03); ball.update(0.02);
+}
+/** Gancho pedido a index.js: com a câmera baixa, a sombra do sol fecha em volta do gramado. */
+function sunFit(low) { const K = sc.camera, w = { left: -72, right: 72, top: 62, bottom: -62 }; if (low && hook) { const v = new THREE.Vector3(STADIUM.x + rig.cur.x * 0.55, 0, STADIUM.z); sun.updateMatrixWorld(); sc.updateMatrices(sun); v.applyMatrix4(K.matrixWorldInverse); Object.assign(w, { left: v.x - 24, right: v.x + 24, top: v.y + 24, bottom: v.y - 24 }); } Object.assign(K, w); K.updateProjectionMatrix(); }
+const draw = () => renderer.render(world, rig.camera);
+function frame() {
+  const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(w, h, false); rig.resize(w, h); rig.insets.bottom = document.body.classList.contains('clean') ? 0 : h * 0.34; rig.soft = null; rig.setOffset(); const club = view in CLUB, z = CLUB[view]; rig.mode = club ? 'focus' : 'match'; stadium.near.visible = club; light(); stadium.group.traverse((o) => { if (o.name === 'perto') o.visible = !!z; }); atm.setVisible(fans && !club && !LOW[view]?.so); mats.near.value = z ? 1 : 0;
+  if (club) { rig.des.near = 0; rig.frameBox({ x: STADIUM.x, z: STADIUM.z, w: 57, d: 46 }, stadium.height); if (z) Object.assign(rig.des, { x: STADIUM.x + z[0], z: STADIUM.z + z[1], d: z[2], pitch: z[3] ?? 0.88, yaw: z[4] ?? 0.34 }); } else place(view); rig.snap(); rig.apply(); people(view); sunFit(!!LOW[view]); renderer.shadowMap.needsUpdate = true; if (fans) atm.update(0.05); try { fx?.setGoals(stadium.nets); fx?.update(0.01, 1, { x: 0, y: 0.2, z: 0 }, rig.camera, !!LOW[view]); } catch (e) { console.warn('Rede fina:', e?.message || e); fx = null; } draw(); if (LOW[view]) { renderer.shadowMap.needsUpdate = true; draw(); }
+}
+window.build = () => {
+  if (stadium) { disposeGroup(stadium.group); stadium.dispose(); } if (ground !== level) { if (terrain) { disposeGroup(terrain); terrain.userData.dispose?.(); } terrain = makeTerrain(mats, Math.min(level, 5)); world.add(terrain); ground = level; }
+  const t = performance.now(); stadium = window.stadium = makeStadium(mats, level, { colors: c(pi), short }, { style, sponsors: SPONSORS }); ms = performance.now() - t; world.add(stadium.group); stadium.near.visible = false;
+  stadium.setScreen({ colors: c(pi), short }, { colors: c(pi + 1), short: 'UDS' }, [2, 1]); atm.fill(stadium.spots, STADIUM, c(pi), c(pi + 1), frac, { level: Math.min(level, 5), playerIsHome: true, homeShort: short, awayShort: 'UDS' }); atm.setScore?.(2, 1); frame(); say();
+};
+window.setStadium = (l, s = 0) => { level = l; style = s; window.build(); };
+window.setView = (v) => { view = v; frame(); say(); };
+window.setPal = (i) => { pi = i; window.build(); };
+window.setHook = (on) => { hook = on; frame(); };
+window.lens = (o) => { Object.assign(LOW.livre = LOW.livre || { b: [0, 0], men: [] }, o); };
+/** Foto do canvas em JPEG, para o roteiro de fotos. */
+window.photo = (v, q = 0.9) => { view = v; frame(); return canvas.toDataURL('image/jpeg', q); };
+window.goal = (s = 1) => { stadium.flash('goal', c(pi), 6); mats.time.value += 0.3; draw(); };
+/** Custo do estádio sozinho numa vista: [chamadas, triângulos] com e sem ele. */
+window.cost = (v) => { view = v; frame(); const get = () => { draw(); return { ...renderer.info.render }; }, a = get(); stadium.group.visible = false; const b = get(); stadium.group.visible = true; return [a.calls - b.calls, a.triangles - b.triangles, a.calls, a.triangles]; };
+window.mount = (n = 7) => { const T = []; for (let i = 0; i < n; i++) { const t = performance.now(), s = makeStadium(mats, level, { colors: c(pi), short }, { style, sponsors: SPONSORS }); T.push(performance.now() - t); disposeGroup(s.group); s.dispose(); } return +T.sort((a, b) => a - b)[n >> 1].toFixed(1); };
+Object.assign(window, { THREE, world, renderer, rig, tv, mats, atm, draw, LOW, sun });
+const say = () => log(`nível ${level} · estilo ${style} · ${view} · ${ms.toFixed(0)} ms · ${renderer.info.render.calls} chamadas · ${(renderer.info.render.triangles / 1000).toFixed(0)} mil triângulos`);
+const btn = (id, t, fn) => { const b = document.createElement('button'); b.id = id; b.textContent = t; b.onclick = fn; $('#ui').append(b); };
+for (let l = 0; l < 7; l++) btn('lv' + l, 'nível ' + l, () => window.setStadium(l, style)); for (let s = 0; s < 3; s++) btn('st' + s, 'estilo ' + s, () => window.setStadium(level, s)); for (const v of [...Object.keys(LOW), ...Object.keys(TOP)]) btn('v-' + v, v, () => window.setView(v)); btn('cores', 'cores', () => window.setPal(pi + 1)); btn('torcida', 'torcida', () => { fans = !fans; frame(); }); btn('gancho', 'sombra fechada', () => window.setHook(!hook)); for (const [n, h, c] of [['dia', 15, 0], ['fim de tarde', 18.2, 0], ['noite', 21, 0], ['chuva', 15, 1], ['noite e chuva', 21, 1]]) btn('h-' + n, n, () => window.setHour(h, c)); btn('gol', 'gol', () => window.goal());
+await atm.loading; if (!Q.has('espera')) window.build(); addEventListener('resize', () => stadium && frame()); let last = 0; const loop = (n) => { requestAnimationFrame(loop); if (!auto || !stadium) return; const dt = Math.min(0.1, (n - (last || n)) / 1000); last = n; mats.time.value += dt; if (fans) atm.update(dt); draw(); }; if (auto) requestAnimationFrame(loop); window.ready = true;
+</script></body></html>

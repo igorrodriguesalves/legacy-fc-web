@@ -11,6 +11,10 @@ export function divisionInfo(state) {
   return { id, name, teams: size, rounds: state.season.totalRounds, promote, relegate: size === teams ? relegate : Math.min(relegate, 1) };
 }
 
+// "do Estadual", "da Série D": o nome da divisão com a preposição e o artigo certos.
+const ARTICLES = { o: ['a', 'o'], de: ['da', 'do'], em: ['na', 'no'], a: ['à', 'ao'], para: ['para a', 'para o'] };
+export const divisionText = (index, prep = 'o') => `${ARTICLES[prep][DIVISIONS[index].id === 'estadual' ? 1 : 0]} ${DIVISIONS[index].name}`;
+
 // Estádio do adversário: cada divisão tem dois níveis possíveis; torcida e força decidem.
 export function stadiumLevelFor(team, division) {
   const [small, big] = BALANCE.awayLevels[division];
@@ -74,6 +78,13 @@ export function leagueTable(state) {
       add(rows.get(homeId), score[0], score[1]);
       add(rows.get(awayId), score[1], score[0]);
     }
+  }
+  // Pontos tirados pela federação por dívida fora de controle (DEBT.points): só do seu clube.
+  const penalty = state.season.penalty ?? 0;
+  if (penalty) {
+    const mine = rows.get(PLAYER_TEAM_ID);
+    mine.pts -= penalty;
+    mine.penalty = penalty;
   }
   const table = [...rows.values()].sort((a, b) => b.pts - a.pts || b.w - a.w || b.gd - a.gd || b.gf - a.gf);
   table.forEach((row, i) => { row.pos = i + 1; });

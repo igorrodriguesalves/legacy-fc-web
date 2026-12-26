@@ -15,6 +15,7 @@ Acoes (lista JSON, em ordem):
   {"fill": ["seletor", "txt"]}   preenche um campo
   {"wait": 500}                  espera em ms
   {"waitFor": "seletor"}         espera o elemento aparecer (ate 10 s)
+  {"resize": [880, 600]}         troca o tamanho da janela com a pagina aberta (abrir, fechar ou girar o aparelho)
   {"shot": "out/nome.png"}       tira print
   {"save": ["out/a.wav", "JS"]}  grava em arquivo o que o JS devolver em base64 (aceita Promise); serve para
                                  exportar audio renderizado com OfflineAudioContext e analisar com ffmpeg
@@ -24,6 +25,8 @@ import argparse, json, os, re, sys, threading, mimetypes
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from functools import partial
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fila import vaga  # fila de navegadores da máquina (ver tools/fila.py)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NODE = os.path.join(ROOT, "tools", "node_modules")
@@ -77,6 +80,7 @@ def main():
         page.screenshot(path=p)
         print("SHOT", name)
 
+    _vaga = vaga()  # espera a vez: no máximo 3 navegadores abertos ao mesmo tempo na máquina
     with sync_playwright() as pw:
         br = pw.chromium.launch(
             executable_path="/usr/bin/google-chrome",
@@ -107,6 +111,9 @@ def main():
                     page.wait_for_timeout(act["wait"])
                 elif "waitFor" in act:
                     page.wait_for_selector(act["waitFor"], timeout=10000)
+                elif "resize" in act:
+                    page.set_viewport_size({"width": act["resize"][0], "height": act["resize"][1]})
+                    page.wait_for_timeout(350)
                 elif "shot" in act:
                     shot(page, act["shot"])
                 elif "save" in act:

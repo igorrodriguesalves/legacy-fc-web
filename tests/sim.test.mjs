@@ -85,7 +85,7 @@ function finishAs(s, power) {
   return s.season.summary;
 }
 
-test('campanha da Várzea ao Mundial e de volta, com a liga mudando de tamanho', () => {
+test('campanha da Várzea à Série A e de volta, com a liga mudando de tamanho', () => {
   const s = start('escada');
   for (let d = 0; d < 5; d++) {
     assert.equal(finishAs(s, 1).promoted, true);
@@ -109,15 +109,47 @@ test('campanha da Várzea ao Mundial e de volta, com a liga mudando de tamanho',
     assert.equal(summary.relegated, true);
     assert.ok(summary.position > sim.DIVISIONS[d].teams - sim.DIVISIONS[d].relegate);
     const fans = s.club.fans;
+    const alongside = sim.leagueTable(s).filter((r) => r.pos > sim.DIVISIONS[d].teams - sim.DIVISIONS[d].relegate && r.teamId !== 'club').map((r) => r.teamId);
     sim.startNextSeason(s);
+    assert.ok(alongside.length && alongside.every((id) => sim.teamById(s, id)), 'quem caiu junto acompanha, da Série A para baixo');
     assert.ok(s.club.fans < fans);
     assert.equal(s.teams.length, sim.DIVISIONS[d - 1].teams);
     checkState(s);
   }
 });
 
+test('público nunca passa da capacidade nem fica negativo, com tudo no máximo e de portões fechados', () => {
+  const s = start('lotado');
+  for (let d = 0; d <= 5; d++) {
+    if (d) { finishAs(s, 1); sim.startNextSeason(s); }
+    for (const level of [1, 5]) {
+      const full = clone(s);
+      Object.assign(full.club, { fans: BALANCE.fansTarget[5] * 5, fansMood: 100, ticketPrice: 1 });
+      full.buildings.stadium.level = level;
+      if (full.press) full.press.hype = 100;
+      if (full.supporters) Object.assign(full.supporters, { relation: 100, band: 3 });
+      const shut = clone(full);
+      const cap = sim.stadiumCapacity(full);
+      assert.ok(sim.weeklyForecast(full).income.tickets <= cap);
+      sim.autoLineup(full);
+      sim.startMatch(full);
+      assert.ok(full.match.isHome);
+      assert.equal(full.match.capacity, cap);
+      assert.ok(full.match.attendance > cap * 0.8 && full.match.attendance <= cap, `${d}: ${full.match.attendance} de ${cap}`);
+      if (!shut.discipline) continue;
+      shut.discipline.closedDoors = 1;
+      sim.autoLineup(shut);
+      sim.startMatch(shut);
+      assert.equal(shut.match.attendance, 0);
+    }
+  }
+});
+
 test('público em casa e estádio visitante crescem com a divisão', () => {
-  const targets = [[80, 500], [1000, 4000], [5000, 12000], [20000, 40000], [40000, 60000], [60000, 70000]];
+  // Série B: média de 53 mil; rival de torcida grande e o sorteio de 7% passam dos 60.
+  // Série A: procura natural perto de 59 mil (92,4 mil torcedores x 0,55 + 9 mil avulsos, humor 58). O piso é 52 mil porque
+  // a liga tem clubes em crise, de torcida pequena: contra eles o fator do rival cai a 0,97 e o sorteio de 7% leva a 53 mil.
+  const targets = [[80, 500], [1000, 4000], [5000, 12000], [20000, 40000], [40000, 64000], [52000, 70000]];
   const s = start('publico');
   for (let d = 0; d <= 5; d++) {
     if (d) {
@@ -285,7 +317,7 @@ test('todo jogo tem de 14 a 26 eventos coerentes com placar e escalação', () =
     assert.ok(M.stats.shots[0] >= M.stats.onTarget[0] && M.stats.onTarget[0] >= M.score[0]);
     assert.ok(M.attendance <= M.capacity);
   }
-  assert.equal(types.size, 10, [...types].join());
+  assert.equal(types.size, 12, [...types].join());
 });
 
 test('vermelho e lesão enfraquecem o time; a troca do lesionado recupera', () => {
@@ -338,7 +370,7 @@ test('temporada inteira e virada', () => {
       const r = sim.startNextSeason(s);
       assert.equal(r.ok, true);
       assert.ok(r.lines.length && r.intake.every((p) => p.youth && sim.playerById(s, p.id)));
-      assert.equal(s.club.money, cash + summary.prize);
+      assert.equal(s.club.money, cash + summary.prize + r.sponsorBonus + r.tvQuota);      // a cota de TV entra na abertura da temporada
       assert.equal(s.season.division, division + (summary.promoted ? 1 : summary.relegated ? -1 : 0));
       assert.equal(s.season.number, n + 1);
       assert.ok(s.squad.every((p) => p.goals === 0 && p.apps === 0));
@@ -349,7 +381,7 @@ test('temporada inteira e virada', () => {
   }
 });
 
-test('acesso, queda e título mundial', () => {
+test('acesso, queda e título da Série A', () => {
   const rig = (division, power) => {
     const s = start(`rig${division}${power}`);
     s.season.division = division;
@@ -378,7 +410,7 @@ test('acesso, queda e título mundial', () => {
   const world = rig(5, 1);
   assert.equal(world.season.summary.champion, true);
   assert.equal(world.season.summary.promoted, false);
-  assert.match(world.season.summary.lines[0], /Campeão do Mundial/);
+  assert.match(world.season.summary.lines[0], /Campeão da Série A/);
   assert.equal(sim.startNextSeason(world).ok, true);
   assert.equal(world.season.division, 5);
   assert.equal(sim.quickSim(world).ok, true);
@@ -399,7 +431,7 @@ test('obras: custo, prazo, efeito e recusas', () => {
   assert.equal(s.finance.history.at(-1).expense.construction, info.next.cost + 7000);
   assert.ok(sim.weeklyForecast(s).income.store > 0);
   s.club.money = 1e9;
-  assert.match(sim.buildingInfo(s, 'stadium').canUpgrade.reason, /Municipal/);
+  assert.match(sim.buildingInfo(s, 'stadium').canUpgrade.reason, /Só a partir do Estadual/);
   refused(sim.upgradeBuilding(s, 'stadium'));
   refused(sim.upgradeBuilding(s, 'castelo'));
   refused(sim.upgradeBuilding(s, 'toString'));
@@ -556,9 +588,11 @@ test('dilemas: no máximo um a cada 3 semanas, com as duas respostas funcionando
         week += 1;
         const e = s.pendingEvent;
         if (!e) continue;
-        assert.ok(week - last >= 3);
+        // Assunto do jogo que acabou ou do tribunal tem prazo e entra na hora; o resto espera três semanas. Só o mundo vivo tem terceira saída.
+        const world = /^(torcida|juiz):/.test(e.id);
+        if (!world) assert.ok(week - last >= 3, `${e.id} depois de ${week - last}`);
         last = week;
-        assert.equal(e.options.length, 2);
+        assert.ok(e.options.length === 2 || (world && e.options.length === 3));
         assert.ok(e.title && e.body && e.options.every((o) => o.label && o.effectText));
         refused(sim.resolveEvent(s, 7));
         const option = i % 2;

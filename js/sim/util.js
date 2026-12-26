@@ -1,4 +1,6 @@
 export const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+// Duas casas, sem zero negativo (que não sobrevive ao JSON).
+export const round2 = (v) => Math.round(v * 100) / 100 + 0;
 export const fail = (reason) => ({ ok: false, reason });
 export const own = (obj, key) => typeof key === 'string' && Object.hasOwn(obj, key);
 
@@ -23,8 +25,8 @@ export function addNews(state, kind, text) {
 
 // Lança dinheiro fora do fechamento; o relatório da semana recolhe o acumulado.
 export function book(state, key, amount) {
-  state.sim.ledger[key] += Math.abs(amount);
+  state.sim.ledger[key] = (state.sim.ledger[key] ?? 0) + Math.abs(amount);      // save antigo pode não ter a chave
   state.club.money += amount;
 }
 
-export const emptyLedger = () => ({ sales: 0, signings: 0, construction: 0, gains: 0, losses: 0 });
+export const emptyLedger = () => ({ sales: 0, signings: 0, construction: 0, gains: 0, losses: 0, fines: 0, tv: 0 });

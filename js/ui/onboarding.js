@@ -1,5 +1,7 @@
 // Tela de título e fundação do clube.
-import { h, icon, clubBadge, applyClubColors, toast, SIDE_PANEL } from './kit.js';
+import { h, icon, clubBadge, applyClubColors, toast, duo } from './kit.js';
+import { view, onLayout } from './layout.js';
+import { openManual } from './screens/guide.js';
 
 const PRIMARY = [
   ['Verde-água', '#0b7a80'], ['Vermelho', '#c62832'], ['Azul', '#1f5fd0'], ['Verde', '#14804a'], ['Laranja', '#e8701a'],
@@ -35,7 +37,7 @@ function when(ms) {
   return new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
 }
 
-export function createOnboarding({ ui, sim, save, sceneReady, play }) {
+export function createOnboarding({ ui, sim, save, sceneReady, play, onTrouble }) {
   let layer = null;
   let session = 0;
   let demo = null;
@@ -71,12 +73,17 @@ export function createOnboarding({ ui, sim, save, sceneReady, play }) {
     if (!layer) return;
     const card = layer.querySelector('.intro__card');
     const brand = layer.querySelector('.intro__brand');
-    if (SIDE_PANEL.matches && card && card.offsetLeft > innerWidth / 3) { scene.setInsets({ top: 0, right: innerWidth - card.offsetLeft, bottom: 0, left: 0 }); return; }
-    if (SIDE_PANEL.matches) { scene.setInsets({ top: 0, right: 0, bottom: 0, left: card ? card.offsetLeft + card.offsetWidth : 0 }); return; }
-    const bottom = card ? Math.min(innerHeight * 0.72, innerHeight - card.offsetTop) : 0;
-    scene.setInsets({ top: brand ? brand.offsetHeight : 8, right: 0, bottom, left: 0 });
+    const W = layer.clientWidth, H = layer.clientHeight, top = brand ? brand.offsetTop + brand.offsetHeight : 8;
+    if (view.split === 'lado') {
+      // o cartão ocupa um lado; a maquete fica com o outro (com vinco, embaixo do nome do jogo)
+      const right = card && card.offsetLeft > W / 3;
+      scene.setInsets({ top: view.fold ? top : 0, right: right ? W - card.offsetLeft : 0, bottom: 0, left: card && !right ? card.offsetLeft + card.offsetWidth : 0 });
+      return;
+    }
+    const bottom = card ? Math.min(H * 0.72, H - card.offsetTop) : 0;
+    scene.setInsets({ top: Math.min(top, (H - bottom) * 0.55), right: 0, bottom, left: 0 });
   }
-  addEventListener('resize', () => { if (layer) sceneReady.then(frameScene); });
+  onLayout(() => { if (layer) sceneReady.then(frameScene); });
 
   function show(...nodes) {
     if (layer) layer.remove();
@@ -108,28 +115,28 @@ export function createOnboarding({ ui, sim, save, sceneReady, play }) {
   }
   function read(entry) {
     if (!entry) return null;
-    try {
-      const state = sim.migrate(entry.state);
-      return state && state.club && state.season ? { state, savedAt: entry.savedAt } : null;
-    } catch (err) { console.info('Save ilegível:', err && err.message); return null; }
+    return save.usable(sim, entry);
   }
 
   function title() {
-    const local = read(save.load());
+    const found = save.inspect(sim), local = found && found.ok ? found : null;
+    if (found && !found.ok && onTrouble) { onTrouble(found); return; }      // há save, mas não abre: tela de recuperação
     if (local) { form.primary = local.state.club.colors.primary; form.secondary = local.state.club.colors.secondary; }
-    const saves = h('div', { class: 'stack', hidden: !local }, local && saveCard(local, { id: 'btn-continue', label: 'Continuar', iconName: 'play' }));
+    const saves = h('div', { class: 'stack', hidden: !local }, local && saveCard(local, { id: 'btn-continue', label: 'Continuar', iconName: 'play', note: 'Salvo em ' + when(local.savedAt) }));
     show(
       h('div', { class: 'intro__brand' }, h('h1', { class: 'wordmark', 'aria-label': 'Legacy FC' }, h('span', { 'aria-hidden': 'true' }, 'Legacy'), h('span', { class: 'fc', 'aria-hidden': 'true' }, 'FC'))),
       h('div', { class: 'intro__card glass glass--strong' },
         h('div', { class: 'intro__scroll stack' },
           h('p', { class: 'intro__lead' }, 'Seu pai deixou o terreno. O clube é por sua conta.'), saves),
         h('div', { class: 'intro__foot' },
+          h('button', { class: 'btn', type: 'button', id: 'btn-manual', onClick: () => openManual({ sim }) }, icon('book-open', 19), 'Manual'),
           h('button', { class: ['btn btn--block', !local && 'btn--primary'], type: 'button', id: 'btn-new', onClick: () => open('letter') }, icon('flag', 19), 'Novo jogo'))));
     stage(true);
     const my = session;
     Promise.resolve(save.cloudLatest()).then((c) => {
+      if (my !== session || !save.cloudDiffers(c, local)) return;
       const cloud = read(c);
-      if (!cloud || my !== session || (local && cloud.savedAt <= local.savedAt)) return;
+      if (!cloud) return;
       saves.hidden = false;
       saves.prepend(saveCard(cloud, { id: 'btn-cloud', label: 'Carregar da nuvem:', iconName: 'cloud-download', note: 'Salvo em ' + when(cloud.savedAt) }));
       paint();
@@ -213,8 +220,8 @@ export function createOnboarding({ ui, sim, save, sceneReady, play }) {
     }
 
     const foundBtn = h('button', { class: 'btn btn--primary', type: 'submit', id: 'btn-found' }, icon('flag', 19), 'Fundar o clube');
-    show(h('form', { class: 'intro__card glass glass--strong', novalidate: true, onSubmit: (e) => { e.preventDefault(); submit(foundBtn); } },
-      h('div', { class: 'intro__scroll stack' },
+    show(h('form', { class: 'intro__card intro__card--found glass glass--strong', novalidate: true, onSubmit: (e) => { e.preventDefault(); submit(foundBtn); } },
+      h('div', { class: 'intro__scroll' }, duo([
         crest,
         h('div', { class: 'name-short' },
           h('div', { class: 'field' }, h('label', { for: 'club-name' }, 'Nome do clube'),
@@ -224,8 +231,10 @@ export function createOnboarding({ ui, sim, save, sceneReady, play }) {
                 form.name = n; nameIn.value = n; form.shortTouched = false; suggest(); setErr(nameErr, nameIn, ''); drawCrest();
               } }, icon('dices', 21))), nameErr),
           h('div', { class: 'field' }, h('label', { for: 'club-short' }, 'Sigla'), shortIn, shortErr)),
+      ], [
         h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Cor principal'), swatches(PRIMARY, 'primary')),
-        h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Cor secundária'), swatches(SECONDARY, 'secondary'), colorErr)),
+        h('div', { class: 'field' }, h('span', { class: 'field__label' }, 'Cor secundária'), swatches(SECONDARY, 'secondary'), colorErr),
+      ])),
       h('div', { class: 'intro__foot' },
         h('button', { class: 'btn btn--ghost', type: 'button', id: 'btn-back', onClick: () => open('letter') }, 'Voltar'), foundBtn)));
     drawCrest();

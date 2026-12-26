@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bancada dos rostos</title>
+<!-- ?ver=folha|humores|elenco|gente|tamanhos|lista|cortes|rivais|tudo   &seed=7   &n=60   &cores=0b7a80,f2c14e   &rodadas=N   &calmo=1 (sem piscar)
+     Tudo sai de js/ui/portrait.js (e das peças de js/ui/face.js), com a simulação de verdade: o elenco é o de um jogo novo e a gente do clube é a de staffInfo(). -->
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<link rel="stylesheet" href="../css/glass.css">
+<link rel="stylesheet" href="../css/screens.css">
+<link rel="stylesheet" href="../css/gestao.css">
+<link rel="stylesheet" href="../css/rostos.css">
+<style>
+  html, body { height: auto; overflow: auto; }
+  body { margin: 0; padding: 12px; background: linear-gradient(#143038, #0e1d24 60%); color: #fff; min-height: 100vh; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  nav a { padding: 6px 12px; border-radius: 99px; background: rgba(255, 255, 255, .1); color: #fff; text-decoration: none; font-size: 13px; }
+  nav a[aria-current] { background: var(--club); color: var(--on-club); }
+  h2 { margin: 18px 0 8px; font-size: 15px; color: #b9c7cf; font-weight: 600; }
+  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--w, 104px), 1fr)); gap: 10px; }
+  .cel { display: grid; justify-items: center; gap: 4px; font-size: 11px; color: #b9c7cf; text-align: center; line-height: 1.2; }
+  .cel b { color: #fff; font-size: 12px; font-weight: 600; }
+  .fila { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+  .tela { width: 392px; max-width: 100%; padding: 12px; }
+  .tela .row { min-height: 52px; }
+</style>
+</head>
+<body>
+<nav id="nav"></nav>
+<main id="m"></main>
+<script type="module">
+import * as sim from '../js/sim/index.js';
+import { h, icon, applyClubColors, ovrBadge, posBadge, meter, clubBadge } from '../js/ui/kit.js';
+import { face, rivalFace, staffFace, freeFace, bindFaces, MOODS } from '../js/ui/portrait.js';
+import { faceOf, headOf, bigHead } from '../js/ui/face.js';
+import { lookFromId, STYLES, BEARDS } from '../js/ui/face-look.js';
+
+const q = new URLSearchParams(location.search), ver = q.get('ver') || 'folha', seed = q.get('seed') || '7', m = document.getElementById('m');
+const [c1, c2] = (q.get('cores') || '0b7a80,f2c14e').split(','), colors = { primary: '#' + c1, secondary: '#' + c2 };
+applyClubColors(colors);
+const state = sim.newGame({ clubName: 'Legacy FC', shortName: 'LEG', colors, seed: Number(seed) || seed });
+for (let i = 0; i < Number(q.get('rodadas') || 0); i++) { while (state.pendingEvent) if (!sim.resolveEvent(state, 0).ok) break; if (sim.lineupIssues(state).length) sim.autoLineup(state); if (!sim.quickSim(state).ok) break; }
+bindFaces(() => state);
+window.state = state; window.sim = sim; window.face = face;
+if (q.get('calmo')) document.documentElement.classList.add('calmo');
+const VIEWS = ['folha', 'humores', 'elenco', 'gente', 'tamanhos', 'lista', 'cortes', 'rivais', 'tudo'];
+document.getElementById('nav').append(...VIEWS.map((v) => h('a', { href: `?ver=${v}&seed=${seed}&cores=${c1},${c2}`, 'aria-current': v === ver ? 'page' : null }, v)));
+const sec = (title, ...kids) => m.append(h('h2', null, title), ...kids);
+const cel = (el, a, b) => h('div', { class: 'cel' }, el, a && h('b', null, a), b && h('span', null, b));
+const grade = (w, kids) => h('div', { class: 'grade', style: { '--w': w + 'px' } }, kids);
+const live = !q.get('calmo');
+
+const V = {
+  /** 60 pessoas sorteadas, em clubes de cores diferentes: para julgar variedade e estilo. */
+  folha() {
+    const n = Number(q.get('n')) || 60, teams = [state.teams[0], ...state.teams.slice(1)], S = Number(q.get('px')) || 104;
+    sec(`${n} rostos sorteados`, grade(S, Array.from({ length: n }, (_, i) => { const t = teams[i % teams.length], p = { id: `x${seed}-${i}`, name: `x${seed}-${i}`, age: 17 + ((i * 7) % 20), pos: i % 9 === 0 ? 'GK' : 'MID', morale: 60 }, L = lookFromId(p.id, { age: p.age });
+      return cel(face(p, { size: S, kit: t.colors, live: false, captain: i % 11 === 5 }), `${L.style}${L.bleach ? ' descolorido' : ''}`, `${['sem barba', 'por fazer', 'cheia', 'cavanhaque', 'bigode', 'só no maxilar', 'costeleta'][L.beard]}, ${p.age} anos`); })));
+  },
+  /** As expressões de um mesmo jogador. */
+  humores() {
+    for (const p of [state.squad[11], state.squad[0], state.squad[5], state.squad[14]]) sec(`${p.nick}, ${p.age} anos`, grade(104, Object.keys(MOODS).map((k) => cel(face(p, { size: 104, mood: k, live }), MOODS[k].label, k))));
+    sec('Pela moral (0 a 100)', grade(74, [5, 20, 35, 50, 65, 80, 95].map((v) => cel(faceOf({ ...state.squad[3], morale: v }, { size: 64 }), String(v)))));
+  },
+  /** O elenco inteiro do clube, como a lista do jogo. */
+  elenco() {
+    sec(`Elenco do ${state.club.name}`, grade(96, state.squad.map((p) => cel(face(p, { size: 88, badge: 'auto', live }), p.nick, `${p.pos}, ${p.age} anos`))));
+    sec('Mercado (sem clube)', grade(96, state.market.listings.slice(0, 12).map((l) => cel(freeFace(l.player, { size: 88, mood: 'neutral', live: false }), l.player.nick, `${l.player.pos}, ${l.player.age} anos`))));
+  },
+  /** Gente do clube. */
+  gente() {
+    const P = sim.staffInfo(state).people;
+    sec('Gente do clube', h('div', { class: 'rf-staff' }, P.map((p) => h('div', { class: 'card rf-person' }, staffFace(p, { size: 64, live }), h('span', null, h('strong', null, p.nick), h('small', null, p.roleLabel), h('small', null, `${p.name}, ${p.age} anos`))))));
+    sec('Grandes', grade(150, P.map((p) => cel(staffFace(p, { size: 140, live }), p.nick, p.way))));
+    sec('Recado assinado', h('div', { class: 'tela glass stack' }, ['injury', 'energy', 'opponent', 'locker', 'press'].map((t) => { const w = sim.staffFor(state, t); return h('div', { class: 'card rf-note' }, staffFace(w, { size: 44 }), h('div', null, h('span', { class: 'rf-note__who' }, h('b', null, w.nick), `, ${w.roleLabel.toLowerCase()}`), h('p', null, w.way))); })));
+  },
+  /** De 24 a 160 px, com selo e anel. */
+  tamanhos() {
+    const p = state.squad[11], g = state.squad[0];
+    sec('Tamanhos', h('div', { class: 'fila' }, [24, 28, 34, 40, 48, 64, 88, 120, 160].map((s) => cel(face(p, { size: s, live }), s + ' px'))));
+    sec('Goleiro', h('div', { class: 'fila' }, [24, 34, 48, 88, 120].map((s) => cel(face(g, { size: s, live }), s + ' px'))));
+    sec('Selos', h('div', { class: 'fila' }, ['injured', 'suspended', 'booked', 'hot', 'captain', 'star', 'down', 'new', 'youth'].flatMap((b) => [cel(face(p, { size: 34, badge: b, mood: b === 'injured' ? 'pain' : undefined }), b), cel(face(p, { size: 64, badge: b, mood: b === 'injured' ? 'pain' : undefined }), '')])));
+    sec('Anel', h('div', { class: 'fila' }, [10, 35, 50, 70, 90].map((v) => cel(face({ ...p, morale: v }, { size: 56, ring: true }), 'moral ' + v))));
+    sec('Peças das telas: faceOf, headOf, bigHead', h('div', { class: 'fila' }, cel(faceOf(p, { size: 40 }), 'faceOf 40'), cel(headOf(p, { size: 34 }), 'headOf 34'), cel(headOf(p, { size: 74 }), 'headOf 74'), cel(bigHead(p, { size: 58, morale: 70 }), 'bigHead 58'), cel(bigHead(p, { size: 110, morale: 20 }), 'bigHead 110')));
+  },
+  /** Como fica numa linha de lista apertada (celular de 416 px). */
+  lista() {
+    const row = (p, s) => h('button', { class: 'row row--tap', type: 'button' }, face(p, { size: s, badge: 'auto' }), posBadge(p.pos), h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, p.nick), h('span', { class: 'row__sub' }, `${p.age} anos, energia ${Math.round(p.energy)}`)), ovrBadge(p.ovr));
+    state.squad[2].injuredWeeks = 2; state.squad[4].suspended = 1; state.squad[6].morale = 12; state.squad[7].energy = 20;
+    for (const s of [28, 34, 40]) sec(`Linha de lista com rosto de ${s} px`, h('div', { class: 'tela glass' }, h('div', { class: 'card card--flush' }, state.squad.slice(0, 8).map((p) => row(p, s)))));
+  },
+  /** Todos os cortes do 3D, em três peles, com e sem barba. */
+  cortes() {
+    const ST = STYLES, NOME = ['sem barba', 'por fazer', 'cheia', 'cavanhaque', 'bigode', 'só no maxilar', 'costeleta'];
+    for (const skin of ['#f1c7a3', '#b97a50', '#5f3a25']) sec('Pele ' + skin, grade(96, ST.map((st, i) => cel(face({ id: 'c' + st + skin, look: { key: 'c' + st + skin, skin, style: st, beard: i % BEARDS.length, outfit: 'staff', age: 26 + i * 2 } }, { size: 92, live: false }), st, NOME[i % BEARDS.length]))));
+  },
+  /** O adversário, com as cores dele. */
+  rivais() {
+    for (const t of state.teams.filter((x) => !x.isPlayer).slice(0, 4)) sec(t.name, h('div', { class: 'fila' }, clubBadge(t, 40), ['Deusdete Calado', 'Volmir Kunz', 'Kauê Girão', 'Edmar Tenório', 'Yago Simas', 'Otacílio Leme'].map((name, i) => cel(rivalFace(t, { name, pos: i ? 'ATT' : 'GK', age: 20 + i * 3 }, { size: 72, live: false }), name.split(' ')[0]))));
+  },
+  tudo() { for (const k of ['folha', 'humores', 'elenco', 'gente', 'tamanhos', 'lista', 'rivais']) V[k](); },
+};
+(V[ver] || V.folha)();
+if (q.get('calmo')) for (const el of document.querySelectorAll('.rf--live')) el.classList.remove('rf--live');
+document.documentElement.dataset.pronto = '1';
+</script>
+</body>
+</html>

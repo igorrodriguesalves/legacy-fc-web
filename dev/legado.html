@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bancada da memória</title>
+<!-- Memória do clube e caderno do pai (js/ui/screens/legacy.js, css/legado.css, docs/LEGADO.md). Simulação de verdade, jogada aqui mesmo.
+     ?ver=clube (cartão na aba Clube) | folha (&aba=tempo|trofeus|idolos|recordes|caderno) | pagina (&pagina=id, leitura) | momento (a página nova chegando) | tela (a Memória como tela inteira)
+     &quadro=novo | meio | rico | queda | antigo (&save=N de tests/saves/antigos.json)     &temporadas=N &rodadas=N &gerente=dedicado
+     &seed=N  &cor=hex &cor2=hex  &lidas=1 (guarda todas as páginas)  &aposenta=1 (um ídolo sai e a camisa dele vai para a parede)  &dez=1 (entrega a 10)
+     &ocupado=1 (tela ocupada: o momento tem de esperar)  &css=0 (sem o link: a tela pendura a folha de estilo sozinha) -->
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<link rel="stylesheet" href="../css/glass.css"><link rel="stylesheet" href="../css/shell.css"><link rel="stylesheet" href="../css/club.css"><link rel="stylesheet" href="../css/screens.css">
+<link rel="stylesheet" href="../css/gestao.css"><link rel="stylesheet" href="../css/desktop.css">
+<link rel="stylesheet" href="../css/legado.css" id="folha-legado"><script>if (/[?&]css=0/.test(location.search)) document.getElementById('folha-legado').remove();</script>
+<style>
+  body { background: linear-gradient(#8fc7e8, #7fae74 34%, #4c8a4a 60%, #2f6b45); }
+  [data-split=folha] .panel[data-pos=half] { height: 52%; } [data-short][data-split=folha] .panel[data-pos=half] { height: 55%; } [data-split=folha] .panel[data-pos=full] { height: calc(100% - 24px); }
+  [data-split=pilha] .panel[data-pos=half] { height: 52%; } [data-split=pilha] .panel[data-pos=full] { height: 68%; }
+</style>
+</head>
+<body>
+<div id="ui"><div class="shell" id="shell"><section class="panel glass glass--strong" id="panel"><button class="panel__handle" type="button" aria-label="Painel"><i></i></button><div class="panel__scroll"><div class="panel__root" id="root"></div></div></section></div></div>
+<script type="module">
+import * as sim from '../js/sim/index.js';
+import { h, icon, applyClubColors, clubBadge, toast } from '../js/ui/kit.js';
+import { audio } from '../js/audio/index.js';
+import * as legacy from '../js/ui/screens/legacy.js';
+import { MANAGERS } from '../tests/managers.mjs';
+
+const q = new URLSearchParams(location.search), num = (k, d) => (q.has(k) ? Number(q.get(k)) : d), $ = (id) => document.getElementById(id);
+const colors = { primary: '#' + (q.get('cor') || '0b7a80'), secondary: '#' + (q.get('cor2') || 'f2c14e') };
+const ver = q.get('ver') || 'clube', quadro = q.get('quadro') || 'meio';
+const boss = MANAGERS[q.get('gerente') || 'dedicado'];
+const t0 = performance.now();
+
+let state = sim.newGame({ clubName: q.get('clube') || 'Legacy FC', shortName: q.get('sigla') || 'LEG', colors, seed: num('seed', 7) });
+const week = () => { const r = boss.week(state); if (!r.ok) throw new Error(r.reason); return r; };
+const round = () => { if (state.pendingEvent && !sim.resolveEvent(state, 1).ok) sim.resolveEvent(state, 0); sim.autoLineup(state); const r = sim.quickSim(state); if (!r.ok) throw new Error(r.reason); return r; };
+const turn = () => { boss.turn?.(state); const r = sim.startNextSeason(state); if (!r.ok) throw new Error(r.reason); };
+const play = (seasons, rounds) => {
+  for (let n = 0; n < seasons; n++) { while (!state.season.over) week(); turn(); }
+  for (let i = 0; i < rounds && !state.season.over; i++) week();
+};
+const PLAN = { novo: [0, 0], meio: [1, 6], rico: [9, 5] };
+if (quadro === 'queda') {
+  // Sobe ao Estadual sem jogar a temporada e desce com um time fraco, como o teste da queda faz.
+  round();
+  state.season.over = true; state.season.round = state.season.totalRounds;
+  state.season.summary = { position: 2, champion: false, promoted: true, relegated: false, prize: 1, lines: [] };
+  turn();
+  while (!state.season.over) { for (const p of state.squad) { p.ovr = Math.min(p.ovr, 4); p.pot = Math.min(p.pot, 4); p.injuredWeeks = 0; } state.club.money = Math.max(state.club.money, 50000); round(); }
+  for (let i = 0; i < num('temporadas', 0); i++) turn();
+} else if (quadro === 'antigo') {
+  const saves = await (await fetch('../tests/saves/antigos.json')).json();
+  state = sim.migrate(JSON.parse(JSON.stringify(saves[num('save', 10)].state)));
+  for (let i = 0; i < num('rodadas', 0) && !state.season.over; i++) round();
+} else {
+  const [seasons, rounds] = PLAN[quadro] || PLAN.meio;
+  play(num('temporadas', seasons), num('rodadas', rounds));
+}
+state.pendingEvent = null;
+if (!state.match && sim.lineupIssues(state).length) sim.autoLineup(state);
+applyClubColors(state.club.colors);
+
+if (q.has('aposenta')) {
+  // Um ídolo se despede (venda de verdade) e a camisa dele vai para a parede.
+  const data = sim.clubIdols(state);
+  let gone = data.idols.find((x) => !x.here && !x.retired && x.canRetire.ok);
+  if (!gone) { const here = data.idols.find((x) => x.here && x.shirt !== 10); if (here && sim.sellPlayer(state, here.id).ok) gone = sim.clubIdols(state).idols.find((x) => x.id === here.id); }
+  if (gone) console.info('aposenta', JSON.stringify(sim.retireShirt(state, gone.id)));
+}
+if (q.has('dez')) { const c = sim.tenCandidates(state)[num('dez', 1) - 1]; if (c) console.info('dez', JSON.stringify(sim.giveTen(state, c.id))); }
+if (q.has('lidas')) for (let p; (p = sim.nextPage(state));) sim.keepPage(state, p.id);
+
+const heard = [], cue = audio.cue;
+audio.cue = (c) => { heard.push(c); try { cue.call(audio, c); } catch { /* sem som na bancada */ } };
+let redraw = () => {};
+const ctx = { state, sim, commits: 0, commit() { JSON.stringify(state); ctx.commits++; redraw(); legacy.newPageMoment(ctx); }, setPanel(p) { $('panel').dataset.pos = p; }, go(id) { toast('Iria para a aba ' + id); } };
+Object.assign(window, { ctx, sim, legacy, heard, audio, state });
+
+const put = (...nodes) => $('root').replaceChildren(h('div', { class: 'scr stack' }, ...nodes));
+const next = () => { const o = sim.nextFixture(state)?.opponent; return o && h('section', { class: 'card card--tint next' }, h('div', { class: 'next__teams' }, clubBadge(o, 46), h('div', { class: 'row__main' }, h('p', { class: 'next__when' }, 'Próximo jogo'), h('h3', { class: 'next__name' }, o.name))), h('button', { class: 'btn btn--primary btn--block', type: 'button' }, icon('play', 18), 'Preparar a partida')); };
+const doors = () => { const d = legacy.legacyDoor(ctx); return d && h('div', { class: 'card card--flush' }, h('button', { type: 'button', class: 'row row--tap', id: 'door-legacy', onClick: d.open }, h('span', { class: 'tile', style: { '--tile': d.color } }, icon(d.icon, 20)), h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, d.label), h('span', { class: 'row__sub' }, d.text)), d.count > 0 && h('span', { class: 'pill pill--bad' }, d.count), icon('chevron-right', 18))); };
+
+ctx.setPanel(ver === 'folha' || ver === 'pagina' ? 'half' : 'full');
+if (ver === 'tela') { $('root').replaceChildren(); window.screen_ = legacy.default.mount($('root'), ctx); redraw = () => window.screen_.update(); }
+else { redraw = () => put(next(), legacy.legacyCard(ctx) || h('p', { class: 'muted small' }, 'legacyCard: null'), doors(), h('p', { class: 'muted small' }, sim.legacyInfo(state)?.text || '')); redraw(); }
+if (q.has('ocupado')) $('shell').classList.add('is-immersive');
+if (ver === 'folha') window.sheet = legacy.openLegacy(ctx, q.get('aba') || undefined);
+if (ver === 'pagina') { window.sheet = legacy.openLegacy(ctx, 'caderno'); const id = q.get('pagina') || sim.notebook(state).pages.find((p) => p.found)?.id; document.querySelector(`[data-page="${id}"]`)?.click(); }
+if (ver === 'momento') window.moment = legacy.newPageMoment(ctx);
+console.info(`bancada: ${quadro}, temporada ${state.season.number}, rodada ${state.season.round}, ${Math.round(performance.now() - t0)} ms; memória ${JSON.stringify(state.legacy).length} bytes`);
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>

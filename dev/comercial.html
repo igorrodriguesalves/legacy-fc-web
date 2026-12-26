@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bancada do comercial</title>
+<!-- ?seg=resumo|patrocinios|socios|negocios|cartao  &sim=falsa (padrão) | real (importa js/sim/commercial.js) | antiga (sem nada da v1.3)
+     &rodadas=N  &estadio=0..5  &divisao=0..5  &caixa=N  &cor=hex  &cor2=hex  &vazio=1 (sem contratos nem propostas)  &obra=1  &assina=1 (na real, assina tudo que couber) -->
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<link rel="stylesheet" href="../css/glass.css"><link rel="stylesheet" href="../css/shell.css"><link rel="stylesheet" href="../css/club.css">
+<link rel="stylesheet" href="../css/screens.css"><link rel="stylesheet" href="../css/gestao.css"><link rel="stylesheet" href="../css/comercial.css">
+<style>body { background: linear-gradient(#8fc7e8, #5d9f63 38%, #2f6b45); } #home { padding: 16px; max-width: 460px; }</style>
+</head>
+<body>
+<div id="home" class="glass" style="margin:12px"></div>
+<script type="module">
+import * as base from '../js/sim/index.js';
+import { applyClubColors, h } from '../js/ui/kit.js';
+import { sponsorsCard, openCommercial } from '../js/ui/screens/commercial.js';
+const q = new URLSearchParams(location.search);
+const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
+const colors = { primary: '#' + (q.get('cor') || '0b7a80'), secondary: '#' + (q.get('cor2') || 'f2c14e') };
+const mode = q.get('sim') || 'falsa';
+const state = base.newGame({ clubName: 'Legacy FC', shortName: 'LEG', colors, seed: 7 });
+applyClubColors(colors);
+if (q.has('divisao')) state.season.division = num('divisao', 0);
+state.buildings.stadium.level = num('estadio', 1);
+let sim = base;
+
+// ---------- simulação de mentira, no formato do contrato (seção 11) ----------
+function fake() {
+  const B = (id, name, short, sector, tier, primary, secondary) => ({ id, name, short, sector, tier, colors: { primary, secondary } });
+  const deal = (id, slot, brand, weekly, seasonsLeft, clauses = [], bonus = {}, x = {}) => ({ id, slot, brand, weekly, bonus: { win: 0, promotion: 0, title: 0, ...bonus }, seasonsLeft, clauses, target: null, fanEffect: 0, ...x });
+  const pada = B('b1', 'Padaria Pão da Vila', 'PÃO VILA', 'padaria', 'local', '#f3b33d', '#5a2a0c');
+  const acougue = B('b2', 'Açougue do Tonho', 'TONHO', 'açougue', 'local', '#b3202a', '#ffffff');
+  const pecas = B('b3', 'Autopeças Zé Pistão', 'ZÉ PISTÃO', 'autopeças', 'local', '#1c2733', '#ffd21f');
+  const merc = B('b4', 'Supermercados Boa Safra', 'BOA SAFRA', 'supermercado', 'regional', '#157a3c', '#ffe14d');
+  const cafe = B('b5', 'Café Serra Morena', 'S. MORENA', 'café', 'regional', '#4a2616', '#f6dfb8');
+  const banco = B('b6', 'Banco Pingo', 'PINGO', 'banco digital', 'nacional', '#6d28d9', '#c7ff5e');
+  const cerv = B('b7', 'Cervejaria Três Barris', '3 BARRIS', 'cervejaria', 'nacional', '#d99a16', '#1d1206');
+  const bet = B('b8', 'Palpitão', 'PALPITÃO', 'apostas', 'nacional', '#0f1d3d', '#39e58c');
+  const malha = B('b9', 'Malharia Canarinha', 'CANARINHA', 'material esportivo', 'regional', '#ffffff', '#0a4fa3');
+  const none = q.has('vazio');
+  const master = deal('d1', 'master', merc, 820, 2, ['performance', 'exclusive'], { win: 150, promotion: 4000 }, { target: 4, fanEffect: 3 });
+  state.sponsors = {
+    credit: 62,
+    slots: { master: none ? null : master, back: null, sleeve: null, shorts: null, kit: none ? null : deal('d2', 'kit', malha, 260, 1, [], {}, { fanEffect: 1 }), screen: null, naming: null, training: null,
+      boards: none ? [] : [deal('d3', 'boards', pada, 90, 1), deal('d4', 'boards', pecas, 120, 2, ['relegation'])] },
+    offers: none ? [] : [
+      { ...deal('o1', 'boards', acougue, 70, 1, [], { win: 40 }, { fanEffect: 2 }), expiresRound: 6, countered: false },
+      { ...deal('o2', 'master', banco, 1450, 3, ['performance', 'image'], { win: 300, title: 12000 }, { target: 3 }), expiresRound: 4, countered: false },
+      { ...deal('o3', 'master', bet, 2300, 2, ['image', 'relegation', 'exclusive'], { win: 500 }, { fanEffect: -4 }), expiresRound: 7, countered: false },
+      { ...deal('o4', 'back', cafe, 310, 2, ['relegation'], { promotion: 1500 }, { fanEffect: 1 }), expiresRound: 8, countered: false },
+      { ...deal('o5', 'back', cerv, 390, 1, ['exclusive'], {}, {}), expiresRound: 8, countered: false },
+    ],
+  };
+  state.members = { price: 20, count: 184, clubs: 3, campaigns: 1 };
+  state.ventures = { bar: { level: 1, buildWeeksLeft: 0 }, downtown: { level: 0, buildWeeksLeft: 0 }, museum: { level: 0, buildWeeksLeft: 0 }, mall: { level: 0, buildWeeksLeft: 0 }, hotel: { level: 0, buildWeeksLeft: 0 } };
+  if (q.has('obra')) state.ventures.downtown.buildWeeksLeft = 4;
+  const lv = state.buildings.stadium.level;
+  const S = { master: ['Máster', 'No peito da camisa, na foto de todo jornal.'], back: ['Costas', 'Embaixo do número, nas costas da camisa.'], sleeve: ['Mangas', 'Nas duas mangas da camisa.'], shorts: ['Calção', 'Na perna do calção.'], kit: ['Fornecedor', 'A marca que veste o time, no peito direito.'],
+    screen: ['Telão', 'No placar e no telão do estádio.'], naming: ['Nome do estádio', 'Na fachada, na narração e no mapa da cidade.'], training: ['Treino', 'No CT e no colete de treino.'], boards: ['Placas', 'No muro pintado e na beira do campo.'] };
+  const lock = { sleeve: lv < 2 && 'Precisa de estádio nível 2.', screen: lv < 3 && 'Precisa de um telão: estádio nível 3.', naming: lv < 2 && 'Ninguém batiza um terreno. Estádio nível 2.', training: lv < 1 && 'Precisa de campo de treino.' };
+  const pen = (d) => d.weekly * 6;
+  const all = () => [...Object.entries(state.sponsors.slots).filter(([k, d]) => k !== 'boards' && d).map(([, d]) => d), ...state.sponsors.slots.boards];
+  const V = { bar: ['Sede social com bar', 'Petisco, chope e resenha depois do jogo.', 3], downtown: ['Loja no centro', 'Camisa na vitrine da rua mais movimentada.', 3], museum: ['Museu e tour', 'A história do seu pai e do clube, com visita guiada.', 2], mall: ['Shopping do clube', 'Lojas, praça de alimentação e cinema ao lado do estádio.', 3], hotel: ['Hotel do clube', 'Concentração do time e hospedagem em dia de jogo.', 2] };
+  const pot = () => Math.round(900 * Math.exp(-state.members.price / 28));
+  const mem = () => Math.round(state.members.count * state.members.price / 4);
+  const no = (reason) => ({ ok: false, reason });
+  const f = {
+    sponsorSlots: () => Object.keys(S).map((slot) => { const ds = slot === 'boards' ? state.sponsors.slots.boards : [state.sponsors.slots[slot]].filter(Boolean); return { slot, label: S[slot][0], where: S[slot][1], unlocked: !lock[slot], lockText: lock[slot] || '', capacity: slot === 'boards' ? [3, 4, 6, 8, 10, 12][lv] : 1, deals: ds, weekly: ds.reduce((n, d) => n + d.weekly, 0) }; }),
+    sponsorOffers: () => state.sponsors.offers.map((o) => { const cur = o.slot === 'boards' ? null : state.sponsors.slots[o.slot]; return { ...o, slotLabel: S[o.slot][0], replaces: cur, penalty: cur ? pen(cur) : 0,
+      fitText: { o1: 'O açougue do Tonho quer pintar o muro do campo e paga em churrasco para a festa da torcida.', o2: 'O Pingo quer um clube em crescimento para chamar de seu.', o3: 'Paga bem acima do mercado. A conta vem depois.', o4: 'Café passado na hora na sala de imprensa.', o5: 'Quer a marca nas costas até o fim do ano.' }[o.id], risks: o.id === 'o3' ? ['Parte da torcida não gosta de casa de aposta.', 'Um escândalo no setor pode respingar no clube.'] : o.id === 'o2' ? ['A meta é alta para o elenco de hoje.'] : [] }; }),
+    commercialSummary: () => { const w = { sponsors: all().reduce((n, d) => n + d.weekly, 0), members: mem(), ventures: 340, store: 210 }; return { weekly: w, total: Object.values(w).reduce((a, b) => a + b), credit: state.sponsors.credit, lines: ['Três vitórias seguidas animaram o comércio.', 'A sede nova ajuda a negociar.'] }; },
+    membersInfo: () => ({ count: state.members.count, clubs: state.members.clubs, price: state.members.price, min: 5, max: 60, weekly: mem(), potential: pot(), text: 'O bairro já compra a ideia. Vitória em casa traz mais gente.', canCampaign: state.members.campaigns < 2 ? { ok: true } : no('Limite de duas campanhas por temporada.'), campaignCost: 1800 }),
+    listVentures: () => Object.entries(V).map(([id, [name, desc, max]], i) => { const v = state.ventures[id]; const need = [0, 1, 2, 4, 5][i]; const un = lv >= need; const cost = [9000, 26000, 80000, 1200000, 2500000][i] * (v.level + 1); const next = v.level < max ? { cost, weeks: 4 + i * 2, weekly: Math.round(cost / 26), text: v.level ? 'Mais mesas e um palco para o samba.' : 'Abre as portas e começa a render.' } : null;
+      return { id, name, desc, level: v.level, maxLevel: max, unlocked: un, lockText: un ? '' : `Precisa de estádio nível ${need}.`, buildWeeksLeft: v.buildWeeksLeft, weekly: v.level * 340, upkeep: v.level * 80, next, canBuild: !un ? no(`Precisa de estádio nível ${need}.`) : v.buildWeeksLeft ? no('Já está em obra.') : cost > state.club.money ? no('O caixa não cobre essa obra.') : { ok: true } }; }),
+    acceptSponsor(st, id) { const o = state.sponsors.offers.find((x) => x.id === id); if (!o) return no('Essa proposta já saiu da mesa.'); const cur = state.sponsors.slots[o.slot]; if (o.slot === 'boards') { if (cur.length >= f.sponsorSlots().find((x) => x.slot === 'boards').capacity) return no('Não cabe mais placa neste estádio.'); cur.push(o); } else { if (cur) state.club.money -= pen(cur); state.sponsors.slots[o.slot] = o; } state.sponsors.offers = state.sponsors.offers.filter((x) => x !== o); return { ok: true }; },
+    counterSponsor(st, id, ask) { const o = state.sponsors.offers.find((x) => x.id === id); if (!o || o.countered) return no('Essa proposta já foi negociada.'); o.countered = true;
+      if (id === 'o3') { state.sponsors.offers = state.sponsors.offers.filter((x) => x !== o); return { ok: true, accepted: false, text: 'Meu amigo, tem dez clubes na fila querendo esse dinheiro. Passar bem.' }; }
+      if (id === 'o5') return { ok: true, accepted: false, text: 'Esse é o nosso teto. A caneta está na mesa, é pegar ou largar.' };
+      if (ask === 'money') o.weekly = Math.round(o.weekly * 1.18); if (ask === 'shorter') o.seasonsLeft--; if (ask === 'bonus') o.bonus = { win: Math.round(o.bonus.win * 1.5) || 100, promotion: o.bonus.promotion, title: o.bonus.title }; if (ask === 'no-clause') o.clauses = o.clauses.slice(1);
+      return { ok: true, accepted: true, offer: o, text: 'Você negocia igual ao seu pai batia falta. Fechado, mas não conta para o meu gerente.' }; },
+    dropSponsor(st, id) { const d = all().find((x) => x.id === id); if (!d) return no('Contrato não encontrado.'); state.club.money -= pen(d); state.sponsors.credit -= 8; if (d.slot === 'boards') state.sponsors.slots.boards = state.sponsors.slots.boards.filter((x) => x !== d); else state.sponsors.slots[d.slot] = null; return { ok: true, penalty: pen(d) }; },
+    setMemberPrice(st, p) { st.members.price = Math.max(5, Math.min(60, Math.round(p))); return { ok: true, price: st.members.price }; },
+    runMemberCampaign() { if (state.club.money < 1800) return no('Falta caixa para a campanha.'); state.club.money -= 1800; state.members.campaigns++; state.members.count += 37; return { ok: true }; },
+    buildVenture(st, id) { const v = f.listVentures().find((x) => x.id === id); if (!v.canBuild.ok) return v.canBuild; state.club.money -= v.next.cost; state.ventures[id].buildWeeksLeft = v.next.weeks; return { ok: true }; },
+    weeklyForecast: () => { const w = base.weeklyForecast(state); const income = { ...w.income, sponsor: f.commercialSummary().weekly.sponsors, members: mem(), ventures: 340 }; return { ...w, income, net: Object.values(income).reduce((a, b) => a + b) - Object.values(w.expense).reduce((a, b) => a + b) }; },
+  };
+  // As telas também consultam uma cópia do estado (prévia de preço e de multa): troca as partes, roda e devolve.
+  const PARTS = ['club', 'sponsors', 'members', 'ventures'];
+  for (const [k, fn] of Object.entries(f)) f[k] = (st = state, ...args) => {
+    if (st === state) return fn(st, ...args);
+    const keep = PARTS.map((p) => state[p]);
+    for (const p of PARTS) state[p] = st[p];
+    try { return fn(st, ...args); } finally { PARTS.forEach((p, i) => { st[p] = state[p]; state[p] = keep[i]; }); }
+  };
+  return { ...base, ...f };
+}
+if (mode === 'real') {
+  const real = await import('../js/sim/commercial.js');
+  real.initCommercial(state);
+  sim = { ...base, ...real };
+}
+const ownWeek = mode === 'real' && !base.sponsorSlots;   // enquanto a ligação em js/sim/ não vier, a bancada fecha a semana comercial
+for (let i = 0; i < num('rodadas', 0); i++) {
+  while (state.pendingEvent) if (!base.resolveEvent(state, 0).ok) break;
+  if (base.lineupIssues(state).length) base.autoLineup(state);
+  const r = base.quickSim(state);
+  if (!r.ok) { console.warn('rodada', i, r.reason); break; }
+  if (ownWeek) { const w = sim.commercialWeek(state, { diff: 1, isHome: i % 2 === 0 }); const inc = state.finance.history[0].income; inc.sponsor = w.sponsors; inc.members = w.members; inc.ventures = w.ventures; }
+  if (q.has('assina') && mode === 'real') for (const o of sim.sponsorOffers(state)) if (!o.replaces && !o.blocked) sim.acceptSponsor(state, o.id);
+}
+if (mode === 'falsa') {
+  sim = fake();
+  state.finance.history.forEach((w, i) => { w.income.members = Math.max(100, 920 - i * 62); w.income.ventures = 340; if (i === 1) w.income.coisa_nova = 250; });
+}
+if (q.has('caixa')) state.club.money = num('caixa', 0);
+const ctx = { state, sim, commits: 0, commit() { JSON.stringify(state); ctx.commits++; home(); } };
+function home() { document.getElementById('home').replaceChildren(sponsorsCard(ctx) || h('p', null, 'sponsorsCard devolveu null')); }
+Object.assign(window, { ctx, openCommercial });
+home();
+if (q.get('seg') !== 'cartao') openCommercial(ctx, q.get('seg') || 'resumo');
+</script>
+</body>
+</html>

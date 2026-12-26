@@ -20,9 +20,9 @@ export function applyRedCards(sector, reds) {
 
 // sides: [mandante, visitante] com { atk, mid, def }.
 // Devolve { type, side } com type: none | miss | save | goal | foul | yellow | red | injury | penalty*
-export function resolvePossession(rng, sides, injuryFactor = [1, 1]) {
+export function resolvePossession(rng, sides, injuryFactor = [1, 1], homeEdge = MATCH.home) {
   const [home, away] = sides;
-  const pHome = clamp(0.5 + MATCH.home * 0.3 + (home.mid - away.mid) * MATCH.midfieldSlope, 0.22, 0.78);
+  const pHome = clamp(0.5 + homeEdge * 0.3 + (home.mid - away.mid) * MATCH.midfieldSlope, 0.22, 0.78);
   const side = random(rng) < pHome ? 0 : 1;
   const other = 1 - side;
 
@@ -43,7 +43,7 @@ export function resolvePossession(rng, sides, injuryFactor = [1, 1]) {
   }
 
   const diff = sides[side].atk - sides[other].def;
-  const homeFactor = side === 0 ? 1 + MATCH.home : 1 - MATCH.home;
+  const homeFactor = side === 0 ? 1 + homeEdge : 1 - homeEdge;
   const pChance = clamp(MATCH.chance * Math.exp(MATCH.chanceSlope * diff) * homeFactor, 0.06, 0.7);
   if (!chance(rng, pChance)) return { type: 'none', side, attack: side };
   if (!chance(rng, MATCH.onTarget)) return { type: 'miss', side, attack: side };

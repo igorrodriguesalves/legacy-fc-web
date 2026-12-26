@@ -1,0 +1,34 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Legacy FC: teste da cidade</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;font:12px system-ui,sans-serif}#scene{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;left:8px;right:8px;bottom:8px;display:flex;flex-wrap:wrap;gap:4px;padding:8px;border-radius:16px;background:#101a24b8;color:#fff}body.clean #ui{display:none}#ui button{border:0;border-radius:9px;padding:7px 9px;background:#ffffff2b;color:#fff;font:inherit}#log{width:100%}</style></head>
+<body><canvas id="scene"></canvas><div id="ui"><div id="log">carregando…</div></div>
+<script type="module">
+import { createScene } from '../js/scene/index.js';
+const ids = ['stadium', 'pitch', 'gym', 'medical', 'academy', 'store', 'office'], $ = (s) => document.querySelector(s), log = (t) => { $('#log').textContent = t; };
+const T = (id, name, short, primary, secondary, isPlayer = false) => ({ id, name, short, colors: { primary, secondary }, atk: 30, mid: 30, def: 30, fans: 200, isPlayer });
+const FANS = [120, 900, 5000, 18000, 50000, 80000], TOP = [420, 4000, 14000, 44000, 86000, 108000];
+const state = window.state = { version: 1, club: { name: 'Legacy FC', short: 'LEG', colors: { primary: '#0b7a80', secondary: '#f2c14e' }, fans: 120, fansMood: 60 }, teams: [T('t0', 'Legacy FC', 'LEG', '#0b7a80', '#f2c14e', true), T('t1', 'União da Serra', 'UDS', '#b3262e', '#f5f1e6')], buildings: Object.fromEntries(ids.map((i) => [i, { level: 0, buildWeeksLeft: 0 }])), ventures: {}, members: { clubs: 0 }, sponsors: null, match: null };
+state.squad = Array.from({ length: 18 }, (_, i) => ({ id: 'p' + i, nick: 'J' + i, pos: i === 0 || i === 17 ? 'GK' : i < 5 || i === 11 || i === 12 ? 'DEF' : i < 9 || i === 13 || i === 14 ? 'MID' : 'ATT', injuredWeeks: 0 })); state.lineup = { formation: '4-4-2', starters: state.squad.slice(0, 11).map((p) => p.id), mentality: 'balanced' };
+const scene = window.scene = await createScene($('#scene')), rig = window.rig = scene.match.rig;
+await import('../js/scene/city.js'); await new Promise((r) => setTimeout(r, 60));   // a cena carrega a cidade em separado
+/** Números da cidade: tempo de reconstrução, triângulos, chamadas. */
+window.cityStats = () => { let w = scene.match.atmo?.group; while (w?.parent) w = w.parent; return w?.getObjectByName('city')?.userData.stats; };
+const sync = window.syncState = () => { scene.sync(state); log(`porte ${state.buildings.stadium.level} · torcida ${state.club.fans} · ${JSON.stringify(scene.info())}`); };
+window.setLevel = (n, fans = FANS[n]) => { ids.forEach((i) => { state.buildings[i].level = i === 'stadium' ? n : Math.min(3, n); }); state.club.fans = state.teams[0].fans = fans; sync(); };
+window.startMatch = (level = state.buildings.stadium.level, isHome = true) => { state.teams[1].fans = FANS[level]; state.match = { round: (state.match?.round || 0) + 1, homeId: isHome ? 't0' : 't1', awayId: isHome ? 't1' : 't0', isHome, half: 1, minute: 0, score: [0, 0], attendance: 800, capacity: 1000, venueLevel: level, venueStyle: 0, events: [], onPitch: state.lineup.starters.slice(), bench: [], stats: { possession: [55, 45] } }; scene.sync(state); scene.setMode('match'); };
+window.endMatch = () => { scene.setMode('club'); state.match = null; sync(); };
+/** Vista livre: põe a câmera e desenha um quadro. */
+window.view = (o) => { rig.enabled = false; Object.assign(rig.des, o); rig.snap(); const f = rig.update; rig.update = function (dt) { this.apply(dt); }; const m = rig.mode; if (o.near) rig.mode = 'match'; scene.step(0.04); rig.mode = m; rig.update = f; };
+const VIEWS = { alta: () => { scene.setInsets({ top: 60, bottom: innerHeight * 0.42 }); scene.focus(null); scene.step(3); }, desktop: () => { scene.setInsets({}); scene.focus(null); scene.step(3); }, rasante: () => view({ x: 0, y: 6, z: -20, d: 170, yaw: 0.45, pitch: 0.24, fov: 34, near: 1 }), cima: () => view({ x: 0, y: 0, z: 0, d: 560, yaw: 0, pitch: 1.5, fov: 24 }), aberta: () => view({ x: 0, y: 0, z: -10, d: 330, yaw: 0.34, pitch: 0.62, fov: 38 }), perto: () => view({ x: 0, y: 2, z: -66, d: 70, yaw: 0.25, pitch: 0.5, fov: 34 }) };
+window.go = (k) => VIEWS[k]();
+const btn = (id, label, fn) => { const b = document.createElement('button'); b.id = id; b.textContent = label; b.onclick = fn; $('#ui').append(b); };
+for (let i = 0; i < 6; i++) btn('porte' + i, 'porte ' + i, () => setLevel(i));
+btn('fans-min', 'torcida no começo', () => { state.club.fans = FANS[state.buildings.stadium.level]; sync(); }); btn('fans-max', 'torcida cheia', () => { state.club.fans = TOP[state.buildings.stadium.level]; sync(); }); btn('mood', 'humor', () => { state.club.fansMood = state.club.fansMood > 80 ? 15 : state.club.fansMood < 30 ? 60 : 100; sync(); });
+const pal = [['#0b7a80', '#f2c14e'], ['#b3262e', '#f5f1e6'], ['#1f3f9c', '#ffffff'], ['#1a1a1a', '#e9e9e9'], ['#1c8a43', '#ffffff']]; let pi = 0; btn('cores', 'cores', () => { const [primary, secondary] = pal[++pi % pal.length]; state.club.colors = state.teams[0].colors = { primary, secondary }; sync(); });
+for (const id of ['bar', 'downtown', 'museum', 'mall', 'hotel']) btn('neg-' + id, id, () => { const v = state.ventures[id] ||= { level: 0, buildWeeksLeft: 0 }; if (v.buildWeeksLeft) { v.buildWeeksLeft = 0; v.level = v.level % 3 + 1; } else v.buildWeeksLeft = 3; sync(); });
+window.allVentures = (l) => { for (const id of ['bar', 'downtown', 'museum', 'mall', 'hotel']) state.ventures[id] = { level: l, buildWeeksLeft: 0 }; sync(); }; btn('neg-todos', 'todos os negócios', () => allVentures(2)); btn('neg-zero', 'sem negócios', () => { state.ventures = {}; sync(); });
+btn('faclubes', 'fã-clubes +8', () => { state.members.clubs = (state.members.clubs + 8) % 48; sync(); });
+window.setBrands = (on) => { const B = (short, primary) => ({ brand: { name: short, short, colors: { primary, secondary: '#ffffff' } } }); state.sponsors = on ? { slots: { master: B('SERRALAR', '#7a2f8a'), back: null, sleeve: B('BANCO UAI', '#e07a2a'), boards: [B('ZÉ PNEUS', '#1f3f6c'), B('PÃO DE LÓ', '#c0392b')] } } : null; sync(); }; btn('marcas', 'patrocinadores', () => setBrands(!state.sponsors));
+btn('clube', 'modo clube', () => endMatch()); btn('partida', 'modo partida', () => startMatch()); btn('fora', 'jogo fora (várzea)', () => startMatch(1, false)); for (const k in VIEWS) btn('vista-' + k, 'vista ' + k, VIEWS[k]);
+setLevel(0); window.ready = true;
+</script></body></html>

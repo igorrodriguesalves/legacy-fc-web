@@ -1,0 +1,75 @@
+/* Retratos (js/ui/portrait.js): a moldura de vidro, o anel, o selo de estado e o movimento. O desenho em si vem pronto do SVG. */
+
+.rf { position: relative; flex: none; display: inline-block; width: var(--rf-s, 40px); height: var(--rf-s, 40px); line-height: 0; border-radius: 30%; vertical-align: middle; isolation: isolate; }
+.rf__art { display: block; width: 100%; height: 100%; border-radius: inherit; overflow: hidden; box-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 6px 12px -8px rgba(0, 0, 0, .7); }
+/* borda especular do vidro: luz em cima e à esquerda, sombra fina embaixo */
+.rf::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .42), inset 1px 0 0 rgba(255, 255, 255, .14), inset 0 -1px 0 rgba(0, 0, 0, .28), inset 0 0 0 1px rgba(255, 255, 255, .1); }
+.rf--head { border-radius: 0; }
+.rf--head .rf__art { box-shadow: none; overflow: visible; filter: drop-shadow(0 5px 6px rgba(0, 0, 0, .35)); }
+.rf--head::after { content: none; }
+
+/* anel: a cor do humor, ou a que a tela pedir */
+.rf--ring { box-shadow: 0 0 0 2px rgba(10, 24, 30, .85), 0 0 0 4px var(--rf-ring, var(--club-ink, #fff)); }
+
+/* selo de estado no canto */
+.rf__b { position: absolute; right: -4px; bottom: -4px; z-index: 1; display: grid; place-items: center; border-radius: 50%; background: var(--c, #fff); color: #14202a; font: 800 9px/1 var(--font-num, system-ui); font-style: normal; box-shadow: 0 0 0 2px rgba(10, 24, 30, .85); }
+.rf__b svg { stroke-width: 3; }
+.rf__b--booked { border-radius: 22%; transform: rotate(8deg); } .rf__b--booked svg { opacity: 0; }
+.rf__b--captain { border-radius: 30%; }
+.rf__b--injured, .rf__b--suspended { color: #fff; }
+
+/* peça de lista: rosto, nome e uma linha de apoio */
+.rf-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rf-row > span:last-child { display: grid; min-width: 0; }
+.rf-row strong, .rf-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rf-row small { color: var(--text-2, #b9c7cf); font-size: 12.5px; }
+
+/* recado assinado: quem fala e o que diz */
+.rf-note { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; }
+.rf-note__who { display: block; color: var(--text-2, #b9c7cf); font-size: 12px; line-height: 1.25; }
+.rf-note__who b { color: var(--text, #fff); font-weight: 700; }
+.rf-note p { margin: 2px 0 0; line-height: 1.35; }
+
+/* assinatura no pé de um cartão */
+.rf-sig { display: inline-flex; align-items: center; gap: 7px; min-width: 0; color: var(--text-2, #b9c7cf); font-size: 12.5px; line-height: 1.2; }
+.rf-sig b { color: var(--text, #fff); font-weight: 700; }
+/* recado do vestiário: quem fala no lugar do ícone, com a gravidade no canto */
+.alert__i--who { position: relative; background: none !important; }
+.alert__i--who > i { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--info); color: #fff; box-shadow: 0 0 0 2px rgba(10, 24, 30, .85); }
+.alert__i--who > i svg { stroke-width: 3.2; }
+.alert--warn .alert__i--who > i { background: var(--warn); color: #2b1d00; }
+.alert--bad .alert__i--who > i { background: var(--bad); }
+
+/* cartão de gente do clube */
+.rf-staff { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.rf-person { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; padding: 10px; text-align: left; }
+.rf-person strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rf-person small { display: block; color: var(--text-2, #b9c7cf); font-size: 12px; line-height: 1.25; }
+
+/* piscar e respirar: só nos retratos grandes */
+.rf-blink { opacity: 0; }
+.rf--live .rf-blink { animation: rf-blink 5.4s var(--rf-d, 0s) infinite; }
+.rf--live .rf-b { transform-box: view-box; transform-origin: 50% 100%; animation: rf-breathe 4.6s var(--rf-d, 0s) ease-in-out infinite; }
+@keyframes rf-blink { 0%, 95.4%, 100% { opacity: 0; } 96.2%, 98.6% { opacity: 1; } }
+@keyframes rf-breathe { 50% { transform: translateY(-.55px) scale(1.012); } }
+/* a cara nova entra com um pulo curto quando a reação muda */
+.rf--pop { animation: rf-pop .42s var(--spring, cubic-bezier(.32, 1.42, .5, 1)); }
+@keyframes rf-pop { from { transform: scale(.86); } }
+
+@media (prefers-reduced-motion: reduce) { .rf--live .rf-blink, .rf--live .rf-b, .rf--pop { animation: none; } }
+
+/* notas da imprensa: o rosto entra entre a nota e o nome, sem tomar o lugar do nome */
+.pr-grades .pr-g > span.rf { flex: none; }
+.pr-grades .pr-g > .rf + span { flex: 1; min-width: 0; }
+
+/* gente do clube: fila de rostos no cartão e a folha com cada pessoa */
+.rf-stack { flex: none; display: inline-flex; padding-left: 9px; }
+.rf-stack > .rf { margin-left: -9px; box-shadow: 0 0 0 2px rgba(22, 40, 48, .92); }
+.rf-crew { width: 100%; text-align: left; }
+.rf-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
+.rf-who { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px; }
+.rf-who strong { display: block; font-size: 16px; line-height: 1.2; }
+.rf-who__r { display: inline-flex; align-items: center; gap: 5px; margin-top: 2px; color: color-mix(in srgb, var(--c, #fff) 55%, #fff); font-size: 12.5px; font-weight: 600; }
+.rf-who p { margin: 6px 0 4px; line-height: 1.35; }
+.rf-who small { display: block; color: var(--text-2, #b9c7cf); font-size: 12.5px; line-height: 1.3; }
+.rf-who__n { margin-top: 4px; opacity: .8; }

@@ -4,10 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Bancada das telas</title>
-<!-- ?tela=squad|match|league|market  &rodadas=N (simula N rodadas antes)  &caixa=N  &seed=N -->
+<!-- ?tela=squad|match|league|market  &rodadas=N (simula N rodadas antes)  &caixa=N  &seed=N  &divisao=0..5
+     ?tela=gestao mostra os cartões de gestao.js  &seg=lineup|tactics|list|locker|training (aba Elenco)
+     &sim=falsa (dados inventados no formato v1.2) | antiga (sem nada da v1.2) -->
 <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
 <link rel="stylesheet" href="../css/glass.css">
 <link rel="stylesheet" href="../css/screens.css">
+<link rel="stylesheet" href="../css/gestao.css">
 <style>
   body { background: linear-gradient(#8fc7e8, #5d9f63 38%, #2f6b45); }
   #top { position: fixed; z-index: 5; top: 12px; left: 12px; right: 12px; }
@@ -24,19 +27,32 @@
 <section id="panel" class="glass"><div id="root"></div></section>
 <nav id="tabs" class="glass"></nav>
 <script type="module">
-import * as sim from '../js/sim/index.js';
+import * as realSim from '../js/sim/index.js';
+import { fakeSim, oldSim } from './telas-falsa.js';
 import { h, applyClubColors } from '../js/ui/kit.js';
 const q = new URLSearchParams(location.search);
 const colors = { primary: '#0b7a80', secondary: '#f2c14e' };
+let sim = realSim;
 const state = sim.newGame({ clubName: 'Legacy FC', shortName: 'LEG', colors, seed: Number(q.get('seed')) || 7 });
 applyClubColors(colors);
-for (let i = 0; i < Number(q.get('rodadas') || 0); i++) {
-  while (state.pendingEvent) if (!sim.resolveEvent(state, 0).ok) break;
-  if (sim.lineupIssues(state).length) sim.autoLineup(state);
-  const r = sim.quickSim(state);
-  if (!r.ok) { console.warn('rodada', i, r.reason); break; }
+const play = (n) => {
+  for (let i = 0; i < n; i++) {
+    while (state.pendingEvent) if (!sim.resolveEvent(state, 0).ok) break;
+    if (sim.lineupIssues(state).length) sim.autoLineup(state);
+    const r = sim.quickSim(state);
+    if (!r.ok) { console.warn('rodada', i, r.reason); break; }
+  }
+};
+for (let d = 0; d < Number(q.get('divisao') || 0); d++) {   // sobe de divisão no papel, para ver ligas maiores
+  play(1);
+  state.season.over = true;
+  state.season.summary = { prize: 0, promoted: true, relegated: false };
+  sim.startNextSeason(state);
 }
+play(Number(q.get('rodadas') || 0));
 if (q.has('caixa')) state.club.money = Number(q.get('caixa'));
+if (q.get('sim') === 'falsa') sim = fakeSim(sim, state);
+if (q.get('sim') === 'antiga') sim = oldSim(sim, state);
 const $ = (id) => document.getElementById(id);
 let api = null;
 const log = [];
@@ -47,6 +63,12 @@ const ctx = {
   async go(id) {
     if (api && api.unmount) api.unmount();
     api = null; $('root').replaceChildren(); $('top').replaceChildren();
+    if (id === 'gestao') {
+      const g = await import('../js/ui/screens/gestao.js');
+      const draw = () => $('root').replaceChildren(h('div', { class: 'stack' }, g.objectiveCard(ctx), g.scoutCard(ctx), g.teamTalkCard(ctx, 'pre'), g.offersCard(ctx)));
+      ctx.setPanel('full'); draw(); api = { update: draw };
+      return;
+    }
     if (!['squad', 'match', 'league', 'market'].includes(id)) { $('root').textContent = 'Fora da bancada: ' + id; return; }
     const { default: s } = await import(`../js/ui/screens/${id}.js`);
     ctx.setPanel(s.panel);
@@ -56,8 +78,9 @@ const ctx = {
   setImmersive: (b) => { log.push('imm:' + b); document.body.classList.toggle('imm', b); },
   topSlot: $('top'),
 };
-for (const id of ['squad', 'match', 'league', 'market']) $('tabs').append(h('button', { onClick: () => ctx.go(id) }, id));
+for (const id of ['squad', 'match', 'league', 'market', 'gestao']) $('tabs').append(h('button', { onClick: () => ctx.go(id) }, id));
 Object.assign(window, { ctx, simlog: log });
+if (q.has('seg')) (await import('../js/ui/screens/squad.js')).openSquadTab(q.get('seg'));
 ctx.go(q.get('tela') || 'squad');
 </script>
 </body>

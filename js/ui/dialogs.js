@@ -1,25 +1,17 @@
 // Dilemas da história e resultado das escolhas.
-import { h, icon, openSheet } from './kit.js';
+import { h, openSheet } from './kit.js';
+import { choiceRows } from './screens/world.js';
 
-/** Mostra state.pendingEvent e devolve o índice da opção escolhida. */
-export function askEvent(state) {
-  const ev = state.pendingEvent;
+/** Mostra state.pendingEvent e devolve o índice da opção escolhida. O que o caixa não paga aparece travado, com o motivo. */
+export function askEvent(ctx) {
+  const ev = ctx.state.pendingEvent;
   if (!ev) return Promise.resolve(null);
   return new Promise((resolve) => {
     let choice = null;
     const sheet = openSheet({
       title: ev.title,
       dismissible: false,
-      content: h('div', { class: 'stack' },
-        h('p', { class: 'dilemma__text' }, ev.body),
-        ev.options.map((o, i) => h('button', {
-          class: 'card dilemma__option', type: 'button', id: 'event-option-' + i,
-          onClick: () => { choice = i; sheet.close(); },
-        },
-        h('span', { class: 'row__main' },
-          h('span', { class: 'row__title' }, o.label),
-          o.effectText && h('span', { class: 'row__sub' }, o.effectText)),
-        icon('chevron-right', 20)))),
+      content: h('div', { class: 'stack' }, h('p', { class: 'dilemma__text' }, ev.body), choiceRows(ctx, ev, (i) => { choice = i; sheet.close(); })),
       onClose: () => resolve(choice),
     });
   });

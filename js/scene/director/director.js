@@ -1,6 +1,6 @@
 // Diretor da partida: estado dos 22 jogadores, arbitragem e bola; jogo corrido, bolas paradas e execução dos lances.
 // Independente de renderização: fala só com a API de Actors (9.2) e com a BallSim.
-import { GX, BZ, R, V, REF, AS1, SPARE, COUNT, clamp, hyp, dist, rng } from './const.js';
+import { GX, BZ, R, V, REF, AS1, AS2, SPARE, EXTRA, COACH, COACH2, COUNT, clamp, hyp, dist, rng } from './const.js';
 import { BallSim } from './ballsim.js';
 import { Brain } from './brain.js';
 import { slotsFor, opponentFormation } from './squad.js';
@@ -15,7 +15,7 @@ export class Director {
     this.ball = new BallSim(); this.ball.on = (k, a, b, c) => this.ballEvent(k, a, b, c);
     this.P = Array.from({ length: COUNT }, (_, i) => ({ i, t: i < 11 ? 0 : i < 22 ? 1 : 2, gk: i === 0 || i === 11, slot: null, pid: null, x: 0, z: 0, vx: 0, vz: 0, facing: 0, speed: 0, busy: false, tx: 0, tz: 0, ts: 0, face: null, stop: 0.2, dt: 0, lock: 0, task: null, out: i >= SPARE, stance: 'play', nx: 0, nz: 0, nw: i, ax: 0, az: 0, moving: false, stick: null, free: false }));
     this.sides = [this.P.slice(0, 11), this.P.slice(11, 22)]; this.brain = new Brain(this); this.half = 1; this.mentality = [0, 0]; this.team10 = [false, false]; this.want = [0.5, 0.5]; this.held = [1, 1];
-    this.timers = []; this.co = null; this.play = null; this.poss = -1; this.restart = null; this.attackT = 0; this.scene = 'play'; this.shot = null; this.cam = { kind: 'play', p: null, x: 0, z: 0 }; this.crowdSpot = () => null; this.last = {}; this.netFree = false; this.acts = null; this.lastPlay = '';
+    this.timers = []; this.co = null; this.play = null; this.poss = -1; this.restart = null; this.attackT = 0; this.scene = 'play'; this.shot = null; this.cam = { kind: 'play', p: null, x: 0, z: 0 }; this.crowdSpot = () => null; this.last = {}; this.netFree = false; this.acts = null; this.lastPlay = ''; this.lateGoal = null; this.cuts = null; this.slow = 1; this.tactics = [{}, {}];
     for (const s of [0, 1]) this.shape(s, '4-4-2');
   }
   dir(t) { return ((this.half === 2) !== (t === 1)) ? -1 : 1; }
@@ -38,14 +38,18 @@ export class Director {
 
   // ---- Ordens ----
   act(p, name, o = {}) { if (name === 'slide' || name === 'fall' || name === 'celebrate') this.actors.halt(p.i); const r = this.actors.act(p.i, name, o) || { contact: 0.25, duration: 0.7 }; if (!o.contact) this.contactOf[name] = r.contact; if (name === 'slide' || name === 'fall' || name === 'dive' || name === 'celebrate') (this.lowT ||= {})[p.i] = this.t + 1.6; this.acts?.push({ t: this.t, i: p.i, name, o }); return r; }
-  stance(p, n) { if (p.stance !== n) { p.stance = n; this.actors.setStance(p.i, n); } }
+  stance(p, n, o) { if (p.stance !== n || o) { p.stance = n; this.actors.setStance(p.i, n, o); } }
   task(p, x, z, speed = V.run, o = {}) { if (!p || p.out) return; p.task = { x, z, speed, ...o }; p.dt = 0; return p.task; }
+  /** Adianta só os atores (sem relógio, bola nem roteiro): depois de um corte, todo mundo já entra em cena andando. */
+  warm(s) { for (let k = Math.round(s * 30); k-- > 0;) { this.read(); this.brain.think(STEP); this.steer(); this.actors.update(STEP); } this.read(); }
+  /** Interrompe o jogo corrido para uma cena: ninguém disputa a bola e nada do que estava agendado acontece. */
+  suspend() { this.timers.length = 0; this.pending = 0; this.co = null; for (const p of this.P) { p.kicking = false; if (!p.leaving) p.task = null; } this.want2 = null; this.noChase = true; }
   clearTasks(keep) { for (const p of this.P) if (p !== keep && !p.leaving) p.task = null; }
   eta(p, x, z, v = V.sprint) { const l = hyp(x - p.x, z - p.z); return l < 0.15 ? 0 : l / v + 0.55 - Math.min(0.4, ((x - p.x) * p.vx + (z - p.z) * p.vz) / l * 0.075); }
   near(t, x, z, skip, gk = false) { let b = null, bd = 1e9; for (const p of this.sides[t]) { if (p.out || (p.gk && !gk) || skip?.includes(p) || p.leaving) continue; const d = hyp(p.x - x, p.z - z); if (d < bd) { bd = d; b = p; } } return b; }
   gk(t) { const L = this.sides[t]; return L[0].out ? this.near(t, -this.dir(t) * GX, 0) : L[0]; }
 
-  give(p, hold = 'foot') { const B = this.ball; if (this.actors.hold && (hold === 'hand' || p.gk)) this.actors.hold(p.i, hold === 'hand'); B.stop(); B.owner = p; B.hold = hold; B.dead = false; B.last = p.t; this.poss = p.t; this.want2 = null; p.hasT = this.t; if (p.task?.recv || p.task?.chase) p.task = null; for (const q of this.P) if (q.task?.chase) q.task = null; }
+  give(p, hold = 'foot') { const B = this.ball; if (this.actors.hold && (hold === 'hand' || p.gk)) this.actors.hold(p.i, hold === 'hand'); B.stop(); B.owner = p; B.hold = hold; B.dead = false; B.last = p.t; if (this.poss !== p.t) (this.won ||= [-9, -9])[p.t] = this.t; this.poss = p.t; this.want2 = null; p.hasT = this.t; if (p.task?.recv || p.task?.chase) p.task = null; for (const q of this.P) if (q.task?.chase) q.task = null; }
   control(p) { const s = p.speed; this.give(p); if (s < 1.6 && p.lock < this.t) { const r = this.act(p, 'control', { toward: this.ball }); p.lock = this.t + Math.min(0.25, r.duration); } }
   /** Gesto com contato: a bola só sai no instante do toque. */
   kick(p, name, o, fn) { const r = this.act(p, name, o); p.lock = this.t + (name === 'pass' ? r.contact + 0.08 : Math.min(r.duration, r.contact + 0.35)); p.kicking = true; this.pending = (this.pending || 0) + 1; this.at(r.contact, () => { this.pending--; p.kicking = false; const B = this.ball; if (B.owner && B.owner !== p) return; if (o.head) { this.emit('header', { x: this.sx() }); } else if (!o.hand) this.emit('kick', { power: o.power ?? 0.4, x: this.sx() }); B.last = p.t; this.restart = null; B.isOut = false; fn(); }); return r.contact; }
@@ -80,7 +84,7 @@ export class Director {
   lossChance(t) { const tot = this.held[0] + this.held[1], share = this.held[t] / tot; return clamp(0.2 + (share - this.want[t]) * 2.6, 0.03, 0.85); }
   pressure(o) { let b = 9, k = null; for (const e of this.sides[1 - o.t]) if (!e.out && !e.gk) { const d = dist(e, o); if (d < b) { b = d; k = e; } } return [b, k]; }
   *carry(o) {
-    const r = this.rand, d = this.dir(o.t), end = this.t + (o.gk ? 0.8 : 0.35 + r() * 1.1), lose = r() < this.lossChance(o.t);
+    const r = this.rand, d = this.dir(o.t), X = this.tactics[o.t], end = this.t + (o.gk ? 0.8 : (0.35 + r() * 1.1) * ({ slow: 1.45, fast: 0.65 }[X.tempo] || 1) * (X.style === 'possession' ? 0.75 : 1)), lose = r() < this.lossChance(o.t);
     while (this.ball.owner === o) {
       const [q, k] = this.pressure(o); if (lose && q < 1.35 && k.lock < this.t && this.t - o.hasT > 0.45 && !o.gk) { o.task = null; this.tackle(k, o); yield () => !this.pending; return; }
       if (this.t > end || (q < 1.3 && this.t - o.hasT > 0.3 && r() < 0.5)) { if (this.pickPass(o, lose)) { yield () => !this.pending; return; } }
@@ -88,11 +92,11 @@ export class Director {
     }
   }
   pickPass(o, lose) {
-    const r = this.rand, d = this.dir(o.t), deep = o.x * d > 9; let best = null, bs = -1e9;
+    const r = this.rand, d = this.dir(o.t), deep = o.x * d > 9, st = this.tactics[o.t].style, far = st === 'direct' ? 0.06 : st === 'possession' ? 0.36 : 0.22, fw = st === 'direct' || (st === 'counter' && this.t - (this.won?.[o.t] || -9) < 5) ? 0.42 : st === 'possession' ? 0.1 : 0.22; let best = null, bs = -1e9;
     for (const m of this.sides[o.t]) {
       if (m === o || m.out || m.leaving || m.lock > this.t + 0.3) continue; const l = dist(o, m); if (l < 2.4 || l > 17 || (m.gk && (l > 11 || o.x * d > -4))) continue; const lead = 0.45, x = clamp(m.x + m.vx * lead, -14.6, 14.6), z = clamp(m.z + m.vz * lead, -9.9, 9.9);
       let open = 9; const dx = x - o.x, dz = z - o.z, L2 = dx * dx + dz * dz || 1; for (const e of this.sides[1 - o.t]) { if (e.out || e.gk) continue; const f = clamp(((e.x - o.x) * dx + (e.z - o.z) * dz) / L2, 0.1, 1); open = Math.min(open, hyp(e.x - o.x - dx * f, e.z - o.z - dz * f)); }
-      const run = this.brain.runner?.p === m, prog = dx * d, s = Math.min(open, 2.4) * 1.5 - Math.abs(l - 6) * 0.22 + clamp(prog, -5, 6) * (deep ? -0.18 : 0.22) + (run && !deep ? 2.6 : 0) + (m === this.lastFrom ? -1.4 : 0) - (m.gk ? 1.5 : 0) + r() * 2.2; if (s > bs) { bs = s; best = { m, x, z, l, open }; }
+      const run = this.brain.runner?.p === m, prog = dx * d, s = Math.min(open, 2.4) * 1.5 - Math.abs(l - (st === 'direct' ? 9.5 : 6)) * far + clamp(prog, -5, 6) * (deep ? -0.18 : fw) + (run && !deep ? 2.6 : 0) + (m === this.lastFrom ? -1.4 : 0) - (m.gk ? 1.5 : 0) + r() * 2.2; if (s > bs) { bs = s; best = { m, x, z, l, open }; }
     }
     if (!best) return false; const { m, l, open } = best, air = l > 11.5 || (open < 0.7 && l > 7.5); let { x, z } = best; this.lastFrom = o; o.task = null;
     if (lose && Math.abs(o.z) > 5 && r() < 0.3) { const s = Math.sign(o.z); this.passTo(o, clamp(o.x + d * (2.5 + r() * 3), -14, 14), s * (BZ + 1.2), { air: false, va: 4, done: () => {} }); return true; }
@@ -155,8 +159,8 @@ export class Director {
   }
   endPlay() { const e = this.play; if (!e) return; this.play = null; this.settle(); e.done?.(); if (!this.play && !this.co && !this.over) this.resume(); }
   /** Encerra já, sem saltos: todos seguem de onde estão. */
-  abort() { const e = this.play; this.timers.length = 0; this.pending = 0; for (const p of this.P) p.kicking = false; this.co = null; if (!e) return; if (!e.settled) this.forceResult(e); this.play = null; this.settle(); e.done?.(); }
-  forceResult(e) { const { ev, t } = e, B = this.ball; if (ev.type === 'goal') { this.scored = { s: this.dir(t) }; } else if (ev.type === 'red' && e.hero) this.sendOff(e.hero); else if (ev.type === 'injury' && e.hero && !e.hero.leaving) this.sendOff(e.hero, V.limp * 1.3); if (B.inNet && ev.type !== 'goal') B.inNet = 0; if (B.stuck) B.stuck = 0; if (['foul', 'yellow', 'red', 'injury'].includes(ev.type) && !this.restart) this.setRestart('free-kick', ev.type === 'injury' ? t : 1 - t, clamp(B.x, -10, 10), clamp(B.z, -9, 9)); }
+  abort() { const e = this.play; this.cuts?.close(); this.timers.length = 0; this.pending = 0; for (const p of this.P) p.kicking = false; this.co = null; if (!e) return; if (!e.settled) this.forceResult(e); this.play = null; this.settle(); e.done?.(); }
+  forceResult(e) { const { ev, t } = e, B = this.ball; if (/^goal-off/.test(ev.kind || '')) { this.scored = null; if (e.annulled || B.inNet) { this.restart = null; this.setRestart('free-kick', 1 - t, this.dir(t) * 12.4, -1.6); } } else if (ev.type === 'goal') { this.scored = { s: this.dir(t) }; } else if (ev.type === 'red' && e.hero) this.sendOff(e.hero); else if (ev.type === 'injury' && e.hero && !e.hero.leaving) this.sendOff(e.hero, V.limp * 1.3); if (B.inNet && ev.type !== 'goal') B.inNet = 0; if (B.stuck) B.stuck = 0; if (['foul', 'yellow', 'red', 'injury'].includes(ev.type) && !this.restart) this.setRestart('free-kick', ev.type === 'injury' ? t : 1 - t, clamp(B.x, -10, 10), clamp(B.z, -9, 9)); }
   settle() { if (this.over) return; this.noChase = false; this.setPiece = 0; this.clearTasks(); this.scene = 'play'; this.cam.kind = 'play'; this.cam.p = null; for (const p of this.P) if (!p.leaving) this.stance(p, p.gk ? 'keeper' : 'play'); if (this.scored) { const loser = this.dir(0) === this.scored.s ? 1 : 0; if (this.restart?.type !== 'kickoff') this.setRestart('kickoff', loser, 0, 0); this.scored = null; } if (!this.ball.owner && !this.restart && this.ball.isOut) this.goOut(); this.ball.stuck = 0; if (!this.ball.owner && !this.ball.fl && !this.restart && !this.ball.isOut) this.ball.dead = false; }
   resume() { this.run(this.live()); }
   idle() { this.co = null; }
@@ -165,7 +169,9 @@ export class Director {
     this.abort(); this.half = half; this.over = null; this.restart = null; this.scored = null; this.held = [1, 1]; for (const p of this.P) { if (p.exit && p.leaving) { const f = p.exit; p.exit = null; f(); } p.leaving = false; p.exit = null; p.task = null; p.lock = 0; p.stance = ''; this.actors.setActive(p.i, !p.out); }
     if (lined) return this.lineup(); this.setRestart('kickoff', half === 2 ? 1 : 0, 0, 0); this.restart.whistle = true; this.kickPositions(); this.resume();
   }
-  kickPositions(spread = 0) { const B = this.ball; B.put(0, 0); B.dead = true; B.isOut = false; for (const p of this.P) { if (p.out || p.leaving) continue; if (p.t === 2) { const s = p.i === AS1 ? 1 : -1; if (p.i === REF) this.place(p, -1, -3.6, 0); else this.place(p, s * 3, s * (BZ + 0.75), s > 0 ? Math.PI : 0); this.stance(p, 'play'); continue; } const o = this.brain.kickoffSpot(p, {}), d = this.dir(p.t); this.place(p, clamp(o.x + (this.rand() - 0.5) * spread, -15.4, 15.4) + (spread && !p.gk ? d * this.rand() * spread * (o.x * d < -3 ? 1 : 0) : 0), clamp(o.z + (this.rand() - 0.5) * spread, -10, 10), d > 0 ? Math.PI / 2 : -Math.PI / 2); this.stance(p, p.gk ? 'keeper' : 'play'); } this.brain.reset(); }
+  kickPositions(spread = 0) { const B = this.ball; B.put(0, 0); B.dead = true; B.isOut = false; for (const p of this.P) { if (p.out || p.leaving) continue; if (p.i > AS2) { if (p.i === COACH || p.i === COACH2) this.coach(p); continue; } if (p.t === 2) { const s = p.i === AS1 ? 1 : -1; if (p.i === REF) this.place(p, -1, -3.6, 0); else this.place(p, s * 3, s * (BZ + 0.55), s > 0 ? Math.PI : 0); this.stance(p, 'play'); continue; } const o = this.brain.kickoffSpot(p, {}), d = this.dir(p.t); this.place(p, clamp(o.x + (this.rand() - 0.5) * spread, -15.4, 15.4) + (spread && !p.gk ? d * this.rand() * spread * (o.x * d < -3 ? 1 : 0) : 0), clamp(o.z + (this.rand() - 0.5) * spread, -10, 10), d > 0 ? Math.PI / 2 : -Math.PI / 2); this.stance(p, p.gk ? 'keeper' : 'play'); } this.brain.reset(); }
+  /** Treinador na área técnica, entre os bancos. */
+  coach(p) { this.place(p, p.i === COACH ? -2.7 : 2.7, -BZ - 1.05, 0); this.stance(p, 'play'); p.tx = p.x; p.tz = p.z; p.ts = 0; }
   lineup() { this.abort(); this.run(lineup(this), () => { this.settle(); this.resume(); }); }
   celebrate(p) { return celebrate(this, p); }
 
@@ -173,7 +179,7 @@ export class Director {
   sendOff(p, speed = V.walk * 1.35) { if (!p || p.out || p.leaving) return; p.leaving = true; if (this.ball.owner === p) { this.ball.owner = null; this.ball.roll(this.ball.x + 0.5, this.ball.z, 0.4); } const s = p.z > 0 && Math.abs(p.z) > 3 ? 1 : -1; this.stance(p, 'play'); this.task(p, clamp(p.x * 0.8, -12, 12), s * 12.1, speed, { free: false, stop: 0.2 }); p.exit = () => { p.out = true; p.leaving = false; p.task = null; this.actors.setActive(p.i, false); this.team10[p.t] = true; }; }
   /** Substituição: quem sai vira um figurante que caminha para fora; quem entra vem correndo da lateral. */
   replace(p, pid) {
-    const from = p.out ? null : { x: p.x, z: p.z, f: p.facing }; p.pid = pid; const sp = this.P.slice(SPARE).find((q) => q.out); let look = null;
+    const from = p.out ? null : { x: p.x, z: p.z, f: p.facing }; p.pid = pid; const sp = this.P.slice(SPARE, EXTRA).find((q) => q.out); let look = null;
     if (from && sp) { look = sp; sp.out = false; sp.t = 2; this.actors.setActive(sp.i, true); this.actors.place(sp.i, from.x, from.z, from.f); sp.x = from.x; sp.z = from.z; sp.leaving = true; sp.task = { x: clamp(from.x * 0.7, -10, 10), z: -12.1, speed: V.jog }; sp.exit = () => { sp.out = true; sp.leaving = false; sp.task = null; this.actors.setActive(sp.i, false); }; }
     if (this.ball.owner === p) { this.ball.owner = null; this.ball.roll(this.ball.x + 0.4, this.ball.z, 0.3); }
     p.leaving = false; p.out = false; p.exit = null; p.task = null; p.lock = 0; this.actors.setActive(p.i, true); if (!from || sp) { const x = clamp((from?.x || 0) * 0.4, -5, 5); this.actors.place(p.i, x, -11.6, 0); p.x = x; p.z = -11.6; } this.team10[p.t] = this.sides[p.t].some((q) => q.out); return look;
@@ -182,22 +188,23 @@ export class Director {
   // ---- Quadro ----
   place(p, x, z, f = 0) { this.actors.place(p.i, x, z, f); p.x = x; p.z = z; p.vx = p.vz = p.speed = 0; p.facing = f; p.task = null; p.lock = 0; p.dt = 0; }
   update(dt) { if (dt <= 0) return; const n = Math.max(1, Math.ceil(dt / STEP - 1e-6)); for (let k = 0; k < n; k++) this.step(dt / n); }
+  read() { for (const p of this.P) { if (p.out && !p.leaving) continue; const g = this.actors.get(p.i); p.x = g.x; p.z = g.z; p.vx = g.vx; p.vz = g.vz; p.facing = g.facing; p.speed = g.speed; p.busy = g.busy; } }
   step(dt) {
-    this.t += dt; const A = this.actors, B = this.ball; for (const p of this.P) { if (p.out && !p.leaving) continue; const g = A.get(p.i); p.x = g.x; p.z = g.z; p.vx = g.vx; p.vz = g.vz; p.facing = g.facing; p.speed = g.speed; p.busy = g.busy; if (p.exit && Math.abs(p.z) > 11.4) { const f = p.exit; p.exit = null; f(); } }
+    this.t += dt; const A = this.actors, B = this.ball; this.read(); for (const p of this.P) if (p.exit && Math.abs(p.z) > 11.4 && !(p.out && !p.leaving)) { const f = p.exit; p.exit = null; f(); }
     if (this.timers.length) { const L = this.timers; for (let i = 0; i < L.length; i++) if (L[i].t <= this.t + 1e-6) { const f = L[i].fn; L.splice(i--, 1); f(); if (this.timers !== L) break; } }
     this.advance(); this.brain.think(dt); this.chase(); this.steer(); A.update(dt);
-    if (B.owner) { const p = B.owner, v = B.hold === 'hand' ? A.handPoint(p.i, this.v) : A.footPoint(p.i, this.v), px = B.x, pz = B.z, far = hyp(v.x - px, v.z - pz), k = Math.min(1 - Math.exp(-dt * (B.hold === 'hand' ? 22 : 16)), (14 + p.speed) * dt / (far || 1)); B.x += (v.x - B.x) * k; B.z += (v.z - B.z) * k; B.y += ((B.hold === 'hand' ? v.y : R) - B.y) * k; B.vx = (B.x - px) / dt; B.vz = (B.z - pz) / dt; B.vy = 0; if (!p.gk) this.stance(p, 'dribble'); this.carrier = p; if (!this.restart && !this.play) this.held[p.t] += dt; const u = B.x * this.dir(p.t); if (u > 6 && this.t > this.attackT) { this.attackT = this.t + 1.05; this.emit('attack', { side: p.t ? 'away' : 'home', danger: clamp((u - 5) / 9, 0, 1), x: this.sx() }); } } else B.step(dt);
+    if (B.owner) { const p = B.owner, own = B.hold === 'hand' ? null : A.ballPoint?.(p.i, this.v), v = own || (B.hold === 'hand' ? A.handPoint(p.i, this.v) : A.footPoint(p.i, this.v)), /* own: o gesto (matada, chapéu, embaixada) tem caminho próprio para a bola, com altura */ px = B.x, pz = B.z, far = hyp(v.x - px, v.z - pz), k = Math.min(1 - Math.exp(-dt * (B.hold === 'hand' ? 22 : 16)), (14 + p.speed) * dt / (far || 1)); B.x += (v.x - B.x) * k; B.z += (v.z - B.z) * k; B.y += ((B.hold === 'hand' ? v.y : own ? Math.max(R, v.y) : R) - B.y) * k; B.vx = (B.x - px) / dt; B.vz = (B.z - pz) / dt; B.vy = 0; if (!p.gk && B.hold !== 'hand') { this.stance(p, 'dribble'); this.carrier = p; } if (!this.restart && !this.play && !this.cuts?.cur) this.held[p.t] += dt; const u = B.x * this.dir(p.t); if (u > 6 && !this.cuts?.cur && this.t > this.attackT) { this.attackT = this.t + 1.05; this.emit('attack', { side: p.t ? 'away' : 'home', danger: clamp((u - 5) / 9, 0, 1), x: this.sx() }); } } else B.step(dt);
     if (this.carrier && B.owner !== this.carrier) { if (this.carrier.stance === 'dribble') this.stance(this.carrier, 'play'); this.carrier = null; }
     this.onStep?.(dt);
   }
   /** Passa a intenção aos atores, desviando de quem está no caminho. */
   steer() {
     const P = this.P, D0 = 0.95; for (const p of P) p.ax = p.az = 0;
-    for (let i = 0; i < 23; i++) { const p = P[i]; if (p.out && !p.leaving) continue; const px = p.x + p.vx * 0.18, pz = p.z + p.vz * 0.18; for (let j = i + 1; j < 23; j++) { const q = P[j]; if (q.out && !q.leaving) continue; const dx = px - q.x - q.vx * 0.18, dz = pz - q.z - q.vz * 0.18, l2 = dx * dx + dz * dz; if (l2 > D0 * D0) continue; const l = Math.sqrt(l2) || 0.01, f = (D0 - l) / D0, w = q === this.ball.owner ? 1.6 : p === this.ball.owner ? 0.3 : 1; p.ax += dx / l * f * w; p.az += dz / l * f * w; q.ax -= dx / l * f * (2 - w); q.az -= dz / l * f * (2 - w); } }
+    for (let i = 0; i < 23; i++) { const p = P[i]; if (p.out && !p.leaving) continue; const px = p.x + p.vx * 0.18, pz = p.z + p.vz * 0.18; for (let j = i + 1; j < 23; j++) { const q = P[j]; if (q.out && !q.leaving) continue; const dx = px - q.x - q.vx * 0.18, dz = pz - q.z - q.vz * 0.18, l2 = dx * dx + dz * dz; const D1 = Math.abs(px) > 9.5 && p.t !== q.t && p !== this.ball.owner && q !== this.ball.owner && !p.gk && !q.gk ? 1.2 : D0; if (l2 > D1 * D1) continue; const l = Math.sqrt(l2) || 0.01, f = (D1 - l) / D1, w = q === this.ball.owner ? 1.6 : p === this.ball.owner ? 0.3 : 1; p.ax += dx / l * f * w; p.az += dz / l * f * w; q.ax -= dx / l * f * (2 - w); q.az -= dz / l * f * (2 - w); } }
     const A = this.actors; for (const p of P) {
       if (p.out && !p.leaving) continue; if (p.lock > this.t && !p.free) continue; const push = p.free ? 0 : Math.abs(p.ax) + Math.abs(p.az), O = this.go || (this.go = {}); O.face = p.face; O.stopAt = p.stop;
       if (p.i < 23 && !p.gk && Math.abs(p.tx) > 15.3 && Math.abs(p.tz) < 3.2) p.tx = Math.sign(p.tx) * 15.3; let dx = p.tx - p.x, dz = p.tz - p.z; const l = hyp(dx, dz), sp = l > p.stop ? p.ts : 0;
-      if (push > 0.02) { const m = sp > 0 ? Math.min(l, 2) / (l || 1) : 0; dx = dx * m + p.ax * 2.6; dz = dz * m + p.az * 2.6; O.stopAt = 0.05; O.speed = Math.max(sp, 1.7); A.goTo(p.i, p.x + dx, p.z + dz, O); } else if (sp <= 0) { A.halt(p.i); if (p.face) A.lookAt(p.i, p.face.x, p.face.z); } else { O.speed = sp; A.goTo(p.i, p.tx, p.tz, O); }
+      if (push > 0.02) { const m = sp > 0 ? Math.min(l, 2) / (l || 1) : 0; dx = dx * m + p.ax * 2.6; dz = dz * m + p.az * 2.6; O.stopAt = 0.05; O.speed = Math.max(sp, 1.7); A.goTo(p.i, p.x + dx, p.z + dz, O); } else if (sp <= 0 && p.face && p.task?.turn) { O.speed = 0.01; O.stopAt = 9; A.goTo(p.i, p.x, p.z, O); } else if (sp <= 0) { A.halt(p.i); if (p.face) A.lookAt(p.i, p.face.x, p.face.z); } else { O.speed = sp; A.goTo(p.i, p.tx, p.tz, O); }
     }
   }
   info() { return { t: +this.t.toFixed(2), play: this.play ? this.lastPlay : null, restart: this.restart?.type || null, poss: this.poss, share: +(this.held[0] / (this.held[0] + this.held[1])).toFixed(2), owner: this.ball.owner?.i ?? null }; }

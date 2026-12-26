@@ -1,0 +1,49 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Legacy FC: hora e tempo</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;font:12px system-ui,sans-serif;background:#111}#scene{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;left:8px;right:8px;bottom:8px;max-height:36%;overflow:auto;display:flex;flex-wrap:wrap;gap:4px;padding:8px;border-radius:16px;background:#101a24b8;color:#fff}body.clean #ui{display:none}
+#ui button{border:0;border-radius:9px;padding:7px 9px;background:#ffffff2b;color:#fff;font:inherit}#ui button.on{background:#1e8a6a}#ui b{width:100%;opacity:.7;font-weight:500}#log{width:100%}</style></head>
+<body><canvas id="scene"></canvas><div id="ui"><div id="log">carregando…</div></div>
+<script type="module">
+// Bancada da hora e do tempo (docs/CLIMA.md): a cena de verdade (createScene) com um estado de mentira, em qualquer porte, hora e tempo.
+// Endereço: ?lv=0..6 &o=0..3 (demais obras) &fora &hora=0..24 &tempo=clear|cloudy|drizzle|rain|storm|fog|heat &jogo &limpo &reduced &q=alta|media|baixa
+// No console: setup({ lv, o }), jogo({ lv, home, minute, kickoff, weather }), ceu({ hour, kind, wet }), ceu(null), vista('clube' | 'perto' | 'cidade' | 'tv'), lance('goal', 'penalty'), snap(), tira([...horas]).
+import { setQuality } from '../js/scene/quality.js';
+const $ = (s) => document.querySelector(s), log = (t) => { $('#log').textContent = t; }, Q = new URLSearchParams(location.search), ids = ['stadium', 'pitch', 'gym', 'medical', 'academy', 'store', 'office'];
+if (Q.get('q')) setQuality(Q.get('q'));
+const T = (id, name, short, primary, secondary, isPlayer = false) => ({ id, name, short, colors: { primary, secondary }, isPlayer, fans: 9000 });
+const NICKS = ['Muralha', 'Tranca', 'Xerife', 'Dudu', 'Biro', 'Maestro', 'Formiga', 'Canhoto', 'Tatu', 'Foguete', 'Vovô', 'Biscoito', 'Pardal', 'Magrão', 'Ninja', 'Bala', 'Pipoca', 'Luva'], FOES = ['Zé Pedra', 'Corisco', 'Batoré', 'Tião', 'Caçamba', 'Lelé', 'Pinga', 'Ratinho', 'Bozó', 'Trovão', 'Cenoura'];
+const state = window.state = { version: 1, sim: { seed: 'clima' }, season: { number: 1, round: 3, division: 2, fixtures: [] }, club: { name: 'Legacy FC', short: 'LEG', colors: { primary: '#0b7a80', secondary: '#f2c14e' }, fans: 9000, fansMood: 70 }, teams: [T('t0', 'Legacy FC', 'LEG', '#0b7a80', '#f2c14e', true), T('t1', 'União da Serra', 'UDS', '#b3262e', '#f5f1e6')], buildings: Object.fromEntries(ids.map((i) => [i, { level: 1, buildWeeksLeft: 0 }])), match: null };
+state.squad = Array.from({ length: 18 }, (_, i) => ({ id: 'p' + i, nick: NICKS[i], name: NICKS[i], pos: i === 0 || i === 17 ? 'GK' : i < 5 || i === 11 || i === 12 ? 'DEF' : i < 9 || i === 13 || i === 14 ? 'MID' : 'ATT', injuredWeeks: 0 })); state.lineup = { formation: '4-4-2', starters: state.squad.slice(0, 11).map((p) => p.id), mentality: 'balanced', captainId: 'p5' };
+const { createScene } = await import(Q.has('ensaio') ? './clima-index.js' : '../js/scene/index.js');      // ?ensaio: cópia de index.js com os encaixes (out/clima/gancho.py stage)
+const canvas = $('#scene'), scene = window.scene = await createScene(canvas, { reducedMotion: Q.has('reduced') }); const cues = window.cues = []; window.on = false;
+scene.onCue = (c) => { cues.push(c); if (cues.length > 400) cues.shift(); if (c.type === 'cutscene') window.on = c.on ? c.name : false; };
+let O = { lv: 3, o: 2, home: true, style: 0 };
+/** Maquete do clube no porte pedido. */
+window.setup = (o = {}) => { O = { ...O, ...o }; scene.setMode('club'); state.match = null; ids.forEach((i) => { state.buildings[i] = { level: i === 'stadium' ? O.lv : Math.min(3, O.o), buildWeeksLeft: 0 }; }); scene.sync(state); scene.focus(null); return O; };
+/** Partida: kickoff { day, hour, label } e weather { kind, wet, wind } como a simulação grava. */
+window.jogo = (o = {}) => { O = { ...O, ...o }; scene.setMode('club'); const m = { round: 3, homeId: O.home ? 't0' : 't1', awayId: O.home ? 't1' : 't0', isHome: O.home, half: o.half || 1, minute: o.minute ?? 30, score: [1, 1], attendance: Math.round(1000 * (o.fill ?? 0.92)), capacity: 1000, events: [{ type: 'kickoff', minute: 0 }], onPitch: state.lineup.starters.slice(), bench: [], stats: { possession: [55, 45] }, venueLevel: O.lv, venueStyle: O.style, stakes: { derby: true, decisive: null, label: 'Clássico' }, sim: { oppPlayers: FOES.map((name, i) => ({ name, pos: i ? i < 5 ? 'DEF' : i < 8 ? 'MID' : 'ATT' : 'GK' })) } };
+  if (o.kickoff) m.kickoff = o.kickoff; if (o.weather) m.weather = o.weather; ids.forEach((i) => { state.buildings[i] = { level: i === 'stadium' ? (O.home ? O.lv : 1) : Math.min(3, O.o), buildWeeksLeft: 0 }; }); state.match = m; scene.sync(state); scene.setMode('match'); return O; };
+/** Força a hora e o tempo (o mesmo que Ajustes → Tela faz); ceu(null) devolve ao automático. */
+window.ceu = (o, snap = true) => { scene.setSky?.(o, snap); scene.sync(state); scene.step(1 / 30); scene.step(1 / 30); return scene.skyInfo?.() ?? 'sem céu'; };
+const rig = () => scene.match.rig;
+/** Vistas da maquete: de longe, de perto, a cidade e a rua. */
+window.vista = (v = 'clube', o = {}) => { const R = rig(); if (v === 'clube') { scene.focus(null); for (let i = 0; i < 8; i++) scene.step(0.5); return; } const P = { perto: { x: 6, z: 8, d: 96, pitch: 0.62, yaw: 0.3 }, estadio: { x: 0, z: -3, d: 120, pitch: 0.8, yaw: 0.34 }, cidade: { x: 0, z: 40, d: 300, pitch: 0.5, yaw: 0.5 }, rua: { x: 6, z: 46, d: 70, pitch: 0.5, yaw: 0.2 }, ct: { x: 24, z: 22, d: 74, pitch: 0.6, yaw: -0.3 }, baixo: { x: 0, z: 10, d: 150, pitch: 0.3, yaw: 0.34 } }[v] || {}; Object.assign(R.des, P, o); R.mode = 'free'; Object.assign(R.cur, R.des); R.apply(0); for (let i = 0; i < 3; i++) { Object.assign(R.cur, R.des); scene.step(0.1); } };
+/** Dispara um lance e para dentro da sequência (segundos depois que ela começa). */
+window.lance = (type = 'goal', kind = 'penalty', after = 1.2, o = {}) => { window.done = false; const m = state.match, me = O.home ? 0 : 1; m.score = [1, 1]; if (type === 'goal') m.score[me]++; m.minute = 88; scene.playHighlight({ type, kind, side: me ? 'away' : 'home', minute: 88, playerId: 'p9', playerName: 'Foguete', score: m.score.slice(), text: '', ...o }).then(() => { window.done = true; }); let t = 0; while (window.on !== 'lance' && t < 30 && !window.done) { scene.step(1 / 30); t += 1 / 30; } for (let k = 0; k < Math.round(after * 30); k++) scene.step(1 / 30); return { t: +t.toFixed(2), cam: scene.debugMatch().cam, on: window.on }; };
+/** Espera o estádio de perto montar (stadium-near.js faz isso nas folgas) antes de descer a câmera. */
+window.aquece = async () => { for (let i = 0; i < 90; i++) { scene.step(1 / 30); let L = null; scene.match.group.parent.traverse((o) => { if (o.name === 'lente') L = o; }); if (!L || L.built) return i; await new Promise((r) => setTimeout(r, 60)); } return -1; };
+/** Um quadro desenhado agora, em JPEG (base64). */
+window.snap = (dt = 1 / 30, q = 0.88) => { scene.step(dt); return canvas.toDataURL('image/jpeg', q).split(',')[1]; };
+/** Tira de quadros: a mesma vista com cada céu da lista ([{ hour, kind, wet }]), lado a lado. */
+window.tira = (list, cols = list.length, w = 1680) => { const W = Math.round(w / cols), H = Math.round(W * canvas.height / canvas.width), o = document.createElement('canvas'); o.width = W * cols; o.height = H * Math.ceil(list.length / cols); const g = o.getContext('2d'); list.forEach((s, i) => { window.ceu(s); scene.step(1 / 30); const x = (i % cols) * W, y = Math.floor(i / cols) * H; g.drawImage(canvas, 0, 0, canvas.width, canvas.height, x, y, W, H); g.fillStyle = '#000a'; g.fillRect(x, y, W, 18); g.fillStyle = '#fff'; g.font = '700 12px system-ui'; g.fillText(`${s?.hour ?? ''}h ${s?.kind ?? ''}`, x + 5, y + 13); }); return o.toDataURL('image/jpeg', 0.88).split(',')[1]; };
+window.info = () => ({ ...scene.info(), sky: scene.skyInfo?.() });
+const ui = $('#ui'), head = (t) => { const b = document.createElement('b'); b.textContent = t; ui.append(b); }, btn = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { fn(); log(JSON.stringify(window.info())); }; ui.append(b); return b; };
+let H = +(Q.get('hora') ?? 15), K = Q.get('tempo') || 'clear'; const put = () => window.ceu({ hour: H, kind: K });
+head('Porte e lugar'); for (const n of [0, 1, 2, 3, 4, 5, 6]) btn('porte ' + n, () => (state.match ? window.jogo({ lv: n }) : window.setup({ lv: n }))); btn('clube', () => window.setup()); btn('jogo em casa', () => window.jogo({ home: true })); btn('jogo fora', () => window.jogo({ home: false }));
+head('Hora'); for (const h of [6, 8, 10, 12, 15, 17, 18, 18.5, 19, 20, 22, 2]) btn(h + 'h', () => { H = h; put(); }); btn('automática', () => window.ceu(null));
+head('Tempo'); for (const [k, t] of [['clear', 'céu limpo'], ['cloudy', 'nublado'], ['drizzle', 'chuva fina'], ['rain', 'chuva forte'], ['storm', 'temporal'], ['fog', 'neblina'], ['heat', 'calorão']]) btn(t, () => { K = k; put(); });
+head('Vista'); for (const v of ['clube', 'perto', 'estadio', 'ct', 'rua', 'cidade', 'baixo']) btn(v, () => window.vista(v)); for (const [t, k] of [['goal', 'penalty'], ['goal', 'free-kick'], ['goal', 'header']]) btn(`${t}: ${k}`, () => window.lance(t, k)); btn('esconder painel', () => document.body.classList.add('clean'));
+const wide = innerWidth > innerHeight; scene.setInsets({ top: Q.has('limpo') ? 0 : wide ? 66 : 106, bottom: Q.has('limpo') ? 0 : wide ? 40 : 106 });
+if (Q.has('limpo')) document.body.classList.add('clean');
+O.lv = +(Q.get('lv') ?? 3); O.o = +(Q.get('o') ?? 2); O.home = !Q.has('fora'); if (Q.has('jogo')) window.jogo(); else window.setup(); if (Q.has('hora') || Q.has('tempo')) put(); window.ready = true; log('pronto');
+</script></body></html>

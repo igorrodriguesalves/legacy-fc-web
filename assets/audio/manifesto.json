@@ -1,0 +1,60 @@
+{
+  "leia": "Vagas de gravação. Explicação e exemplos em docs/AUDIO.md, seção 'Gravações que melhoram o jogo'. Vaga vazia usa o som sintetizado.",
+  "vagas": {
+    "estadio-cama": [
+      {"arquivo": "torcida-laco.mp3", "origem": "freesound-cc0", "inicio": 0.25, "fim": 13.86617, "emenda": 0, "peso": 2},
+      {"arquivo": "estadio-fundo.mp3", "origem": "mixkit", "emenda": 2}
+    ],
+    "gol": [
+      {"arquivo": "mineirao-comemoracao.mp3", "origem": "freesound-cc0", "peso": 3},
+      {"arquivo": "gol-festa.mp3", "origem": "freesound-cc0"},
+      {"arquivo": "gol-multidao.mp3", "origem": "mixkit"}
+    ],
+    "estadio-cama-pequeno": [],
+    "gol-pequeno": [
+      {"arquivo": "gol-turma.mp3", "origem": "mixkit"},
+      {"arquivo": "gol-turma-2.mp3", "origem": "mixkit"}
+    ],
+    "vaia": [],
+    "vaia-pequena": [],
+    "quase-gol": [],
+    "quase-gol-pequeno": [],
+    "bafo": [{"arquivo": "bafo.mp3", "origem": "mixkit"}],
+    "aplauso": [
+      {"arquivo": "aplauso.mp3", "origem": "mixkit"},
+      {"arquivo": "aplauso-2.mp3", "origem": "mixkit"}
+    ],
+    "aplauso-pequeno": [{"arquivo": "aplauso-poucos.mp3", "origem": "mixkit"}],
+    "risada": [{"arquivo": "risada.mp3", "origem": "mixkit"}],
+    "bateria": [{"arquivo": "bateria.mp3", "origem": "freesound-cc0", "inicio": 0.4101, "fim": 14.1544, "emenda": 0.03}],
+    "bateria-cheia": [{"arquivo": "bateria-cheia.mp3", "origem": "freesound-cc0", "ganho": 2.5, "inicio": 0.4135, "fim": 14.1578, "emenda": 0.03}],
+    "rojao": [],
+    "bomba": [],
+    "apito": [],
+    "apito-longo": [],
+    "passe": [{"arquivo": "passe.mp3", "origem": "mixkit", "ganho": 2.5}],
+    "chute": [
+      {"arquivo": "chute-1.mp3", "origem": "mixkit", "ganho": 3},
+      {"arquivo": "chute-2.mp3", "origem": "mixkit", "ganho": 3}
+    ],
+    "defesa": [],
+    "trave": [],
+    "rede": [],
+    "bola-murcha": [{"arquivo": "bola-murcha.mp3", "origem": "mixkit"}],
+    "caixa": [],
+    "sala": [{"arquivo": "coletiva.mp3", "origem": "mixkit", "emenda": 1.5}],
+    "conversa": [{"arquivo": "conversa.mp3", "origem": "mixkit", "emenda": 1.5}],
+    "toque": [],
+    "aba": [],
+    "abrir": [],
+    "fechar": [],
+    "ligar": [],
+    "desligar": [],
+    "escolher": [],
+    "deslizar": [],
+    "confirmar": [],
+    "negar": [],
+    "erro": [],
+    "aviso": []
+  }
+}

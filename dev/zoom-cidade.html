@@ -1,0 +1,43 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Legacy FC: zoom na cidade</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;font:12px system-ui,sans-serif}#scene{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;left:8px;right:8px;bottom:8px;display:flex;flex-wrap:wrap;gap:4px;padding:8px;border-radius:16px;background:#101a24b8;color:#fff}body.clean #ui{display:none}#ui button{border:0;border-radius:9px;padding:7px 9px;background:#ffffff2b;color:#fff;font:inherit}#log{width:100%;white-space:pre-wrap}</style></head>
+<body><canvas id="scene"></canvas><div id="ui"><div id="log">carregando…</div></div>
+<script type="module">
+// Bancada do zoom na cidade: a câmera daqui obedece aos mesmos limites do jogo (camera.js). O laço fica parado; cada botão desenha um quadro.
+import { createScene } from '../js/scene/index.js';
+const ids = ['stadium', 'pitch', 'gym', 'medical', 'academy', 'store', 'office'], $ = (s) => document.querySelector(s), log = (t) => { $('#log').textContent = t; };
+const T = (id, name, short, primary, secondary, isPlayer = false) => ({ id, name, short, colors: { primary, secondary }, atk: 30, mid: 30, def: 30, fans: 200, isPlayer });
+const FANS = [120, 900, 5000, 18000, 50000, 80000], TOP = [420, 4000, 14000, 44000, 86000, 108000];
+const state = window.state = { version: 1, club: { name: 'Legacy FC', short: 'LEG', colors: { primary: '#0b7a80', secondary: '#f2c14e' }, fans: 120, fansMood: 60 }, teams: [T('t0', 'Legacy FC', 'LEG', '#0b7a80', '#f2c14e', true), T('t1', 'União da Serra', 'UDS', '#b3262e', '#f5f1e6')], buildings: Object.fromEntries(ids.map((i) => [i, { level: 0, buildWeeksLeft: 0 }])), ventures: {}, members: { clubs: 0 }, sponsors: null, match: null };
+state.squad = Array.from({ length: 18 }, (_, i) => ({ id: 'p' + i, nick: 'J' + i, pos: i === 0 || i === 17 ? 'GK' : i < 5 || i === 11 || i === 12 ? 'DEF' : i < 9 || i === 13 || i === 14 ? 'MID' : 'ATT', injuredWeeks: 0 })); state.lineup = { formation: '4-4-2', starters: state.squad.slice(0, 11).map((p) => p.id), mentality: 'balanced' };
+const reducedMotion = /[?&]reduzido/.test(location.search), scene = window.scene = await createScene($('#scene'), { reducedMotion }), rig = window.rig = scene.match.rig;
+await import('../js/scene/city.js'); await new Promise((r) => setTimeout(r, 80));   // a cena carrega a cidade em separado
+const cityGroup = window.cityGroup = () => { let w = scene.match.atmo?.group; while (w?.parent) w = w.parent; return w?.getObjectByName('city'); };
+window.cityStats = () => cityGroup()?.userData.stats;
+/** Só a cidade: chamadas e triângulos do que está visível agora (o resto da cena não entra na conta). */
+window.cityCost = () => { let calls = 0, tris = 0; const by = {}; cityGroup().traverseVisible((o) => { if (!o.isMesh || !o.geometry || o.name === 'city-sky') return; const g = o.geometry, n = (g.index ? Math.min(g.index.count, g.drawRange.count) : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : g.isInstancedBufferGeometry ? g.instanceCount : 1); if (!n) return; calls++; tris += n; by[o.name || '?'] = (by[o.name || '?'] || 0) + Math.round(n); }); return { calls, tris: Math.round(tris), by }; };
+const sync = window.syncState = () => { scene.sync(state); };
+window.setLevel = (n, fans = FANS[n]) => { ids.forEach((i) => { state.buildings[i].level = i === 'stadium' ? n : Math.min(3, n); }); state.club.fans = state.teams[0].fans = fans; sync(); };
+window.full = () => { state.club.fans = state.teams[0].fans = TOP[state.buildings.stadium.level]; sync(); };
+window.startMatch = (level = state.buildings.stadium.level, isHome = true) => { state.teams[1].fans = FANS[level]; state.match = { round: (state.match?.round || 0) + 1, homeId: isHome ? 't0' : 't1', awayId: isHome ? 't1' : 't0', isHome, half: 1, minute: 0, score: [0, 0], attendance: 800, capacity: 1000, venueLevel: level, venueStyle: 0, events: [], onPitch: state.lineup.starters.slice(), bench: [], stats: { possession: [55, 45] } }; scene.sync(state); scene.setMode('match'); };
+window.endMatch = () => { scene.setMode('club'); state.match = null; sync(); };
+window.allVentures = (l) => { for (const id of ['bar', 'downtown', 'museum', 'mall', 'hotel']) state.ventures[id] = { level: l, buildWeeksLeft: 0 }; sync(); };
+/** Quadro parado: o detalhe de perto é montado aos poucos; aqui ele é levado até o fim antes do desenho. */
+window.settle = (n = 1) => { for (let i = 0; i < n; i++) scene.step(0.04); cityGroup()?.userData.settle?.(); scene.step(0.04); };
+/** Espera os atores da rua carregarem (só na primeira aproximação). */
+window.peopleReady = async () => { for (let i = 0; i < 300 && !cityGroup()?.userData.near.folk.ready; i++) await new Promise((r) => setTimeout(r, 200)); return !!cityGroup()?.userData.near.folk.ready; };
+window.redraw = () => scene.step(0.001);
+/** Vista geral, do jeito que o jogo abre. */
+window.wide = (bottom = 0) => { rig.enabled = true; scene.setInsets({ top: bottom ? 60 : 0, bottom: innerHeight * bottom }); scene.focus(null); rig.snap(); settle(); };
+/** Zoom do jogador: alvo (x, z) e distância d, com os limites de camera.js. d = 0: o mais perto que o jogo deixa. */
+window.zoom = (x, z, d = 0) => { rig.enabled = true; scene.focus(null); rig.snap(); rig.free1(); Object.assign(rig.des, { x, z, d }); rig.limit(); Object.assign(rig.des, { x, z }); rig.limit(); rig.snap(); settle(); return [rig.cur.x, rig.cur.z, rig.cur.d].map((v) => +v.toFixed(1)); };
+/** Câmera livre, para conferir costura e modelo de um ângulo que o jogo não dá. */
+window.free = (o) => { rig.enabled = false; Object.assign(rig.des, { yaw: 0.34, pitch: 0.88, fov: 24 }, o); rig.snap(); const f = rig.update; rig.update = function (dt) { this.snap(); this.apply(dt); }; settle(); rig.update = f; };
+const SPOTS = window.SPOTS = { portao: [8, 51], 'frente-esq': [-41, 51], 'frente-dir': [41, 51], 'lado-dir': [41, 0], 'lado-esq': [-41, -8], fundo: [6, -51], 'fundo-esq': [-34, -51], 'fundo-dir': [41, -51] };
+const btn = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { fn(); report(); }; $('#ui').append(b); };
+const report = () => { const c = cityCost(), s = cityStats(); log(`porte ${s?.level} · reconstrução ${s?.ms} ms · cidade: ${c.calls} chamadas, ${(c.tris / 1000).toFixed(1)} mil triângulos\n${JSON.stringify(c.by)}`); };
+for (let i = 0; i < 6; i++) btn('porte ' + i, () => { setLevel(i); settle(); }); btn('torcida cheia', () => { full(); settle(); }); btn('geral', () => wide()); for (const k in SPOTS) btn(k, () => zoom(...SPOTS[k])); btn('negócios', () => { allVentures(2); settle(); });
+btn('andar 1 s', () => scene.step(1)); btn('partida', () => { startMatch(); scene.step(1); }); btn('clube', () => { endMatch(); settle(); });
+btn('ao vivo', () => { let t = performance.now(); (function f(n) { scene.step(Math.min(0.1, (n - t) / 1000)); t = n; requestAnimationFrame(f); })(t); });
+setLevel(0); scene.step(0.04); if (/clean/.test(location.hash)) document.body.classList.add('clean'); report(); window.ready = true;
+</script></body></html>

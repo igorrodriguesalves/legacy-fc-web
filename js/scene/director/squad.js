@@ -27,4 +27,5 @@ export function mySlots(state) {
   if (sim?.length === 11) { const n = { DEF: 0, MID: 0, ATT: 0 }; sim.forEach((s) => { if (n[s.pos] !== undefined) n[s.pos]++; }); const key = `${n.DEF}-${n.MID}-${n.ATT}`, T = FORM[key] ? slotsFor(key) : S; return sim.map((s, i) => ({ slot: T[i], pid: s.id && m.onPitch.includes(s.id) ? s.id : null })); }
   const ids = m?.onPitch; return S.map((slot, i) => ({ slot, pid: ids ? ids[i] ?? null : `#${i}` }));
 }
-export const numberOf = (state, pid) => { const i = state.squad?.findIndex((p) => p.id === pid) ?? -1; return i >= 0 ? i + 1 : 0; };
+/** Número da camisa: o da memória do clube (state.legacy.shirts, fixo enquanto o jogador está no elenco); em save sem ela, a ordem do elenco. */
+export const numberOf = (state, pid) => { const n = state.legacy?.shirts?.[pid]; if (n > 0) return n; const i = state.squad?.findIndex((p) => p.id === pid) ?? -1; return i >= 0 ? i + 1 : 0; };

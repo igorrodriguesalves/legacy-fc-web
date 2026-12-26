@@ -1,0 +1,6 @@
+# O jogo não deve aparecer em buscadores. Quem garante isso é a etiqueta "noindex" das páginas, e o robô
+# precisa conseguir abrir a página para ler a etiqueta: por isso aqui não há "Disallow: /".
+User-agent: *
+Disallow: /assets/
+Disallow: /js/
+Disallow: /css/

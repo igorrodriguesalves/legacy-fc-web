@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Legacy FC: estúdio de filmagem</title>
+<base href="../">
+<style>body.so-cena #ui{display:none}</style>
+<script>
+// Relógio do estúdio: troca o tempo do navegador por um tempo que só anda quando tools/filmar.py manda (1/30 s por quadro).
+// setTimeout, setInterval, requestAnimationFrame, performance.now, Date e as animações de CSS seguem todos o mesmo ponteiro;
+// por isso o 3D e a interface andam juntos, mesmo que cada quadro leve um segundo de máquina para sair.
+(() => {
+  const real = { raf: window.requestAnimationFrame.bind(window), st: window.setTimeout.bind(window), Date };
+  const R = window.Relogio = { t: 1000, cego: true, real, erros: [] };
+  let seq = 1, rafs = [], pronto = null; const fila = new Map(), base = Date.UTC(2026, 11, 25, 18, 0, 0);
+  const canal = new MessageChannel(); canal.port1.onmessage = () => { const f = pronto; pronto = null; f?.(); };
+  /** Uma volta do laço de eventos: deixa promessas e avisos do navegador correrem. */
+  const volta = R.volta = () => new Promise((ok) => { pronto = ok; canal.port2.postMessage(0); });
+  window.setTimeout = (fn, ms = 0, ...a) => { const id = seq++; fila.set(id, { at: R.t + Math.max(0, +ms || 0), fn, a, id }); return id; };
+  window.setInterval = (fn, ms = 0, ...a) => { const id = seq++, cada = Math.max(4, +ms || 0); fila.set(id, { at: R.t + cada, fn, a, id, cada }); return id; };
+  window.clearTimeout = window.clearInterval = (id) => { fila.delete(id); };
+  window.requestAnimationFrame = (fn) => { const id = seq++; rafs.push({ id, fn }); return id; };
+  window.cancelAnimationFrame = (id) => { rafs = rafs.filter((r) => r.id !== id); };
+  performance.now = () => R.t;
+  window.Date = class extends real.Date { constructor(...a) { if (a.length) super(...a); else super(base + R.t); } static now() { return base + R.t; } };
+  let s = 20261225; Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; R.semente = (n) => { s = n; };
+  try { delete window.AudioContext; delete window.webkitAudioContext; } catch { /* segue com som mudo */ }
+
+  // Passo cego: a cena calcula tudo, mas não pinta a tela. As sombras (outro framebuffer) continuam valendo.
+  const G = window.WebGL2RenderingContext?.prototype; if (G) { let tela = true; const bind = G.bindFramebuffer; G.bindFramebuffer = function (alvo, fb) { if (alvo !== this.READ_FRAMEBUFFER) tela = !fb; return bind.call(this, alvo, fb); }; for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'drawRangeElements']) { const f = G[n]; G[n] = function (...a) { if (!(R.cego && tela)) return f.apply(this, a); }; } }
+
+  // Animações e transições de CSS no mesmo ponteiro.
+  const css = new WeakMap();
+  function estilos() { for (const a of document.getAnimations()) { let e = css.get(a); if (!e) { e = { t0: R.t }; css.set(a, e); try { a.pause(); } catch { continue; } } const T = (R.t - e.t0) * (a.playbackRate || 1), fim = a.effect?.getComputedTiming().endTime; try { if (Number.isFinite(+fim) && T >= +fim) a.finish(); else a.currentTime = T; } catch { /* já saiu */ } } }
+
+  /** Anda `ms`: primeiro os relógios vencidos, em ordem; depois o CSS; por fim o quadro. Se `foto`, devolve o canvas em JPEG logo depois de pintado. */
+  R.quadro = async (ms, { cego = false, foto = null } = {}) => {
+    const alvo = R.t + ms; for (let n = 0; n < 400; n++) { let p = null; for (const q of fila.values()) if (q.at <= alvo + 1e-6 && (!p || q.at < p.at || (q.at === p.at && q.id < p.id))) p = q; if (!p) break; R.t = Math.max(R.t, p.at); if (p.cada) p.at += p.cada; else fila.delete(p.id); try { p.fn(...p.a); } catch (e) { R.erros.push(String(e?.stack || e)); console.error(e); } await volta(); }
+    R.t = alvo; await volta(); estilos(); R.cego = cego; const L = rafs; rafs = []; for (const r of L) try { r.fn(R.t); } catch (e) { R.erros.push(String(e?.stack || e)); console.error(e); }
+    const c = foto && document.getElementById('scene'), img = c ? c.toDataURL('image/jpeg', foto) : null; R.cego = true; return img;
+  };
+  /** Anda sem pintar, para posicionar a próxima tomada. */
+  R.pular = async (seg) => { for (let i = Math.round(seg * 30); i > 0; i--) await R.quadro(1000 / 30, { cego: true }); };
+  R.ate = async (cond, max = 30) => { for (let i = 0; i < max * 30; i++) { if (cond()) return true; await R.quadro(1000 / 30, { cego: true }); } return !!cond(); };
+})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+</head>
+<body><div class="backdrop" aria-hidden="true"></div><canvas id="scene"></canvas><div id="ui"></div>
+<script type="module">
+// Estúdio: monta o jogo de verdade (simulação, cena e, quando a tomada pede, a interface inteira) num estado preparado e segue o roteiro de cada clipe.
+// Quem filma é tools/filmar.py. Aqui ficam o estado, os lances encomendados e as tomadas.
+const R = window.Relogio, dorme = (ms) => new Promise((r) => R.real.st(r, ms));
+// As mesmas folhas de estilo do jogo, na ordem do index.html.
+const pagina = await (await fetch('index.html')).text(); for (const m of pagina.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)) await new Promise((ok) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = m[1]; l.onload = l.onerror = ok; document.head.append(l); });
+const raiz = document.baseURI;
+const sim = await import(raiz + 'js/sim/index.js'), { createScene } = await import(raiz + 'js/scene/index.js'), { save } = await import(raiz + 'js/save.js');
+const { shot, fans } = await import(raiz + 'js/scene/director/shots.js');
+const canvas = document.getElementById('scene'), ui = document.getElementById('ui');
+
+const E = window.Estudio = { sim, scene: null, shell: null, state: null, roteiro: [], legendas: [], n: 0, cortes: [] };
+/** Lances encomendados: a tela da partida pede o próximo à simulação e recebe o do roteiro, aplicado ao estado como a simulação faria. */
+function lance(state) {
+  if (!E.roteiro.length) return null; const m = state.match, q = E.roteiro.shift(), mine = (q.side === 'home') === (m.isHome !== false), pos = q.pos || 'ATT';
+  const p = q.side && mine ? m.sim.slots.filter((s) => s.pos === pos).map((s) => sim.playerById(state, s.id)).filter(Boolean)[q.quem || 0] : null, o = q.side && !mine ? m.sim.oppPlayers.filter((x) => x.pos === pos)[q.quem || 0] : null;
+  if (q.type === 'goal') m.score[q.side === 'home' ? 0 : 1]++; const i = q.side === 'away' ? 1 : 0; if (/goal|save|miss/.test(q.type)) { m.stats.shots[i]++; if (q.type !== 'miss') m.stats.onTarget[i]++; } m.minute = q.minute; if (q.half) m.half = q.half;
+  const nome = p ? p.nick || p.name : o?.name || '', time = q.side ? sim.teamById(state, q.side === 'home' ? m.homeId : m.awayId).name : '', ev = { type: q.type, kind: q.kind || null, side: q.side || null, minute: q.minute, playerId: p?.id || null, playerName: nome, score: m.score.slice(), text: (q.text || '').replace('{p}', nome).replace('{t}', time) };
+  if (q.incident) ev.incident = { minute: q.minute, side: q.side || null, favors: null, stops: 60, text: ev.text, call: null, decision: null, ...q.incident }; if (q.style) ev.style = q.style; m.events.push(ev); return ev;
+}
+
+const CLIMA = { organized: 1, band: 3, flares: true, mosaic: false, protest: false, tension: 0.4, closedDoors: false, awayFans: true };
+/** Jogo novo, já com as obras no nível pedido, os contratos de patrocínio assinados pela própria simulação e algumas rodadas nas costas. */
+function estado({ nivel = 4, obras = 3, torcida = 60000, rodadas = 5, semente = 7 } = {}) {
+  const st = sim.newGame({ clubName: 'Legacy FC', shortName: 'LEG', colors: { primary: '#0b7a80', secondary: '#f2c14e' }, seed: semente }); for (const id of Object.keys(st.buildings)) st.buildings[id] = { ...st.buildings[id], level: id === 'stadium' ? nivel : obras, buildWeeksLeft: 0 };
+  Object.assign(st.club, { money: 9e6, fans: torcida, fansMood: 88 }); const livre = () => { for (let i = 0; i < 6 && st.pendingEvent; i++) sim.resolveEvent(st, 0); if (sim.lineupIssues(st).length) sim.autoLineup(st); };
+  for (let i = 0; i < rodadas; i++) { livre(); for (const o of sim.sponsorOffers(st)) sim.acceptSponsor(st, o.id); sim.quickSim(st); } for (let i = 0; i < 4 && !sim.nextFixture(st)?.isHome; i++) { livre(); sim.quickSim(st); } livre();
+  for (const p of st.squad) { p.energy = Math.max(p.energy, 80); } Object.assign(st.club, { fans: torcida, fansMood: 88, money: 2.4e6 }); return st;
+}
+/** Partida em casa, começando ou já rolando no minuto pedido. */
+function partida(st, { minuto = 0, placar = [0, 0], clima = CLIMA, lotacao = 0.93, half = 1 } = {}) {
+  const r = sim.startMatch(st); if (!r.ok) throw new Error('partida: ' + r.reason); const m = st.match; m.attendance = Math.round(m.capacity * lotacao); m.atmosphere = { ...(m.atmosphere || {}), ...clima }; if (st.supporters) Object.assign(st.supporters, { band: clima.band });
+  m.events = []; if (minuto) { m.events.push({ type: 'kickoff', kind: null, side: null, minute: 0, playerId: null, playerName: '', text: 'Bola rolando!', score: [0, 0] }); m.minute = minuto; m.half = half; m.sim.possession = Math.floor(minuto / 1.5); m.sim.stage = 'play'; m.score = placar.slice(); const conta = [0, 0]; placar.forEach((n, i) => { for (let k = 0; k < n; k++) { conta[i]++; const x = i === 0 ? sim.playerById(st, m.sim.slots.filter((q) => q.pos === 'ATT')[k % 2]?.id) : null; m.events.push({ type: 'goal', kind: 'header', side: i ? 'away' : 'home', minute: Math.round(minuto * (0.3 + 0.3 * i + 0.1 * k)), playerId: x?.id || null, playerName: x?.nick || m.sim.oppPlayers.filter((q) => q.pos === 'ATT')[k % 2].name, text: 'Gol do ' + (i ? 'visitante' : 'Legacy FC') + '.', score: conta.slice() }); } }); m.stats = { shots: [4, 3], onTarget: [2, 1], possession: [54, 46] }; } return m;
+}
+async function espera(cond, oque, max = 60) { for (let i = 0; i < max * 20; i++) { if (cond()) return; await R.quadro(1000 / 30, { cego: true }); await dorme(20); } throw new Error('não ficou pronto: ' + oque); }
+/** Abre a cena; com `interface`, sobe também o jogo inteiro. */
+async function abrir(st, comInterface) {
+  E.state = window.state = st; document.body.classList.toggle('so-cena', !comInterface); let cena = null, erro = null; createScene(canvas, { reducedMotion: false }).then((c) => { cena = c; }, (e) => { erro = e; }); await espera(() => cena || erro, 'cena'); if (erro) throw erro; E.scene = window.scene = cena; await cena.match?.atmo?.loading;
+  if (comInterface) { const { createShell } = await import(raiz + 'js/ui/shell.js'), { applyClubColors } = await import(raiz + 'js/ui/kit.js'); applyClubColors(st.club.colors); E.shell = createShell({ ui, sim: { ...sim, stepMatch: lance }, scene: cena, save, onNewGame() {}, onImport() {} }); E.shell.start(st); }
+  else { cena.onCue = (c) => { E.cues?.push({ ...c, t: E.n / 30 }); }; cena.sync(st); if (st.match) cena.setMode('match'); }
+  await espera(() => cena.getLife?.(), 'cotidiano', 20).catch(() => {}); await espera(() => document.fonts.status === 'loaded', 'letras', 5).catch(() => {}); for (let i = 0; i < 12; i++) { await dorme(120); await R.quadro(1000 / 30, { cego: true }); }
+}
+/** Toque de verdade num botão da interface. */
+async function toque(sel) { await espera(() => document.querySelector(sel), sel, 10); document.querySelector(sel).click(); await R.quadro(1000 / 30, { cego: true }); }
+const voltarAoJogo = async () => { await toque('[data-act=resume]'); };
+const cam = () => { try { return E.scene.debugMatch().cam; } catch { return ''; } }, emCena = () => !!E.scene.match.cuts?.cur || !!E.scene.match.replay?.on;
+
+// ---------- Câmera livre das tomadas de torcida e de cidade ----------
+/** Vista presa na arquibancada: mesmo plano da bancada dev/eventos.html, parado ou com deriva leve. */
+function vista(nome, side = 'home') {
+  const M = E.scene.match, crowd = M.atmo, alto = innerHeight > innerWidth, k = alto ? 0.62 : 1, F = (main) => { const f = crowd.stage('front', { side, main }), s = Math.sin(f.facing), c = Math.cos(f.facing); return { x: f.x, z: f.z, n: [s, c], u: [c, -s], y: f.y, width: f.width }; }, f = F(false);
+  const V = { setor: () => fans(f, { d: 15, h: f.y + 3.2, w: 6.4 * k, t: 3.9, y: f.y + 2.3, move: { w: -0.05, az: 0.05 } }), bateria: () => fans(f, { d: 9, h: f.y + 2.2, w: 3.6 * k, t: 2.1, y: f.y + 1.1, az: 0.3, move: { az: -0.05 } }), perto: () => fans(f, { a: Math.min(2.4, f.width * 0.25), d: 9, h: f.y + 2, w: 2.6 * k, t: 2, y: f.y + 1.6, move: { az: 0.05 } }), centro: () => fans(F(true), { d: 17, h: 3, w: 8 * k, t: 4.4, y: 3.4, move: { w: -0.05 } }), geral: () => shot('geral', { at: { x: -4, z: -5 }, from: { x: 15, y: 19, z: 25 }, free: true, w: 17 * k, t: 11, y: 1, clip: 0.1, sway: 0 }) }[nome]();
+  M.D.suspend(); V.p = null; M.D.cam.kind = 'shot'; M.D.cam.shot = V;
+}
+/** Leva a câmera da maquete de uma vista a outra, com o tempo do clipe. */
+function voo(de, para, seg) {
+  const rig = E.scene.match.rig, t0 = R.t, s = (x) => x * x * (3 - 2 * x), g = { ...rig.des, ...de }, k = { ...g, ...para }, u0 = rig.update; rig.enabled = false; rig.update = function (dt) { const u = s(Math.min(1, (R.t - t0) / 1000 / seg)); for (const c of ['x', 'y', 'z', 'yaw', 'pitch', 'fov']) this.des[c] = g[c] + (k[c] - g[c]) * u; this.des.d = g.d * Math.pow(k.d / g.d, u); this.des.near = 0; this.snap(); this.apply(dt); }; return () => { rig.update = u0; rig.enabled = true; };
+}
+
+/** Uma obra vista de perto num dia comum, com o elenco de verdade: três jogadores machucados, treino técnico. */
+async function rotina(obra) { const st = estado({ nivel: 3, torcida: 16000 }); st.training = { ...st.training, focus: 'technical', intensity: 'normal' }; st.squad.forEach((p, i) => { p.injuredWeeks = [0, 0, 0, 0, 4, 0, 0, 2, 0, 0, 0, 1][i] || 0; }); if (sim.lineupIssues(st).length) sim.autoLineup(st); await abrir(st, false); E.scene.setInsets({}); E.scene.focus(obra); await R.pular(3); }
+
+// ---------- Os clipes ----------
+// pagina: a captura é da página inteira (interface por cima); sem isso, só o canvas. cortes: [segundo, função]. dura: segundos, ou até `fim()` devolver true.
+const TOMADAS = {
+  '1-entrada': {
+    pagina: true, dura: 16, legenda: 'Entrada dos times',
+    async preparar() { const st = estado({ nivel: 3, torcida: 16000 }); partida(st); E.roteiro = [{ type: 'kickoff', minute: 0, text: 'Bola rolando!' }, { type: 'foul', kind: 'midfield-clash', side: 'away', pos: 'MID', minute: 40, text: '{p} chega junto no meio.' }]; await abrir(st, true); await voltarAoJogo(); await R.ate(emCena, 6); await R.pular(0.4); },
+    fim: () => E.n > 60 && !emCena() && (E.depois = (E.depois || 0) + 1) > 75,
+  },
+  '2-jogo-corrido': {
+    pagina: true, dura: 24, legenda: 'Jogo corrido',
+    async preparar() { const st = estado({ nivel: 4 }); partida(st, { minuto: 13 }); E.roteiro = [{ type: 'foul', kind: 'midfield-clash', side: 'away', pos: 'MID', minute: 44, text: 'Dividida forte no meio: falta de {p}.' }, { type: 'save', kind: 'power-shot', side: 'home', pos: 'ATT', minute: 45, text: '{p} solta a bomba e o goleiro espalma!' }, { type: 'miss', kind: 'over', side: 'away', minute: 90, text: '' }]; await abrir(st, true); await voltarAoJogo(); await R.pular(1.2); },
+    cortes: [[4, () => innerWidth < 600 && E.shell.ctx.setPanel('peek')]],
+    fim: () => E.roteiro.length <= 1 && !E.scene.match.cur && (E.depois = (E.depois || 0) + 1) > 45,
+  },
+  '3-gol': {
+    pagina: true, dura: 34, legenda: 'Gol, comemoração e replay',
+    async preparar() { const st = estado({ nivel: 4 }); partida(st, { minuto: 62, placar: [1, 1], half: 2 }); E.roteiro = [{ type: 'goal', kind: 'area-finish', side: 'home', pos: 'ATT', minute: 64, text: 'Gol do {t}! {p} recebe na área e não perdoa.' }, { type: 'foul', kind: 'niggly', side: 'away', pos: 'MID', minute: 90, text: '' }]; await abrir(st, true); await voltarAoJogo(); if (innerWidth < 600) E.shell.ctx.setPanel('peek'); await R.pular(0.9); },
+    async armar() { if (innerWidth < 600) { await R.ate(() => E.scene.match.D.cam.kind === 'box' || E.scene.match.D.shot, 14); } },
+    fim: () => E.n > 120 && !E.scene.match.cur && (E.depois = (E.depois || 0) + 1) > 40,
+  },
+  '4a-cartao-atendimento-troca': {
+    pagina: true, dura: 46, legenda: 'Cartão amarelo',
+    async preparar() { const st = estado({ nivel: 4 }); partida(st, { minuto: 57, half: 2 }); E.roteiro = [{ type: 'yellow', kind: 'hard-foul', side: 'away', pos: 'MID', minute: 58, text: '{p} chega atrasado e leva o amarelo.' }]; await abrir(st, true); await voltarAoJogo(); E.roteiro.push({ type: 'injury', kind: 'ankle', side: 'away', pos: 'ATT', minute: 59, text: '{p} sente o tornozelo e pede atendimento.' }, { type: 'foul', kind: 'late', side: 'away', pos: 'MID', minute: 90, text: '' }); },
+    passo() { // corta a construção das jogadas e costura só o que interessa: a cena e o instante antes dela
+      const f = E.fase || 0, nome = E.scene.match.cuts?.cur?.name; if (f === 0 && nome === 'card') E.fase = 1; if (f === 1 && nome !== 'card') { E.fase = 2; return async () => { await R.ate(() => E.scene.match.cuts?.cur?.name === 'injury' || E.scene.match.D.P.some((p) => p.i < 22 && p.low), 30); E.legenda('Atendimento'); E.fase = 3; }; }
+      if (f === 3 && nome === 'injury') E.fase = 4; if (f === 4 && nome !== 'injury') { E.fase = 5; return async () => { await R.ate(() => !E.scene.match.cur, 10); await R.pular(0.3); const { ctx } = E.shell, st = ctx.state, m = st.match, sai = m.onPitch.map((id) => sim.playerById(st, id)).filter((p) => p.pos === 'ATT')[0], entra = m.bench.map((id) => sim.playerById(st, id)).filter((p) => p.pos === 'ATT')[0] || sim.playerById(st, m.bench[0]), q = (p) => ({ id: p.id, name: p.nick || p.name, number: st.squad.findIndex((x) => x.id === p.id) + 1 }); sim.substitute(st, sai.id, entra.id); ctx.commit(); E.scene.playCutscene('substitution', { out: q(sai), in: q(entra) }); await R.ate(emCena, 4); E.legenda('Substituição'); E.fase = 6; }; }
+      if (f === 6 && !emCena()) E.fase = 7; return null;
+    },
+    async armar() { await R.ate(() => E.scene.match.cur?.ev.type === 'yellow' && E.scene.match.D.t > 0 && E.scene.match.D.play, 10); await R.ate(() => /set|card/.test(E.scene.match.D.cam.kind) || emCena(), 12); },
+    fim: () => E.fase === 7 && (E.depois = (E.depois || 0) + 1) > 20,
+  },
+  '4b-video-anulado-confusao': {
+    pagina: true, dura: 60, legenda: 'Consulta ao vídeo e gol anulado',
+    async preparar() { const st = estado({ nivel: 5, torcida: 90000 }); partida(st, { minuto: 70, placar: [1, 1], half: 2 }); E.roteiro = [{ type: 'miss', kind: 'goal-off:var', side: 'home', pos: 'ATT', minute: 71, text: 'O vídeo anula o gol de {p}.', incident: { kind: 'ref:var', call: 'goal-off', decision: 'goal-off' } }]; await abrir(st, true); await voltarAoJogo(); E.roteiro.push({ type: 'incident', kind: 'crowd:brawl', side: 'home', minute: 72, text: 'Confusão na arquibancada. O jogo para.', incident: { kind: 'crowd:brawl' } }, { type: 'foul', kind: 'late', side: 'away', pos: 'MID', minute: 90, text: '' }); },
+    async armar() { await R.ate(() => E.scene.match.D.cam.kind === 'box' || E.scene.match.D.shot, 14); },
+    passo() { const f = E.fase || 0, ev = E.scene.match.cur?.ev; if (f === 0 && ev?.incident?.kind === 'ref:var') E.fase = 1; if (f === 1 && !ev) { E.fase = 2; return async () => { await R.ate(() => emCena(), 20); E.legenda('Confusão na arquibancada'); E.fase = 3; }; } if (f === 3 && !emCena()) E.fase = 4; return null; },
+    fim: () => E.fase === 4 && (E.depois = (E.depois || 0) + 1) > 30,
+  },
+  '5a-torcida-organizada': {
+    dura: 14, legenda: 'Setor da organizada, estádio de nível 4',
+    async preparar() { const st = estado({ nivel: 4 }); partida(st, { minuto: 30 }); await abrir(st, false); await R.pular(1); E.scene.match.group.visible = false; vista('setor'); E.scene.match.atmo.setIntensity(0.8); await R.pular(1.5); },
+    cortes: [[3.5, () => { vista('bateria'); E.legenda('A bateria'); }], [6.5, async () => { vista('perto'); E.legenda('Sinalizador e bandeiras'); E.scene.match.atmo.stage('flares', { side: 'home', dur: 9 }); }], [9.5, () => { vista('setor'); E.legenda('Gol: a organizada explode'); }], [10, () => { E.scene.match.atmo.cue('goal', { side: 'home' }); }]],
+  },
+  '5b-torcida-varzea': {
+    dura: 11, legenda: 'Torcida de várzea, estádio de nível 1',
+    async preparar() { const st = estado({ nivel: 1, obras: 1, torcida: 500, rodadas: 3 }); partida(st, { minuto: 30, clima: { ...CLIMA, organized: 0.6, band: 1, flares: false } }); await abrir(st, false); await R.pular(1); E.scene.match.group.visible = false; vista('setor'); await R.pular(1); },
+    cortes: [[5, () => vista('centro')], [6.5, () => { E.scene.match.atmo.cue('goal', { side: 'home' }); E.legenda('Várzea: gol do time da casa'); }]],
+  },
+  '6a-treino': {
+    dura: 12, legenda: 'Treino no campo',
+    preparar: () => rotina('pitch'),
+  },
+  '6b-academia': {
+    dura: 10, legenda: 'Academia em corte',
+    preparar: () => rotina('gym'),
+  },
+  '6c-medico': {
+    dura: 9, legenda: 'Departamento médico',
+    preparar: () => rotina('medical'),
+  },
+  '7-clube-na-cidade': {
+    dura: 15, legenda: 'O clube na cidade',
+    async preparar() { const st = estado({ nivel: 3, torcida: 30000 }); st.buildings.gym = { ...st.buildings.gym, level: 2, buildWeeksLeft: 2 }; await abrir(st, false); E.scene.setInsets({}); E.scene.focus(null); await R.pular(4); const g = { ...E.scene.match.rig.des }; voo({ x: 0, z: -10, y: 0, d: g.d * 1.5, yaw: 0.62, pitch: 0.6, fov: 30 }, { x: 0, z: 0, d: g.d * 0.95, yaw: 0.34, pitch: 0.72, fov: 24 }, 5); },
+    cortes: [[5, async () => { E.legenda('Rua do clube: trânsito e gente'); voo({ x: -6, z: 50, y: 0, d: 74, yaw: 0.5, pitch: 0.5, fov: 24 }, { x: 14, z: 49, y: 0, d: 66, yaw: 0.36, pitch: 0.46, fov: 24 }, 4.5); }], [9, async () => { E.legenda('Zoom até uma obra'); const { PLOTS } = await import(raiz + 'js/scene/layout.js'), p = PLOTS.gym; voo({ x: 0, z: 0, y: 0, d: 260, yaw: 0.34, pitch: 0.72, fov: 24 }, { x: p.x - 2, z: p.z + 6, y: 1.4, d: 46, yaw: 0.36, pitch: 0.42, fov: 24 }, 4.6); }]],
+  },
+};
+/** Um lance qualquer com a interface do jogo por cima, encomendado pela linha de comando (--lance). Vale tudo o que a tela da partida aceita em `event`. */
+TOMADAS.lance = {
+  get pagina() { return !E.pedido?.semInterface; }, dura: 15, legenda: 'Lance',
+  async preparar() { const q = E.pedido || {}, st = estado({ nivel: q.nivel ?? 4, torcida: [300, 900, 5000, 16000, 60000, 90000][q.nivel ?? 4] }), ev = { side: 'home', pos: 'ATT', text: '', ...q.lance }, min = ev.minute || 62; partida(st, { minuto: min - 2, half: min > 45 ? 2 : 1, placar: q.placar || [0, 0] }); E.roteiro = [{ ...ev, minute: min }, { type: 'foul', kind: 'niggly', side: 'away', pos: 'MID', minute: 90, text: '' }]; await abrir(st, true); if (q.semInterface) document.body.classList.add('so-cena'); await voltarAoJogo(); if (innerWidth < 600) E.shell.ctx.setPanel('peek'); await R.ate(() => E.scene.match.cur, 6); await R.pular(q.apos || 0); },
+  fim: () => E.n > 60 && !E.scene.match.cur && !emCena() && (E.depois = (E.depois || 0) + 1) > 30,
+};
+/** Tomadas de outra frente: módulo que exporta por padrão (ajuda) => ({ nome: tomada }). Mesmo formato das daqui. */
+E.trazer = async (caminho) => { const m = await import(raiz + caminho); Object.assign(TOMADAS, m.default({ E, R, sim, estado, partida, abrir, toque, voltarAoJogo, vista, voo, rotina, cam, emCena, shot, fans, CLIMA })); };
+E.TOMADAS = TOMADAS; E.legenda = (texto) => { E.legendas.push({ n: E.n, texto }); };
+E.lista = () => Object.fromEntries(Object.entries(TOMADAS).map(([k, t]) => [k, { pagina: !!t.pagina, dura: t.dura, legenda: t.legenda }]));
+/** Prepara uma tomada: monta o estado, abre a cena e anda até o primeiro quadro. */
+E.preparar = async (nome, o = {}) => { E.pedido = o; const t = E.T = Object.create(TOMADAS[nome]); if (o.dura) Object.defineProperty(t, 'dura', { value: o.dura }); if (o.legenda) Object.defineProperty(t, 'legenda', { value: o.legenda }); R.semente(t.semente || 20261225); E.n = 0; E.fase = 0; E.depois = 0; E.legendas = [{ n: 0, texto: t.legenda }]; E.marcas = (t.cortes || []).map((c) => c.slice()); await t.preparar(); if (t.armar) await t.armar(); return true; };
+/** Retrato dos corpos no quadro, para procurar defeito por conta: posição de cada ator, bola e câmera. */
+function dados() { try { const M = E.scene.match; if (!M.active) return null; const D = M.D, r = (v) => Math.round(v * 1000) / 1000; return { cam: cam(), t: r(D.t), b: [r(D.ball.x), r(D.ball.y), r(D.ball.z)], dono: D.ball.owner?.i ?? null, p: D.P.map((p) => (p.out && !p.leaving ? null : [r(p.x), r(p.z), r(p.facing)])) }; } catch { return null; } }
+/** Um quadro do filme. cego: só anda. Devolve { fim } quando a tomada acabou; em tomada de canvas, a imagem vem junto. */
+E.quadro = async (cego, q) => {
+  const T = E.T; for (const m of E.marcas) if (!m.feito && E.n / 30 >= m[0] - 1e-6) { m.feito = true; E.cortes.push(E.n); await m[1](); } const costura = T.passo?.(); if (costura) { E.cortes.push(E.n); await costura(); }
+  if (E.n >= T.dura * 30 || (T.fim && T.fim())) return { fim: true, legendas: E.legendas, cortes: E.cortes, erros: R.erros }; const img = await R.quadro(1000 / 30, { cego, foto: T.pagina || cego ? null : q }); E.n++; return { n: E.n, img, d: dados() };
+};
+window.pronto = true;
+</script></body></html>

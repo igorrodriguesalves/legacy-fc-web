@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bancada do guia</title>
+<!-- ?ver=jogo (padrão: o jogo de verdade, sem a cena 3D)
+       &caso=<id de dica> (estado que dispara a dica)  &passos=N (N primeiros feitos)  &rodadas=N  &tela=club|squad|match|league|market  &aba=lineup|tactics|training
+     ?ver=dicas   todas as dicas, uma embaixo da outra, cada uma no estado que a dispara (&de=0&ate=12 corta a lista)
+     ?ver=manual&topico=<id>   |   ?ver=ajustes   |   ?ver=testes (confere passos, dicas, repetição e manual; erro sai no console)
+     &sim=antiga (sem comercial, sem mundo vivo e sem gestão: tudo tem que sumir sem erro)  &cor=hex &cor2=hex -->
+<script>window.AudioContext = window.webkitAudioContext = undefined;</script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<link rel="stylesheet" href="../css/glass.css">
+<link rel="stylesheet" href="../css/shell.css">
+<link rel="stylesheet" href="../css/club.css">
+<link rel="stylesheet" href="../css/screens.css">
+<link rel="stylesheet" href="../css/gestao.css">
+<link rel="stylesheet" href="../css/rostos.css">
+<link rel="stylesheet" href="../css/comercial.css">
+<link rel="stylesheet" href="../css/mundo.css">
+<link rel="stylesheet" href="../css/imprensa.css">
+<link rel="stylesheet" href="../css/guia.css">
+<link rel="stylesheet" href="../css/tutor.css">
+<link rel="stylesheet" href="../css/desktop.css">
+<style>
+  #wall { position: fixed; inset: 8px; overflow: auto; padding: 14px; container: painel / inline-size; }
+  #wall .bn-case { display: grid; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); }
+  #wall .bn-case > code { font-size: 12px; color: var(--text-2); }
+  #wall table { width: 100%; border-collapse: collapse; font-size: 14px; } #wall td { padding: 5px 6px; border-top: 1px solid var(--line); vertical-align: top; }
+</style>
+</head>
+<body>
+<div class="backdrop" aria-hidden="true"></div>
+<div id="ui"></div>
+<script type="module">
+import * as base from '../js/sim/index.js';
+import { h, applyClubColors } from '../js/ui/kit.js';
+import * as guide from '../js/ui/screens/guide.js';
+
+const q = new URLSearchParams(location.search), ver = q.get('ver') || 'jogo';
+const colors = { primary: '#' + (q.get('cor') || '0b7a80'), secondary: '#' + (q.get('cor2') || 'f2c14e') };
+const com = await import('../js/sim/commercial.js').catch(() => ({}));
+const has = (n) => typeof base[n] === 'function';
+
+// ---------- simulação: a de verdade; o que ainda não está ligado entra por fora ----------
+/** Mundo vivo de mentira, no formato da seção 16.2. Fica em state.bancada; sem isso, a consulta devolve o neutro. */
+const pretend = {
+  supportersInfo: (s) => ({ name: 'Fúria do Morro', size: 90, relation: 62, relationLabel: 'Boa', heat: 22, heatLabel: 'Baixa', band: 1, bandLabel: 'Bumbo e caixa', support: {}, policy: {}, text: '', risks: [], asks: [], costs: {}, ...s.bancada?.supporters }),
+  disciplineInfo: (s) => ({ lines: [], closedDoors: 0, sectorBan: 0, awayBan: 0, touchlineBan: 0, pending: [], ...s.bancada?.court }),
+  matchStakes: (s) => s.bancada?.stakes || null,
+  refereeInfo: (s) => s.bancada?.ref || null, conferenceInfo: (s) => s.bancada?.conf || null, tvOffer: (s) => s.bancada?.tv || null, rumorMill: (s) => s.bancada?.rumors || [], pressInfo: (s) => s.bancada?.press || null,
+  worldInfo: (s) => ({ headline: '', active: (s.world?.active || []).map((e) => ({ ...e, left: e.weeksLeft })), rules: s.bancada?.rules || {} }),
+};
+let sim = { ...com, ...base, ...pretend };
+if (q.get('sim') === 'antiga') { sim = {}; for (const k of ['DIVISIONS', 'FORMATIONS', 'MENTALITIES', 'TRAINING', 'BUILDING_IDS', 'POSITIONS', 'newGame', 'migrate', 'playerTeam', 'teamById', 'playerById', 'teamStrength', 'nextFixture', 'leagueTable', 'recentForm', 'listBuildings', 'buildingInfo', 'stadiumCapacity', 'weeklyForecast', 'lineupIssues', 'availablePlayers', 'squadLimits', 'upgradeBuilding', 'setFormation', 'setStarter', 'autoLineup', 'setMentality', 'setTrainingFocus', 'setTicketPrice', 'buyPlayer', 'sellPlayer', 'resolveEvent', 'startNextSeason', 'startMatch', 'stepMatch', 'substitute', 'finishMatch', 'quickSim']) sim[k] = base[k]; }
+
+function fresh(rounds = 0) {
+  const s = base.newGame({ clubName: 'Legacy FC', shortName: 'LEG', colors, seed: 7 });
+  if (!s.sponsors && com.initCommercial) com.initCommercial(s);
+  for (let i = 0; i < rounds; i++) {
+    while (s.pendingEvent) if (!base.resolveEvent(s, 1).ok) break;
+    if (base.lineupIssues(s).length) base.autoLineup(s);
+    if (!base.quickSim(s).ok) break;
+  }
+  s.pendingEvent = null;
+  return s;
+}
+const saved = {};
+const start = (rounds) => structuredClone(saved[rounds] ||= fresh(rounds));
+const men = (s) => s.lineup.starters.map((id) => base.playerById(s, id));
+const calmDown = (s) => { for (const p of s.squad) { p.energy = 92; p.morale = 66; p.yellows = 0; p.sharpness = 75; p.injuredWeeks = 0; p.suspended = 0; p.contract.seasons = 3; delete p.promise; } if (base.lineupIssues(s).length) base.autoLineup(s); };
+const rivalPlays = (s, style) => { const t = base.nextFixture(s).opponent; t.style = { style: 'balanced', pressing: 'mid', line: 'normal', tempo: 'normal', mentality: 'balanced', ...style }; s.buildings.office.level = 3; for (let i = 0; i < 60; i++) { const r = base.scoutReport(s); if (Object.keys(style).every((k) => r.style[k] === style[k])) return; s.sim.seed = 'b' + i; } };
+const toHalf = (s) => { base.startMatch(s); for (let e; (e = base.stepMatch(s)) && e.type !== 'halftime';); s.match.teamTalk.half = false; };
+
+// ---------- um estado para cada dica: [rodadas jogadas, o que mexer, lugar (padrão: club)] ----------
+const CASES = {
+  issues: [3, (s) => { men(s)[4].injuredWeeks = 2; }],
+  debt: [3, (s) => { s.club.money = -2400; }],
+  doors: [3, (s) => { s.bancada = { court: { closedDoors: 1 } }; }],
+  tired: [3, (s) => { for (const p of men(s).slice(3, 6)) p.energy = 34; }],
+  'last-call': [14, (s) => { s.squad.filter((p) => ['key', 'starter'].includes(p.role)).slice(0, 3).forEach((p) => { p.contract.seasons = 1; }); }],
+  counter: [3, (s) => { s.lineup.tactics.line = 'high'; rivalPlays(s, { style: 'counter' }); }],
+  'sponsor-due': [3, (s) => { s.sponsors.slots.master = null; const o = com.sponsorOffers(s).find((x) => x.weekly > 0) || com.sponsorOffers(s)[0]; const raw = s.sponsors.offers.find((x) => x.id === o.id); raw.expiresRound = s.season.round; }],
+  bid: [3, (s) => { s.offers = [{ id: 'o1', playerId: men(s)[9].id, fromTeamId: s.teams[2].id, fromName: s.teams[2].name, price: 5200, expiresRound: s.season.round }]; }],
+  court: [3, (s) => { s.bancada = { court: { pending: [{ id: 'c1', text: 'Objetos no gramado', when: 6, canAppeal: true, appealCost: 400 }] } }; }],
+  master: [2, (s) => { s.sponsors.slots.master = null; for (const o of s.sponsors.offers) o.expiresRound = 9; if (!s.sponsors.offers.some((o) => o.slot === 'master')) s.sponsors.offers.push(...structuredClone(start(0).sponsors.offers.filter((o) => o.slot === 'master')).map((o) => ({ ...o, expiresRound: 9 }))); }],
+  angry: [3, (s) => { s.squad[12].morale = 18; }],
+  tense: [3, (s) => { s.bancada = { supporters: { heat: 74, heatLabel: 'Alta' } }; }],
+  leak: [5, (s) => { s.club.money = 2600; for (const w of s.finance.history) w.net = -700; }],
+  promise: [3, (s) => { const p = s.squad.find((x) => !s.lineup.starters.includes(x.id)); p.promise = { week: s.sim.week + 3, from: p.minutes }; }],
+  contract: [8, (s) => { s.squad.find((p) => p.role === 'key').contract.seasons = 1; }],
+  training: [3, (s) => { s.training.intensity = 'hard'; s.squad.slice(0, 7).forEach((p) => { p.energy = 62; }); }],
+  cold: [3, (s) => { s.bancada = { supporters: { relation: 24, relationLabel: 'Ruim' } }; }],
+  decisive: [12, (s) => { s.bancada = { stakes: { decisive: 'promotion', derby: false } }; }],
+  press: [3, (s) => { s.lineup.tactics.style = 'possession'; rivalPlays(s, { pressing: 'high' }); }],
+  deep: [3, (s) => { s.lineup.tactics.style = 'counter'; rivalPlays(s, { line: 'deep' }); }],
+  long: [3, (s) => { s.lineup.tactics.pressing = 'high'; rivalPlays(s, { style: 'direct' }); }],
+  derby: [3, (s) => { s.bancada = { stakes: { decisive: null, derby: true } }; }],
+  world: [3, (s) => { s.world = { active: [{ id: 'w1', kind: 'law', title: 'Lei seca nos estádios', text: '', started: { season: 1, round: 3 }, weeksLeft: 8, effects: {} }], rules: {}, log: [] }; }],
+  mixed: [5, (s) => { for (const k of Object.keys(s.bonds)) s.bonds[k] = 36; men(s).slice(5, 9).forEach((p) => { p.apps = 1; }); }],
+  ticket: [4, (s) => { s.club.ticketPrice = 26; s.buildings.stadium.level = 1; }],
+  sulky: [3, (s) => { s.squad.slice(10, 14).forEach((p) => { p.morale = 36; }); }],
+  rift: [3, (s) => { const m = men(s); for (let i = 1; i < 10; i++) for (let j = i + 1; j < 11; j++) { const k = [m[i].id, m[j].id].sort((a, b) => a.slice(1) - b.slice(1)).join('|'), was = s.bonds[k]; s.bonds[k] = 0; if (base.playerSocial(s, m[i].id).rifts.some((r) => r.id === m[j].id)) return; s.bonds[k] = was ?? 40; } }],
+  edge: [5, (s) => { men(s)[3].yellows = 2; men(s)[6].yellows = 2; }],
+  studied: [3, (s) => { s.lineup.tactics.style = 'direct'; s.sim.tacticRun = 12; }],
+  fit: [3, (s) => { s.lineup.tactics = { style: 'possession', pressing: 'high', line: 'high', tempo: 'fast' }; for (const p of s.squad) { p.age = 34; if (p.pos === 'MID') p.ovr = 24; } }],
+  thin: [3, (s) => { s.squad.filter((p) => p.pos === 'DEF').slice(4).forEach((p) => { p.injuredWeeks = 4; }); }],
+  full: [2, () => {}],
+  goal: [7, (s) => { s.board.objective = { target: 1, text: 'Ser campeão' }; for (const r of s.season.fixtures.slice(0, 7)) for (const g of r) if (g.homeId === 'club') g.score = [0, 2]; else if (g.awayId === 'club') g.score = [2, 0]; }],
+  captain: [3, (s) => { s.lineup.captainId = s.squad.find((p) => !s.lineup.starters.includes(p.id)).id; }],
+  members: [3, (s) => { s.club.fans = 420; s.members.count = 5; }],
+  rusty: [3, (s) => { const p = s.squad.find((x) => x.role === 'starter'); p.sharpness = 31; }],
+  idle: [3, () => {}],
+  plan: [3, (s) => { rivalPlays(s, { line: 'high', pressing: 'high' }); }],
+  conference: [3, (s) => { s.bancada = { conf: { remaining: 2, questions: [{ outletName: 'Rádio de teste' }] } }; }, 'match'],
+  tv: [3, (s) => { s.bancada = { tv: { outletName: 'Canal de teste', fee: 900 } }; }, 'match'],
+  rumor: [3, (s) => { s.bancada = { rumors: [{ outletName: 'Jornal de teste', options: [{}] }] }; }, 'market'],
+  pressure: [3, (s) => { s.bancada = { press: { pressure: 71, hype: 30 } }; }],
+  banned: [3, (s) => { const d = base.sponsorSlots(s).flatMap((x) => x.deals)[0]; s.bancada = { rules: { bannedSectors: [d.brand.sector] } }; }, 'patrocinios'],
+  referee: [3, (s) => { men(s)[3].yellows = 2; s.bancada = { ref: { name: 'Juiz de teste', style: 'rigoroso', text: '' } }; }, 'match'],
+  'half-hurt': [3, (s) => { toHalf(s); base.playerById(s, s.match.onPitch[5]).injuredWeeks = 3; }, 'half'],
+  'half-tired': [3, (s) => { toHalf(s); base.playerById(s, s.match.onPitch[6]).energy = 27; }, 'half'],
+  'half-card': [3, (s) => { toHalf(s); s.match.events.push({ type: 'yellow', minute: 31, playerId: s.match.onPitch[3], side: 'home' }); }, 'half'],
+  'half-behind': [3, (s) => { toHalf(s); s.match.score = s.match.isHome ? [0, 1] : [1, 0]; }, 'half'],
+};
+function caseState(id) { const [rounds, set] = CASES[id], s = start(rounds); if (id !== 'last-call') calmDown(s); set(s, sim); return s; }
+const bare = (state) => ({ state, sim, commit() {}, go() {}, setPanel() {} });
+
+// ---------- montagem ----------
+function wall() { const el = h('div', { id: 'wall', class: 'glass glass--strong' }); document.body.append(el); return el; }
+applyClubColors(colors);
+
+/** O jogo de verdade, sem a cena 3D: as próprias telas trazem as peças do guia. */
+async function game(state) {
+  const { createShell } = await import('../js/ui/shell.js');
+  const scene = { sync() {}, setMode() {}, focus() {}, onPick: null, setInsets() {}, setPaused() {}, dispose() {}, playHighlight: () => Promise.resolve(), anchors: () => [] };
+  const shell = createShell({ ui: document.getElementById('ui'), sim, scene, save: { write() {}, onStatus() {}, onConflict() {} }, onNewGame() {} });
+  const { ctx } = shell;
+  if (q.get('aba')) (await import('../js/ui/screens/squad.js')).openSquadTab(q.get('aba'));
+  shell.start(state);
+  if (q.get('tela')) await ctx.go(q.get('tela'));
+  window.ctx = ctx;
+  return ctx;
+}
+
+function report() {
+  const rows = [], ok = (name, pass, note = '') => { rows.push([name, pass, note]); if (!pass) console.error('Guia, falhou:', name, note); };
+  guide.resetGuide();
+  // passos: abertos no começo, fechados pelo comando de verdade
+  const act = {
+    lineup: (s) => { const out = s.squad.find((p) => !s.lineup.starters.includes(p.id) && p.pos === 'MID'); base.setStarter(s, 6, out.id); },
+    tactics: (s) => base.setTactics(s, { style: 'counter' }), talk: (s) => { const id = s.squad[0].id; base.talkToPlayer(s, id, base.talkOptions(s, id)[0].id); },
+    sponsor: (s) => sim.acceptSponsor(s, s.sponsors.offers.find((o) => o.slot === 'master').id), work: (s) => base.upgradeBuilding(s, 'gym'), ticket: (s) => base.setTicketPrice(s, 12), play: (s) => base.quickSim(s),
+  };
+  const s0 = start(0), c0 = bare(s0), list0 = guide.stepList(c0);
+  ok('passos: oito, todos abertos no clube novo', list0.length === 8 && list0.every((x) => !x.done), list0.filter((x) => x.done).map((x) => x.id).join());
+  for (const [id, fn] of Object.entries(act)) { fn(s0); ok('passo ' + id, guide.stepList(c0).find((x) => x.id === id).done, 'pelo estado'); }
+  const card = guide.firstStepsCard(c0); ok('passo scout: o cartão ainda mostra o que falta', card?.querySelector('.gd-now')?.dataset.step === 'scout');
+  document.body.append(card); card.querySelector('.gd-now').click(); card.remove();
+  ok('todos feitos: o cartão some', guide.firstStepsCard(c0) === null);
+  // dicas: cada estado dispara a sua
+  for (const id of guide.TIP_IDS) {
+    if (!CASES[id]) { ok('dica ' + id, false, 'sem caso na bancada'); continue; }
+    const s = caseState(id), before = JSON.stringify(s), at = CASES[id][2], list = guide.listTips(bare(s), at), t = list.find((x) => x.id === id);
+    ok('dica ' + id, !!t, t ? t.text : 'não disparou; saíram: ' + list.map((x) => x.id).join(', '));
+    ok(`dica ${id}: não mexe no estado`, JSON.stringify(s) === before);
+    if (t) ok(`dica ${id}: cabe no balão`, t.text.length <= 132, String(t.text.length));
+  }
+  // uma por vez, sem repetir na semana, limite de três e botão de desligar
+  guide.resetGuide();
+  const s1 = caseState('tired'), c1 = bare(s1); s1.club.money = -500; s1.season.number = 2;
+  const a = guide.pickTip(c1), again = guide.pickTip(c1);
+  ok('a mais urgente vem primeiro e fica', a?.id === 'debt' && again?.id === 'debt', a?.id);
+  const tip = guide.coachTip(c1); document.body.append(tip); tip.querySelector('[data-act="tip-close"]').click(); tip.remove();
+  const b = guide.pickTip(c1); ok('dispensada, dá lugar à seguinte', b?.id === 'tired', b?.id);
+  s1.stats.played++; ok('na semana seguinte a dispensada ainda descansa', guide.pickTip(c1)?.id !== 'debt', guide.pickTip(c1)?.id || 'nenhuma');
+  s1.stats.played += 3; ok('passado o descanso, volta se o motivo continua', guide.pickTip(c1)?.id === 'debt');
+  const box = guide.guideSettings(c1); box.querySelector('#set-tips').click(); ok('desligada em Ajustes, nenhuma aparece', guide.pickTip(c1) === null); box.querySelector('#set-tips').click();
+  guide.resetGuide();
+  const s2 = start(0); ok('clube novo: nada compete com os primeiros passos', guide.pickTip(bare(s2)) === null, guide.pickTip(bare(s2))?.id);
+  // manual: todo assunto abre, com e sem jogo
+  for (const id of [...guide.TOPIC_IDS, undefined]) for (const c of [bare(start(3)), { sim }]) { const sheet = guide.openManual(c, id); ok(`manual ${id || 'índice'}${c.state ? '' : ' sem jogo'}`, sheet.body.textContent.length > 120 && !/undefined|NaN|\[object|null/.test(sheet.body.textContent), String(sheet.body.textContent.length)); sheet.close(); }
+  const bad = rows.filter((r) => !r[1]).length;
+  window.guiaCheck = { total: rows.length, bad };
+  wall().append(h('h2', null, bad ? `${bad} de ${rows.length} com problema` : `Tudo certo: ${rows.length} conferências`), h('table', null, rows.map(([n, p, t]) => h('tr', null, h('td', { class: p ? 'is-good' : 'is-bad' }, p ? 'ok' : 'FALHOU'), h('td', null, n), h('td', { class: 'muted' }, t)))));
+  guide.resetGuide();
+}
+
+if (q.has('zerar') || ver !== 'jogo') guide.resetGuide();
+if (ver === 'testes') report();
+else if (ver === 'dicas') {
+  const el = wall();
+  for (const id of guide.TIP_IDS.slice(Number(q.get('de') || 0), Number(q.get('ate') || 99))) {
+    const card = guide.tipFor(bare(caseState(id)), CASES[id][2] || 'club', id);
+    el.append(h('div', { class: 'bn-case' }, h('code', null, id), card || h('span', { class: 'is-bad' }, 'não saiu')));
+  }
+} else {
+  const id = q.get('caso'), state = id ? caseState(id) : start(Number(q.get('rodadas') || 0));
+  if (id) state.season.number = q.has('t1') ? 1 : 2;
+  const n = Number(q.get('passos') || 0);
+  if (n) { guide.stepList(bare(state)); base.setTactics(state, { style: 'counter' }); if (n > 1) base.upgradeBuilding(state, 'gym'); if (n > 2) sim.acceptSponsor(state, state.sponsors.offers.find((o) => o.slot === 'master').id); if (n > 3) base.setTicketPrice(state, 12); }
+  const ctx = await game(state);
+  if (ver === 'manual') guide.openManual(ctx, q.get('topico') || undefined);
+  if (ver === 'ajustes') setTimeout(() => document.getElementById('hud-settings').click(), 300);
+}
+Object.assign(window, { guide, CASES, sim });
+document.documentElement.dataset.ready = '1';
+</script>
+</body>
+</html>

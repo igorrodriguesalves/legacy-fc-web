@@ -1,6 +1,6 @@
 # Legacy FC Web
 
-Jogo indie de gerenciamento de futebol, no navegador. Seu pai foi um craque e deixou um terreno e um dinheiro. Você funda o clube, joga a várzea, constrói o centro de treinamento em volta do estádio e sobe de divisão até o Mundial.
+Jogo indie de gerenciamento de futebol, no navegador. Seu pai foi um craque e deixou um terreno e um dinheiro. Você funda o clube, joga a várzea, constrói o centro de treinamento em volta do estádio e sobe da Várzea à Série A.
 
 Feito com Three.js e JavaScript puro, sem etapa de build.
 

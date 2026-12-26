@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bancada do tutorial</title>
+<!-- O jogo de verdade, sem a cena 3D, com o tutorial e o auxiliar ligados como na fase 2.
+       ?rodadas=N  &tela=club|squad|match|league|market  &aba=lineup|tactics|list|locker|training  &leiaute=mesa|duplo|celular  &cor=hex &cor2=hex
+       &trilha=<id> &passo=N   começa nesse ponto   |   &auto=1 (abertura de clube novo)   |   &caso=lesao|cartao|vestiario|acesso|queda|virada
+       &aviso=<kind>   abre o aviso antes da decisão   |   &ia=ok|lenta|negada|limite|recusa|sem (window.claude de mentira)
+       ?ver=testes  confere avisos, respostas, ferramentas, trilhas e IA; erro sai no console -->
+<script>window.AudioContext = window.webkitAudioContext = undefined;</script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<link rel="stylesheet" href="../css/glass.css">
+<link rel="stylesheet" href="../css/shell.css">
+<link rel="stylesheet" href="../css/club.css">
+<link rel="stylesheet" href="../css/screens.css">
+<link rel="stylesheet" href="../css/gestao.css">
+<link rel="stylesheet" href="../css/rostos.css">
+<link rel="stylesheet" href="../css/comercial.css">
+<link rel="stylesheet" href="../css/mundo.css">
+<link rel="stylesheet" href="../css/imprensa.css">
+<link rel="stylesheet" href="../css/guia.css">
+<link rel="stylesheet" href="../css/tutor.css">
+<link rel="stylesheet" href="../css/desktop.css">
+<style>#wall { position: fixed; inset: 8px; z-index: 90; overflow: auto; padding: 14px; } #wall td { padding: 4px 6px; border-top: 1px solid var(--line); font-size: 14px; vertical-align: top; }</style>
+</head>
+<body>
+<div class="backdrop" aria-hidden="true"></div>
+<div id="ui"></div>
+<script type="module">
+const q = new URLSearchParams(location.search), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// ---------- IA de mentira ----------
+window.aiCalls = [];
+function fakeAI(mode) {
+  const sample = async (input, opts = {}) => {
+    window.aiCalls.push({ input, opts });
+    const fail = (code) => Object.assign(new Error(code), { code });
+    if (mode === 'negada') throw fail('not_granted');
+    if (mode === 'limite') throw fail('rate_limited');
+    if (mode === 'recusa') { opts.onText?.({ text: 'Parcial que', delta: '' }); await sleep(60); throw fail('refused'); }
+    const squad = await opts.tools?.find((t) => t.name === 'ver_elenco')?.execute({});
+    const text = `Treinador, o mais inteiro é ${squad ? [...squad].sort((a, b) => b.energia - a.energia)[0].apelido : 'quem descansou'}. <b>Toque em Elenco</b> e ponha ele no time.`;
+    for (let i = 12; i < text.length + 12; i += 12) { await sleep(mode === 'lenta' ? 900 : 20); if (opts.signal?.aborted) throw fail('cancelled'); opts.onText?.({ text: text.slice(0, i), delta: '' }); }
+    return { text, truncated: false };
+  };
+  sample.limits = async () => ({ tools: true });
+  return { use: async (n) => (n === 'sample' && mode !== 'sem' ? sample : null) };
+}
+if (q.get('ia')) window.claude = fakeAI(q.get('ia'));
+
+const sim = await import('../js/sim/index.js');
+await import('../js/ui/keys.js');
+const { h, applyClubColors } = await import('../js/ui/kit.js');
+const guide = await import('../js/ui/screens/guide.js'), tutor = await import('../js/ui/screens/tutor.js'), asker = await import('../js/ui/screens/tutor-ask.js');
+const { assistantCheck, CHECK_KINDS } = await import('../js/ui/screens/tutor-check.js'), { TRAILS } = await import('../js/ui/screens/tutor-trails.js');
+const colors = { primary: '#' + (q.get('cor') || '0b7a80'), secondary: '#' + (q.get('cor2') || 'f2c14e') };
+applyClubColors(colors);
+if (!q.has('manter')) guide.resetGuide();
+
+function fresh(rounds) {
+  const s = sim.newGame({ clubName: 'Legacy FC', shortName: 'LEG', colors, seed: 7 });
+  for (let i = 0; i < rounds; i++) { while (s.pendingEvent) if (!sim.resolveEvent(s, 1).ok) break; if (sim.lineupIssues(s).length) sim.autoLineup(s); if (!sim.quickSim(s).ok) break; }
+  s.pendingEvent = null;
+  return s;
+}
+const CASE = {
+  lesao: (s) => { sim.playerById(s, s.lineup.starters[5]).injuredWeeks = 3; }, cartao: (s) => { for (const p of s.squad) p.injuredWeeks = 0; sim.playerById(s, s.lineup.starters[3]).yellows = 2; },
+  dilema: (s) => { s.club.money = 300; s.supporters.heat = 62; s.pendingEvent = { id: 'torcida:cobranca', title: 'Tem gente no portão do CT', body: `A ${s.supporters.name} apareceu no treino com faixa e cara fechada.`, options: [['Receber uma comissão', 'Tensão -16; relação +6; moral do elenco -3'], ['Bancar um churrasco', 'Caixa -R$ 900; relação +9'], ['Descer e falar com todos', 'Com boa relação, acalma de vez; com relação ruim, esquenta']].map(([label, effectText]) => ({ label, effectText })), data: { cost1: 900 } }; },
+  recuperacao: (s) => { let n = 0; for (const r of s.season.fixtures) for (const g of r) if (g.score && (g.homeId === 'club' || g.awayId === 'club')) g.score = g.homeId === 'club' ? [0, 1 + (n++ % 2)] : [2, 0]; s.squad.slice(8, 11).forEach((p) => { p.morale = 30; }); for (const id of s.lineup.starters.slice(3, 7)) sim.playerById(s, id).energy = 41; },
+  vestiario: (s) => { s.squad.slice(8, 12).forEach((p) => { p.morale = 24; }); }, virada: () => {},
+};
+const scene = { sync() {}, setMode() {}, focus() {}, onPick: null, setInsets() {}, setPaused() {}, dispose() {}, playHighlight: () => Promise.resolve(), anchors: () => [] };
+async function game(state) {
+  const { createShell } = await import('../js/ui/shell.js');
+  const shell = createShell({ ui: document.getElementById('ui'), sim, scene, save: { write() {}, onStatus() {}, onConflict() {} }, onNewGame() {} }), { ctx } = shell;
+  if (q.get('leiaute')) (await import('../js/ui/layout.js')).setMode(q.get('leiaute'));
+  if (q.get('aba')) (await import('../js/ui/screens/squad.js')).openSquadTab(q.get('aba'));
+  shell.start(state);
+  if (q.get('tela')) await ctx.go(q.get('tela'));
+  window.ctx = ctx;
+  asker.mountAssistant(ctx);
+  return ctx;
+}
+
+const DATA = (s) => {
+  const id = s.lineup.starters[9], spare = s.squad.find((p) => !s.lineup.starters.includes(p.id) && p.pos !== 'GK').id;
+  if (!s.offers.length) s.offers = [{ id: 'o1', playerId: spare, fromTeamId: s.teams[2].id, fromName: s.teams[2].name, price: 90000, expiresRound: s.season.round + 1 }];
+  const offer = sim.sponsorOffers(s).find((o) => !o.blocked)?.id;
+  return { sell: { playerId: id }, 'accept-bid': { offerId: s.offers[0].id }, 'refuse-bid': { offerId: s.offers[0].id }, buy: { listingId: s.market.listings[0].id }, build: { id: 'stadium' }, venture: { id: 'bar' }, sponsor: { offerId: offer }, 'decline-sponsor': { offerId: offer },
+    'drop-sponsor': { dealId: sim.sponsorSlots(s).flatMap((x) => x.deals)[0]?.id }, starter: { slot: 6, playerId: spare }, substitute: { outId: s.lineup.starters[6], inId: spare }, ticket: { price: 38 } };
+};
+
+async function tests() {
+  const rows = (window.tutorRows = []), ok = (n, pass, note = '') => { rows.push([n, pass, note]); if (!pass) console.error('Tutorial, falhou:', n, note); };
+  const until = async (fn, ms = 2500) => { for (let t = 0; t < ms; t += 40) { if (fn()) return true; await sleep(40); } return false; };
+  for (const rounds of [0, 5, 14]) {
+    const s = fresh(rounds), data = DATA(s), before = JSON.stringify(s);
+    for (const kind of CHECK_KINDS) { const w = assistantCheck(s, { kind, ...data[kind] }); ok(`aviso ${kind} (${rounds})`, w === null || (w.nivel && w.titulo && w.porque && w.sugestao && !/undefined|NaN|null/.test(JSON.stringify([w.titulo, w.porque, w.sugestao]))), w ? `${w.nivel}: ${w.titulo}. ${w.porque}` : 'nada a dizer'); }
+    const c = { state: s, sim, go() {}, commit() {} };
+    for (const place of ['club', 'lineup', 'tactics', 'list', 'locker', 'training', 'match', 'league', 'market', 'resumo', 'patrocinios', 'socios', 'negocios', 'supporters', 'player', 'settings', 'season']) {
+      const a = asker.advice(c, place), l = asker.questionsFor(c, place).map((x) => asker.answerTo(c, x.id));
+      ok(`conselho ${place} (${rounds})`, [a, ...l].every((r) => r?.text && !/undefined|NaN|\[object/.test(r.text)), [a, ...l].map((r) => r?.text).join(' | '));
+    }
+    for (const t of asker.readTools(c)) { const r = JSON.stringify(await t.execute({ apelido: s.squad[0].nick, assunto: 'treino' })); ok(`ferramenta ${t.name} (${rounds})`, r && r.length > 1 && r.length < 9000, String(r?.length)); }
+    ok(`nada mexe no estado (${rounds})`, JSON.stringify(s) === before);
+  }
+  const s = fresh(5), c = { state: s, sim, go() {}, commit() {} };
+  for (const [text, want] of [['quem ta no bagaço?', /energia|\(\d+\)/], ['to sem grana, vou quebrar?', /R\$/], ['quem eu boto pra jogar', /./], ['o que é linha alta?', /linha/i], [s.squad[2].nick + ' tá bem?', new RegExp(s.squad[2].nick)], ['xpto zzz', /não sei/], ['como funciona o tribunal', /./]]) { const r = asker.ruleAnswer(c, text); ok('regra: ' + text, want.test(r.text), r.text); }
+  for (const energy of [40, 95]) { const e = fresh(0); sim.startMatch(e); for (let n = 0; n < 400 && e.match.minute < 60 && sim.stepMatch(e); n++); for (const p of e.squad) p.energy = e.match.onPitch.includes(p.id) ? energy : 95; const was = JSON.stringify(e), r = asker.answerTo({ state: e, sim }, 'sub'), a = sim.subAdvice(e)[0];
+    ok(`troca ao vivo, energia ${energy}`, (a ? r.text.includes(a.text) : /não mexeria/.test(r.text)) && JSON.stringify(e) === was, r.text); }
+  { const e = fresh(5); CASE.dilema(e); const l = asker.explainEvent({ state: e, sim }); ok('dilema: três saídas, uma sem caixa e uma com sorte', l.length === 3 && !l[1].can && l[2].luck && l[0].lines.length === 3, l.map((o) => `${o.label}: ${o.lines.join(' ')}`).join(' | ')); }
+  { const e = fresh(5), k = { state: e, sim, go() {}, commit() {} }; CASE.recuperacao(e); const r = asker.answerTo(k, 'recover'); ok('fase ruim: tem plano', r?.trail === 'recuperacao' && /poupar/.test(r.text), r?.text); ok('fase ruim: não aparece à toa', asker.answerTo({ ...k, state: fresh(1) }, 'recover') === null); }
+  { const e = fresh(2); e.pendingEvent = { id: 'party', title: 't', body: 'b', options: [{ label: 'Pagar', effectText: 'Caixa -R$ 900; reputação +2' }, { label: 'Seguir', effectText: 'Reputação -1' }], data: { cost0: 900 } }; e.club.money = 1000; ok('dilema caro: avisa', assistantCheck(e, { kind: 'event', option: 0 })?.nivel === 'perigo'); ok('dilema sem custo: calado', assistantCheck(e, { kind: 'event', option: 1 }) === null); ok('troca automática: calado', assistantCheck(e, { kind: 'substitute', auto: true }) === null); }
+  // trilhas: alvo ausente não trava; pular tudo termina
+  const ctx = await game(fresh(5));
+  for (const t of TRAILS.filter((x) => !x.inMatch)) {
+    guide.resetGuide(); tutor.tutorMemo(ctx).done.jogo = 1; tutor.startTrail(ctx, t.id);
+    let n = 0, blank = false;
+    while (tutor.tutorBusy() && n++ < 30) { blank ||= /undefined|NaN/.test(document.querySelector('.tt-card')?.textContent || ''); tutor.nextStep(); }
+    ok('trilha ' + t.id + ' chega ao fim', !tutor.tutorBusy() && !!tutor.tutorMemo(ctx).done[t.id] && !blank, n + ' passos');
+  }
+  // teclado, pausa, retomada, folha por cima e alvo que some
+  const key = (k) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), card = () => document.querySelector('.tt-layer:not(.is-away) .tt-card'), title = () => card()?.querySelector('h2').textContent;
+  guide.resetGuide(); await ctx.go('club'); tutor.startTrail(ctx, 'semana'); await until(card);
+  ok('foco no cartão', document.activeElement === card(), document.activeElement?.className); const t1 = title(); key('Enter'); await until(() => card() && title() !== t1); ok('Enter avança', title() !== t1, title());
+  key('Tab'); ok('Tab entra nos botões', !!document.activeElement.closest('.tt-card')); for (let i = 0; i < 3; i++) key('Tab'); ok('Tab chega ao alvo', document.activeElement.id === 'hud-money', document.activeElement.id);
+  const at = title(); key('Escape'); ok('Esc pausa', !tutor.tutorBusy()); ok('retoma no mesmo passo', tutor.resumeTrail(ctx) && !!(await until(card)) && title() === at, title());
+  const { openSheet } = await import('../js/ui/kit.js'), over = openSheet({ title: 'Pergunta', variant: 'alert' }); await sleep(250); ok('com pergunta por cima, some', !card()); over.close(); ok('e volta depois', await until(card)); tutor.pauseTrail({ quiet: true });
+  ok('a pausa aparece no Clube', tutor.trailOffer(ctx, 'club')?.textContent.includes('continuo'));
+  tutor.startTrail(ctx, 'semana', { from: 1 }); const gear = document.getElementById('hud-money'); gear.style.display = 'none'; ok('alvo ausente vira cartão', await until(() => document.querySelector('.tt-layer:not(.is-away)[data-mode="card"]'), 4000)); gear.style.display = ''; ok('alvo volta, recorte volta', await until(() => document.querySelector('.tt-layer:not(.is-away)[data-mode="spot"]'))); tutor.pauseTrail({ quiet: true });
+  // avisos dentro das telas: seguir faz, desistir não faz, e ninguém pergunta duas vezes
+  { const click = (sel) => { const el = document.querySelector(sel); el?.click(); return !!el; }, alert = () => document.querySelector('.sheet-layer--alert:not(.is-closing)'), say = (kind) => alert()?.querySelector(`.btn--${kind}`)?.click(), shut = async () => { for (const x of [...document.querySelectorAll('.sheet-layer:not(.is-closing) .sheet__head [aria-label="Fechar"]')].reverse()) x.click(); await sleep(350); };
+    const st = ctx.state; st.pendingEvent = null; st.club.money = 10400; ctx.commit(); await ctx.go('club'); await until(() => document.querySelector('#work-stadium')); click('#work-stadium'); await sleep(500);
+    click('.sheet .sheet__actions .btn--primary'); ok('obra: avisa com o caixa curto', await until(alert), alert()?.textContent); say('primary'); await sleep(700); ok('obra: desistir não constrói', st.buildings.stadium.buildWeeksLeft === 0); await shut();
+    await ctx.go('club'); await until(() => document.querySelector('#work-stadium')); click('#work-stadium'); await sleep(500); click('.sheet .sheet__actions .btn--primary'); await until(alert); say('ghost'); ok('obra: seguir constrói', await until(() => st.buildings.stadium.buildWeeksLeft > 0)); await shut();
+    const o = sim.sponsorOffers(st).find((x) => !x.blocked && ['perigo', 'atencao'].includes(assistantCheck(st, { kind: 'sponsor', offerId: x.id })?.nivel));
+    if (o) { await guide.goTo(ctx, 'finance:patrocinios'); await sleep(400); click(`[data-k="ok-${o.id}"]`); await until(alert); const n = sim.sponsorSlots(st).flatMap((x) => x.deals).length; say('ghost'); ok('patrocínio: seguir assina sem segunda pergunta', await until(() => sim.sponsorSlots(st).flatMap((x) => x.deals).some((d) => d.brand.id === o.brand.id)) && !alert(), n); await shut(); } else ok('patrocínio com risco: não havia', true);
+    st.club.money = 1000; st.pendingEvent = { id: 'neighbors', title: 'Barulho até tarde', body: 'Teste.', options: [{ label: 'Bancar um muro', effectText: 'Caixa -R$ 900; reputação +2' }, { label: 'Deixar como está', effectText: 'Reputação -1; humor da torcida +2' }], data: { cost0: 900 } }; ctx.commit();
+    await until(() => document.querySelector('#event-option-0'), 4000); click('#event-option-0'); ok('dilema: avisa antes de gastar', await until(alert), alert()?.textContent); say('primary'); await sleep(400); ok('dilema: desistir volta à pergunta', !!st.pendingEvent && !!document.querySelector('.sheet-layer:not(.is-closing) #event-option-0')); click('#event-option-0'); await until(alert); say('ghost'); ok('dilema: seguir resolve', await until(() => !st.pendingEvent, 3000)); await sleep(500); await shut(); st.club.money = 20000; }
+  // o primeiro jogo até o fim, pelas próprias telas
+  { const click = (sel) => document.querySelector(sel)?.click(); guide.resetGuide(); tutor.tutorMemo(ctx); ctx.state.pendingEvent = null; if (sim.lineupIssues(ctx.state).length) sim.autoLineup(ctx.state); await ctx.go('match'); await until(() => document.querySelector('[data-act="play"]')); click('[data-act="play"]'); if (await until(() => document.querySelector('.sheet-layer--alert'), 1200)) { ok('jogar: avisa de quem está cansado', true, document.querySelector('.sheet-layer--alert').textContent); click('.sheet-layer--alert .btn--ghost'); } await until(() => document.querySelector('[data-act="pause"]'), 6000);
+    tutor.startTrail(ctx, 'jogo', { from: 8 }); await until(() => document.querySelector('[aria-label="Velocidade"] button:last-child')); click('[aria-label="Velocidade"] button:last-child'); click('[data-act="pause"][aria-label="Continuar"]'); const seen = new Set();
+    await until(() => { const h2 = title(); if (h2) seen.add(h2); if (/Conversa do/.test(h2 || '')) tutor.nextStep(); for (const x of document.querySelectorAll('.cine')) x.click(); if (!/Conversa do/.test(h2 || '')) click('[data-act="resume"]'); if (!/Conversa do/.test(h2 || '') && seen.has('Conversa do intervalo')) [...document.querySelectorAll('.sheet-layer:not(.is-closing) .sheet__actions .btn--primary')].find((x) => /2º tempo/.test(x.textContent))?.click(); if (/Fechar a rodada/.test(h2 || '')) click('[data-act="close"]'); if (/saldo/.test(h2 || '')) tutor.nextStep(); if (/Vida que/.test(h2 || '')) click('[data-act="continue"]'); return !tutor.tutorBusy() || /com você, treinador/.test(h2 || ''); }, 90000);
+    ok('primeiro jogo: intervalo, fim, saldo e despedida', ['Conversa do intervalo', 'Fechar a rodada', 'O saldo da semana', 'Agora é com você, treinador'].every((x) => seen.has(x)), [...seen].join(' > ') + ` | minuto ${ctx.state.match?.minute}, folhas ${[...document.querySelectorAll('.sheet__title')].map((x) => x.textContent)}, botões ${[...document.querySelectorAll('[data-act]')].map((x) => x.dataset.act).slice(0, 12)}`); tutor.pauseTrail({ quiet: true }); }
+  // IA
+  const run = async (mode, want, note) => {
+    window.claude = fakeAI(mode); const m = await import('../js/ui/screens/tutor-ask.js?ia=' + mode), sh = m.openAssistant(ctx, { place: 'club' }); await sleep(120);
+    ok(`ia ${mode}: aviso de privacidade`, sh.el.querySelector('.tt-note').hidden === (mode === 'sem')); const f = sh.el.querySelector('.tt-form'); f.querySelector('input').value = 'quem está cansado?'; f.requestSubmit();
+    await until(() => sh.el.querySelector('.tt-turn .tt-say:not(.is-thinking) p')?.textContent.length > 5); await sleep(150); const said = sh.el.querySelector('.tt-turn p:not(.tt-q)').textContent;
+    ok(`ia ${mode}: ${note}`, want.test(said) && !sh.el.querySelector('.tt-turn b'), said); if (mode === 'negada') ok('ia negada: some da tela', sh.el.querySelector('.tt-note').hidden); sh.close(); await sleep(260);
+  };
+  await run('sem', /energia|\(\d+\)/, 'responde por regra'); await run('ok', /<b>Toque/, 'texto puro, nunca marcação'); await run('negada', /energia|\(\d+\)/, 'cai na regra'); await run('limite', /energia|\(\d+\)/, 'cai na regra'); await run('recusa', /energia|\(\d+\)/, 'limpa o parcial');
+  const bad = rows.filter((r) => !r[1]).length;
+  window.tutorCheck = { total: rows.length, bad };
+  window.tutorRows = rows;
+  document.body.append(h('div', { id: 'wall', class: 'glass glass--strong' }, h('h2', null, bad ? `${bad} de ${rows.length} com problema` : `Tudo certo: ${rows.length} conferências`), h('table', null, rows.map(([n, p, t]) => h('tr', null, h('td', { class: p ? 'is-good' : 'is-bad' }, n), h('td', null, t))))));
+}
+
+if (q.get('ver') === 'testes') await tests();
+else {
+  const kase = q.get('caso'), s = fresh(Number(q.get('rodadas') ?? (kase === 'virada' ? 14 : kase ? 4 : 0)));
+  if (kase === 'acesso' || kase === 'queda') { /* o motor compara com a temporada anterior guardada no aparelho */ s.season.division = kase === 'queda' ? 1 : 0; tutor.tutorMemo({ state: s, sim }); s.season.number = 2; s.season.division = kase === 'queda' ? 0 : 1; s.season.round = 0; }
+  else if (kase) CASE[kase](s);
+  const ctx = await game(s);
+  if (q.has('auto')) tutor.autoTutor(ctx);
+  if (q.get('trilha')) { await sleep(400); tutor.startTrail(ctx, q.get('trilha'), { from: Number(q.get('passo') || 0) }); }
+  if (q.get('aviso')) { const k = q.get('aviso'); tutor.assistantGate(ctx, { kind: k, ...DATA(s)[k] }).then((r) => { window.gate = r; }); }
+}
+document.documentElement.dataset.ready = '1';
+</script>
+</body>
+</html>

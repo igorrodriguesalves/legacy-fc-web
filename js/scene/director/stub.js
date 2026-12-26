@@ -8,6 +8,9 @@ export const ACTS = {
   slide: [0.42, 1.55, 0, 0, [[0, 0, 0], [0.18, 0, 0.74], [0.42, 0, 1.92], [0.8, 0, 2.66], [1.55, 0, 2.76]]], jump: [0.36, 0.85], 'throw-in': [0.62, 1.1, 0, 1], fall: [0.34, 1.15, 0, 0, [[0, 0, 0], [0.34, 0.1, 0.85], [0.75, 0.25, 1.48], [1.15, 0.25, 1.5]]], 'get-up': [0.6, 1.05, 0, 1],
   celebrate: [0.35, 2.6], lament: [0.4, 2.2, 1.2], protest: [0.3, 1.7, 2], clap: [0.2, 1.9], dive: [0.38, 1.12, 0, 0, [[0, 0, 0], [0.38, 0.39, 0.1], [1.12, 0.74, 0.1]]], catch: [0.26, 0.85, 0, 1], parry: [0.26, 0.85], punt: [0.66, 1.25, 1.6], 'roll-out': [0.56, 1.05, 0, 1], whistle: [0.22, 1.5], card: [0.72, 2.1, 0, 1], advantage: [0.35, 1.5], flag: [0.3, 2.2, 0, 1],
 };
+/** O repertório novo (moves-play-*.js) entra com os tempos e o caminho de cada ficha; ali x > 0 é a esquerda do ator, aqui é a direita. */
+const PLAY = (await import('../moves-play.js').catch(() => null))?.PLAY || {};
+for (const [k, S] of Object.entries(PLAY)) if (!ACTS[k]) ACTS[k] = [S.c, S.d, S.path || S.still ? 0 : S.maxv, S.still || S.path ? 1 : 0, S.path && !S.carry ? S.path.map(([t, x, z]) => [t, -x * 1.055, z * 1.055]) : null];
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), sm = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
 export class StubActors {

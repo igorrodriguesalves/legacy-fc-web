@@ -1,0 +1,27 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Legacy FC: teste do cotidiano</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;font:12px system-ui,sans-serif}#scene{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;left:8px;right:8px;bottom:8px;max-height:40%;overflow:auto;display:flex;flex-wrap:wrap;gap:4px;padding:8px;border-radius:16px;background:#101a24b8;color:#fff}body.clean #ui{display:none}
+#ui button{border:0;border-radius:9px;padding:7px 9px;background:#ffffff2b;color:#fff;font:inherit}#ui span{display:inline-flex;gap:2px;align-items:center}#log{width:100%;white-space:pre-line}</style></head>
+<body><canvas id="scene"></canvas><div id="ui"><div id="log">carregando…</div></div>
+<script type="module">
+import { createScene } from '../js/scene/index.js';
+const ids = ['stadium', 'pitch', 'gym', 'medical', 'academy', 'store', 'office'], $ = (s) => document.querySelector(s), log = (t) => { $('#log').textContent = t; };
+const T = (id, name, short, primary, secondary, isPlayer = false) => ({ id, name, short, colors: { primary, secondary }, atk: 30, mid: 30, def: 30, fans: 200, isPlayer });
+const nicks = ['Paredão', 'Maestro', 'Tatu', 'Paçoca', 'Ferrolho', 'Nego Dito', 'Cabelo', 'Foguinho', 'Pipoca', 'Mirim', 'Bagre', 'Canela', 'Xerife', 'Azulão', 'Batata', 'Muralha', 'Zóio', 'Formiga', 'Cascudo', 'Sorriso'];
+const state = window.state = { version: 1, club: { name: 'Legacy FC', short: 'LEG', colors: { primary: '#0b7a80', secondary: '#f2c14e' }, fans: 900, fansMood: 70 }, teams: [T('t0', 'Legacy FC', 'LEG', '#0b7a80', '#f2c14e', true), T('t1', 'União da Serra', 'UDS', '#b3262e', '#f5f1e6')], buildings: Object.fromEntries(ids.map((i) => [i, { level: 0, buildWeeksLeft: 0 }])), match: null, training: { focus: 'technical', intensity: 'normal' }, stats: { titles: 0 },
+  squad: nicks.map((nick, i) => ({ id: 'p' + (i + 1), name: nick, nick, age: 18 + i, pos: i === 0 || i === 15 ? 'GK' : i < 6 || i === 12 || i === 16 ? 'DEF' : i < 11 || i === 17 ? 'MID' : 'ATT', energy: 40 + (i * 37) % 60, morale: i === 9 ? 20 : 60, injuredWeeks: 0 })) };
+const scene = window.scene = await createScene($('#scene'), { reducedMotion: new URLSearchParams(location.search).has('reduced') });
+for (let i = 0; i < 100 && !scene.getLife(); i++) await new Promise((r) => setTimeout(r, 60)); window.cues = []; scene.onCue = (c) => { cues.push(c); if (cues.length > 400) cues.shift(); };
+const sync = window.syncState = () => { scene.sync(state); show(); }; let focus = null; const show = () => { const i = focus && scene.lifeInfo(focus); log(i ? `${i.title}\n${i.lines.join('\n')}` : ids.map((k) => k + ' ' + state.buildings[k].level).join(' · ')); };
+window.focusOn = (id) => { focus = id; scene.focus(id); show(); }; scene.onPick = focusOn; window.advance = (s) => scene.step(s);
+window.levels = (st, o = st, b = 0) => { ids.forEach((i) => { state.buildings[i] = { level: i === 'stadium' ? st : Math.min(3, o), buildWeeksLeft: b }; }); sync(); };
+window.hurt = (list = [5, 3, 2, 1]) => { state.squad.forEach((p, i) => { p.injuredWeeks = list[i - 3] || 0; }); sync(); };
+window.train = (f, intensity = state.training.intensity) => { state.training = { focus: f, intensity }; sync(); };
+/** Folha de contato: n quadros, um a cada dt segundos. */
+window.sheet = (n, dt, cols = 3) => { const c = $('#scene'), o = document.createElement('canvas'), w = Math.round(1500 / cols), h = Math.round(w * c.height / c.width); o.width = w * cols; o.height = h * Math.ceil(n / cols); const g = o.getContext('2d'); for (let i = 0; i < n; i++) { scene.step(dt); g.drawImage(c, (i % cols) * w, Math.floor(i / cols) * h, w, h); } return o.toDataURL('image/jpeg', 0.88).split(',')[1]; };
+const ui = $('#ui'), btn = (id, label, fn, to = ui) => { const b = document.createElement('button'); b.id = id; b.textContent = label; b.onclick = fn; to.append(b); };
+ids.forEach((i) => { const s = document.createElement('span'); ui.append(s); s.append(i); const B = () => state.buildings[i], m = i === 'stadium' ? 5 : 3; btn(`${i}-down`, '−', () => { B().level = Math.max(0, B().level - 1); sync(); }, s); btn(`${i}-up`, '+', () => { B().level = Math.min(m, B().level + 1); sync(); }, s); btn(`${i}-build`, 'obra', () => { B().buildWeeksLeft = B().buildWeeksLeft ? 0 : 3; sync(); }, s); btn(`${i}-focus`, 'ver', () => focusOn(i), s); });
+btn('all', 'visão geral', () => focusOn(null)); btn('close-up', 'plano fechado', () => scene.getLife()?.shoot(true)); for (const f of ['balanced', 'physical', 'technical', 'rest']) btn('train-' + f, f, () => train(f)); for (const k of ['light', 'normal', 'hard']) btn('int-' + k, k, () => train(state.training.focus, k));
+btn('hurt', 'lesionar 4', () => hurt()); btn('hurt-all', 'lesionar todos', () => { state.squad.forEach((p, i) => { p.injuredWeeks = 1 + i % 6; }); sync(); }); btn('heal', 'curar', () => hurt([])); btn('titles', 'títulos', () => { state.stats.titles = (state.stats.titles + 1) % 6; sync(); }); btn('max', 'tudo no máximo', () => levels(5, 3)); btn('min', 'tudo no 1', () => levels(1, 1)); btn('zero', 'tudo no 0', () => levels(0, 0)); btn('info', 'info', () => log(JSON.stringify(scene.info())));
+setInterval(show, 1500); scene.setInsets({ top: 60, bottom: innerWidth < 900 ? innerHeight * 0.4 : 0 }); levels(1, 1); window.ready = true;
+</script></body></html>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bancada do computador</title>
+<!-- O jogo nos tamanhos da seção 21 do contrato, lado a lado. Todos leem o mesmo save do aparelho.
+     ?cena=1 liga a cena 3D (pesado: uma por quadro)  &so=comum,largo,janela,zoom  &escala=0.4 -->
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 14px 16px 40px; background: #14191d; color: #e8eef2; font: 15px/1.4 -apple-system, system-ui, Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 14px; }
+  h1 { margin: 0 12px 0 0; font-size: 19px; }
+  h2 { margin: 22px 0 8px; font-size: 15px; color: #9db0bb; }
+  label { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; }
+  .set { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px; }
+  figure { margin: 0; }
+  figcaption { margin-bottom: 5px; font-size: 13px; color: #c4d0d8; }
+  figcaption b { color: #fff; font-variant-numeric: tabular-nums; }
+  .dev { position: relative; overflow: hidden; border-radius: 16px; background: #000; box-shadow: 0 0 0 5px #000, 0 0 0 6px #3c474f; }
+  .dev iframe { display: block; border: 0; transform-origin: 0 0; }
+  .dev i { position: absolute; pointer-events: none; opacity: .75; }
+  .v i { top: 0; bottom: 0; left: 50%; border-left: 1px dashed #ff5a4f; }
+  .h i { left: 0; right: 0; top: 50%; border-top: 1px dashed #ff5a4f; }
+  .sem-vinco .dev i { display: none; }
+</style>
+</head>
+<body>
+<header><h1>Bancada do computador</h1>
+  <label>Escala <input type="range" id="zoom" min="0.2" max="1" step="0.05"></label>
+  <input type="checkbox" id="fold" hidden>
+  <label><input type="checkbox" id="scene"> Cena 3D (recarrega)</label>
+</header>
+<main></main>
+<script type="module">
+const q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s);
+// [largura, altura, postura, vinco, tela forçada]
+const SETS = {
+  comum: ['Computador', [[1280, 800, 'Notebook'], [1440, 900, 'Notebook grande'], [1920, 1080, 'Monitor Full HD']]],
+  largo: ['Ultralargo', [[2560, 1080, 'Monitor 21:9']]],
+  janela: ['Janela pequena', [[1110, 640, 'Janela baixa'], [1000, 720, 'Meia tela'], [560, 800, 'Janela estreita: vira celular']]],
+  zoom: ['Zoom do navegador num monitor 1920 × 1080', [[2400, 1350, 'Zoom 80%'], [1280, 720, 'Zoom 150%']]],
+};
+const only = q.get('so')?.split(','), three = q.get('cena') === '1', devs = [];
+for (const [id, [title, list]] of Object.entries(SETS)) {
+  if (only && !only.includes(id)) continue;
+  const h2 = document.createElement('h2'), set = document.createElement('div');
+  h2.textContent = title; set.className = 'set'; $('main').append(h2, set);
+  for (const [w, h, name, fold, tela] of list) {
+    const fig = document.createElement('figure'), cap = document.createElement('figcaption'), dev = document.createElement('div'), fr = document.createElement('iframe');
+    cap.innerHTML = `<b>${w} × ${h}</b> `; cap.append(name);
+    dev.className = 'dev ' + (fold || ''); fr.width = w; fr.height = h; fr.title = `${name}, ${w} × ${h}`; fr.loading = 'lazy';
+    fr.src = `../index.html?cena=${three ? 1 : 0}${tela ? '&tela=' + tela : ''}`;
+    dev.append(fr, document.createElement('i')); fig.append(cap, dev); set.append(fig); devs.push([dev, fr, w, h]);
+  }
+}
+const zoom = $('#zoom'), fold = $('#fold');
+const paint = () => { for (const [d, f, w, h] of devs) { d.style.width = w * zoom.value + 'px'; d.style.height = h * zoom.value + 'px'; f.style.transform = `scale(${zoom.value})`; } document.body.classList.toggle('sem-vinco', !fold.checked); };
+zoom.value = q.get('escala') || 0.4; fold.checked = q.get('vinco') !== '0'; $('#scene').checked = three;
+zoom.oninput = fold.onchange = paint;
+$('#scene').onchange = (e) => { q.set('cena', e.target.checked ? 1 : 0); location.search = q; };
+paint();
+</script>
+</body>
+</html>

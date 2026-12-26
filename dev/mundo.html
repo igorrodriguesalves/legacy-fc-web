@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bancada do mundo vivo</title>
+<!-- ?ver=clube (cartões da aba Clube) | mundo | torcida | tribunal (folhas) | jogo (pré-jogo) | partida (faixa da rodada) | lances (incidentes e avisos) | juiz (relatório) | dialogo (&id=juiz|torcida|mundo)
+     &quadro=comum|calmo|bets|crise|festa|guerra|classico|degola   &rodadas=N  &divisao=0..5 (ligas maiores)  &caixa=N  &cor=hex  &cor2=hex
+     na partida: &min=N (começa calado nesse minuto)  &vel=ms por minuto (0 = parado)  &muitos=1 (rodada cheia de gols)  &aviso=N (mostra o aviso de jogo parado do lance N)
+     &sim=falsa (padrão) | real (importa os módulos da simulação direto, com ou sem a ligação no index.js; ver realWorld() abaixo) | antiga (sem nada da v1.5) -->
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<link rel="stylesheet" href="../css/glass.css"><link rel="stylesheet" href="../css/shell.css"><link rel="stylesheet" href="../css/club.css"><link rel="stylesheet" href="../css/screens.css">
+<link rel="stylesheet" href="../css/gestao.css"><link rel="stylesheet" href="../css/comercial.css"><link rel="stylesheet" href="../css/mundo.css">
+<style>
+  body { background: linear-gradient(#8fc7e8, #7fae74 34%, #4c8a4a 60%, #2f6b45); }
+  /* alturas do painel que o shell calcula no jogo */
+  [data-split=folha] .panel[data-pos=half] { height: 52%; } [data-short][data-split=folha] .panel[data-pos=half] { height: 55%; } [data-split=folha] .panel[data-pos=full] { height: calc(100% - 24px); }
+  [data-split=pilha] .panel[data-pos=half] { height: 52%; } [data-split=pilha] .panel[data-pos=full] { height: 68%; }
+</style>
+</head>
+<body>
+<div id="ui"><div class="shell is-immersive"><div class="topslot" id="top"></div><section class="panel glass glass--strong" id="panel"><button class="panel__handle" type="button" aria-label="Painel"><i></i></button><div class="panel__scroll"><div class="panel__root" id="root"></div></div></section></div></div>
+<script type="module">
+import * as base from '../js/sim/index.js';
+import { h, icon, duo, applyClubColors, clubBadge, openSheet } from '../js/ui/kit.js';
+import { audio } from '../js/audio/index.js';
+import * as world from '../js/ui/screens/world.js';
+import { fakeWorld, fakeMatch, INCIDENTS, EVENTS_ASK } from './mundo-falsa.js';
+const q = new URLSearchParams(location.search), num = (k, d) => (q.has(k) ? Number(q.get(k)) : d), $ = (id) => document.getElementById(id);
+const colors = { primary: '#' + (q.get('cor') || '0b7a80'), secondary: '#' + (q.get('cor2') || 'f2c14e') };
+const mode = q.get('sim') || 'falsa', ver = q.get('ver') || 'clube', quadro = q.get('quadro') || 'comum';
+
+let real = base;
+const wired = typeof base.worldInfo === 'function';      // a simulação já exporta tudo pelo index.js?
+if (mode === 'real') for (const m of ['world-data', 'world-core', 'world', 'stands', 'referee', 'live', 'world-court', 'world-hooks']) real = { ...(await import(`../js/sim/${m}.js`)), ...real };
+/** Simulação de verdade na situação pedida: &evento=betBan,recession  &relacao=N &tensao=N  &pena=closedDoors,touchlineBan  &processo=1  &decisao=juiz:erro */
+function realWorld() {
+  const sim = { ...real };
+  if (!wired) {
+    sim.initLivingWorld(state);
+    sim.resolveEvent = (st, i) => (sim.isWorldEvent(st.pendingEvent?.id) ? sim.resolveWorldEvent(st, i) : base.resolveEvent(st, i));
+    sim.startMatch = (st) => { const r = base.startMatch(st); if (r.ok) sim.openMatch(st); return r; };
+    sim.stepMatch = (st) => sim.worldStep(st, () => {}) || sim.afterStep(st, base.stepMatch(st));
+  }
+  if (base.lineupIssues(state).length) base.autoLineup(state);
+  sim.refereeInfo ||= (st) => sim.pickReferee(st, st.season.round);
+  const list = (k) => (q.get(k) || '').split(',').filter(Boolean), division = state.season.division;
+  for (const id of list('evento')) { const d = sim.WORLD_EVENTS[id]; state.world.active.push({ id, kind: d.kind, title: d.title, text: d.text, started: { season: state.season.number, round: state.season.round }, weeksLeft: 11, effects: d.effects(division) }); }
+  sim.refreshRules(state);
+  if (q.has('relacao')) state.supporters.relation = num('relacao'); if (q.has('tensao')) state.supporters.heat = num('tensao');
+  for (const k of list('pena')) state.discipline[k] = 1;
+  if (q.has('processo')) { sim.openCase(state, 'crowd:flares'); const c = sim.openCase(state, 'crowd:objects'); if (c) { c.stage = 'sentence'; } }
+  if (q.has('classico')) base.playerTeam(state).rivalId = base.nextFixture(state).opponent.id;
+  if (q.has('decisao')) { const [id] = list('decisao'), d = sim.REF_DILEMMAS[id] || sim.STAND_DILEMMAS[id] || sim.MUNDO_DILEMMAS[id], b = d.build(state, { ref: 'Nivaldo Serrote', rival: 'Bola Murcha FC', what: 'Gol legal anulado', video: false }); state.pendingEvent = { id, title: b.title, body: b.body, options: b.options.map(([label, effectText]) => ({ label, effectText })), data: b.data || {} }; }
+  return sim;
+}
+const state = base.newGame({ clubName: 'Legacy FC', shortName: 'LEG', colors, seed: num('seed', 7) });
+applyClubColors(colors);
+const play = (n) => { for (let i = 0; i < n; i++) { while (state.pendingEvent) if (!base.resolveEvent(state, 0).ok) break; if (base.lineupIssues(state).length) base.autoLineup(state); if (!base.quickSim(state).ok) break; } };
+for (let d = 0; d < num('divisao', 0); d++) { play(1); state.season.over = true; state.season.summary = { prize: 0, promoted: true, relegated: false }; base.startNextSeason(state); }
+play(num('rodadas', 5));
+state.pendingEvent = null;
+if (base.lineupIssues(state).length) base.autoLineup(state);
+state.club.money = num('caixa', 24000);
+const sim = mode === 'real' ? realWorld() : mode === 'antiga' ? base : fakeWorld(base, state, quadro);
+
+const heard = [], cue = audio.cue;
+audio.cue = (c) => { heard.push(c); cue.call(audio, c); };
+let redraw = () => {};
+const ctx = { state, sim, commits: 0, topSlot: $('top'), commit() { JSON.stringify(state); ctx.commits++; redraw(); }, setPanel(p) { $('panel').dataset.pos = p; }, go() {} };
+Object.assign(window, { ctx, world, heard });
+const put = (...nodes) => $('root').replaceChildren(h('div', { class: 'scr stack' }, ...nodes.map((n) => n ?? h('p', { class: 'muted small' }, 'null'))));
+ctx.setPanel('full');
+
+/** Placar igual ao da tela Jogo. */
+function board(m) {
+  const [a, b] = [m.homeId, m.awayId].map((id) => sim.teamById(state, id)), e = { a: h('b'), b: h('b'), clock: h('strong', { class: 'num' }), half: h('span'), bar: h('i'), cap: h('div', { class: 'board__cap' }) };
+  e.root = h('div', { class: 'board' }, h('div', { class: 'board__main glass glass--strong' }, h('span', { class: 'board__t' }, clubBadge(a, 34), h('strong', null, a.short)),
+    h('span', { class: 'board__c' }, h('span', { class: 'score score--big num' }, e.a, h('i', null, '×'), e.b), h('span', { class: 'board__clock' }, e.clock, e.half)),
+    h('span', { class: 'board__t board__t--r' }, h('strong', null, b.short), clubBadge(b, 34)), h('span', { class: 'board__bar' }, e.bar)), e.cap);
+  $('top').replaceChildren(e.root);
+  return e;
+}
+const plain = (min, ic, text, id) => h('div', { class: 'ev' }, h('span', { class: 'ev__m num' }, min + "'"), h('span', { class: 'ev__i' }, icon(ic, 16)), h('span', { class: 'ev__t' }, h('span', null, text)), clubBadge(sim.teamById(state, id), 20));
+
+if (ver === 'clube') {
+  redraw = () => put(duo([world.disciplineCard(ctx), h('section', { class: 'card card--tint next' }, h('div', { class: 'next__teams' }, clubBadge(sim.nextFixture(state).opponent, 46), h('div', { class: 'row__main' }, h('p', { class: 'next__when' }, 'Próximo jogo'), h('h3', { class: 'next__name' }, sim.nextFixture(state).opponent.name))), world.matchSeals(ctx), h('button', { class: 'btn btn--primary btn--block', type: 'button' }, icon('play', 18), 'Preparar a partida')), world.worldCard(ctx)], [world.supportersCard(ctx)]));
+  redraw();
+} else if (ver === 'jogo') {
+  redraw = () => put(duo([world.stakesCard(ctx), world.refereeCard(ctx)], [])); redraw();
+} else if (ver === 'juiz') {
+  if (mode === 'real') { const go = sim.startMatch(state); if (!go.ok) console.warn(go.reason); while (sim.stepMatch(state)); }
+  else if (mode === 'antiga') ;
+  else if (!q.has('mudo')) state.pendingEvent = structuredClone(EVENTS_ASK.juiz);
+  put(duo([world.refereeReportCard(ctx, mode === 'real' ? {} : { isHome: true })], []));
+} else if (ver === 'dialogo') {
+  if (mode !== 'real') state.pendingEvent = structuredClone(EVENTS_ASK[q.get('id') || 'juiz']);
+  ctx.setPanel('half'); put(h('p', null, 'Clube'));
+  world.askWorldEvent(ctx).then((n) => { window.answer = n; });
+} else if (ver === 'partida' || ver === 'lances') {
+  ctx.setPanel('half');
+  const m = mode !== 'falsa' ? (sim.startMatch(state), state.match) : fakeMatch(base, state, sim, { muitos: q.has('muitos'), minute: 90 }), e = board(m), v = { minute: num('min', 0), half: num('min', 0) > 45 ? 2 : 1, score: [0, 0], phase: 'play' };
+  const strip = world.roundStrip(ctx, { open: (o) => { window.paused = true; return openSheet({ ...o, onClose: () => { window.paused = false; } }); } });
+  if (strip) e.root.insertBefore(strip.el, e.cap);
+  const paint = () => { e.a.textContent = v.score[0]; e.b.textContent = v.score[1]; e.clock.textContent = v.phase === 'end' ? 'Fim' : v.minute + "'"; e.half.textContent = v.phase === 'end' ? '' : `${v.half}º tempo`; e.bar.style.width = v.minute / 0.9 + '%'; strip?.tick(v); };
+  Object.assign(window, { v, paint, strip });
+  paint();
+  const seg = (labels, on) => h('div', { class: 'segmented' }, labels.map((t, i) => h('button', { type: 'button', 'aria-pressed': String(i === on) }, t)));
+  const found = []; if (mode === 'real') { for (let ev; (ev = sim.stepMatch(state));) if (world.incidentLook(ev)) found.push(ev); state.match.minute = 90; console.log('incidentes', JSON.stringify(found)); }
+  const list = mode === 'real' ? found.map((ev) => world.incidentRow(ctx, ev)).reverse() : ver === 'lances' ? INCIDENTS.map((ev) => world.incidentRow(ctx, ev, { isHome: true })).reverse() : [world.incidentRow(ctx, INCIDENTS[2], { isHome: true }), plain(12, 'hand', 'Sargento cabeceia no canto, Novelo busca lá embaixo.', m.homeId), plain(6, 'move-up-right', 'Pé de Ferro pega mal na bola e manda para fora.', m.awayId)];
+  $('root').replaceChildren(h('div', { class: 'scr stack' }, h('div', { class: 'stack live' }, h('div', { class: 'stack live__controls' }, h('div', { class: 'livebar' }, h('button', { class: 'btn btn--icon', type: 'button' }, icon('pause', 21)), seg(['1×', '2×', '4×'], 0), h('button', { class: 'btn', type: 'button' }, icon('arrow-left-right', 18), 'Trocar')), seg(['Retranca', 'Equilibrado', 'Pra cima'], 1)), h('div', { class: 'feed' }, list))));
+  if (q.has('aviso')) e.cap.replaceChildren(world.stopNotice(ctx, INCIDENTS[num('aviso', 0)]) || '');
+  const ms = num('vel', 130);
+  if (ms) setInterval(() => { if (window.paused || v.minute >= 90) { if (v.minute >= 90 && v.phase !== 'end') { v.phase = 'end'; paint(); } return; } v.minute++; if (v.minute === 46) v.half = 2; if (v.minute === 30 && !q.has('zero')) v.score = [1, 0]; paint(); }, ms);
+} else {
+  ctx.setPanel('half'); put(h('p', null, 'Clube'));
+  if (ver === 'mundo') world.openWorld(ctx); else world.openSupporters(ctx, ver);
+}
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>

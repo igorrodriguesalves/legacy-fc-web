@@ -1,0 +1,152 @@
+// Repertório do espetáculo: tudo o que acontece em volta da bola. Junta as famílias, registra nas tabelas do motor e descreve cada item.
+// Importar este arquivo já soma os gestos a ACTS e as poses a STANCES (nomes novos; nada do repertório antigo é trocado). installShow(Actors) liga os recursos extras.
+import { installShow, register } from './moves-show-rig.js';
+import { DANCES, DANCE_ACTS } from './moves-show-dance.js';
+import { GOAL_ACTS, GOAL_STANCES } from './moves-show-goal.js';
+import { GRIEF_ACTS, GRIEF_STANCES } from './moves-show-grief.js';
+import { REF_ACTS, REF_STANCES } from './moves-show-ref.js';
+import { BENCH_ACTS, BENCH_STANCES } from './moves-show-bench.js';
+import { RITE_ACTS, RITE_STANCES } from './moves-show-rite.js';
+
+export const SHOW_ACTS = { ...DANCE_ACTS, ...GOAL_ACTS, ...GRIEF_ACTS, ...REF_ACTS, ...BENCH_ACTS, ...RITE_ACTS };
+export const SHOW_STANCES = { ...DANCES, ...GOAL_STANCES, ...GRIEF_STANCES, ...REF_STANCES, ...BENCH_STANCES, ...RITE_STANCES };
+register(SHOW_ACTS, SHOW_STANCES);
+export { installShow };
+
+export const FAMILIES = { gol: 'Comemorações: um jogador', danca: 'Comemorações: dança', dupla: 'Comemorações: dupla e turma', lamento: 'Lamento e bronca', juiz: 'Arbitragem', banco: 'Treinador e banco', rito: 'Rituais', beira: 'Beira de campo' };
+const P = Math.PI, A = (pt, fam, T, o = {}) => ({ pt, fam, T, kind: 'act', ...o }), S = (pt, fam, T, o = {}) => ({ pt, fam, T, kind: 'stance', ...o });
+/** nome → { pt: título, fam, T: segundos do laço, kind, traits: quem costuma fazer, cast?: elenco da bancada, cam? }. */
+export const CATALOG = {
+  'sky-kneel': A('Ajoelha e aponta para o céu', 'gol', 4.7, { traits: ['quiet', 'loyal', 'professional'] }),
+  'badge-thump': A('Bate e beija o escudo', 'gol', 3.3, { traits: ['loyal', 'leader'] }),
+  'heart-hands': A('Coração com as mãos', 'gol', 3.7, { traits: ['homebody', 'loyal'] }),
+  'rock-baby': A('Embala-neném', 'gol', 4.2, { traits: ['homebody'] }),
+  'cup-ear': A('Mão na orelha', 'gol', 3.9, { traits: ['hothead', 'vain'] }),
+  hush: A('Pede silêncio', 'gol', 3.4, { traits: ['hothead'] }),
+  'phone-call': A('Telefonema', 'gol', 4.3, { traits: ['joker'] }),
+  bow: A('Reverência', 'gol', 3.6, { traits: ['vain', 'joker'] }),
+  'raise-crowd': A('Rege a arquibancada', 'gol', 3.0, { traits: ['leader', 'party'] }),
+  'name-back': A('Mostra o nome nas costas', 'gol', 3.6, { traits: ['vain', 'ambitious'] }),
+  'show-shirt': A('Mostra a camisa', 'gol', 2.9, { traits: ['loyal', 'leader', 'hothead'] }),
+  roar: A('Desabafo', 'gol', 2.7, { traits: ['hothead', 'leader'] }),
+  flex: A('Muque', 'gol', 3.2, { traits: ['vain', 'ambitious'] }),
+  'run-arms': A('Corre de braços abertos', 'gol', 2.8, { run: 4.6, cam: { follow: 1, t: 1.35 } }),
+  'run-spin': A('Corre girando o braço', 'gol', 2.6, { run: 4.6, cam: { follow: 1, t: 1.35 } }),
+  'thank-assist': A('Agradece o passe', 'gol', 2.4, { traits: ['professional', 'leader'] }),
+  respect: A('Sem festa: gol no ex-clube', 'gol', 3.8, { traits: ['loyal', 'professional'] }),
+  'tears-joy': A('Chora de alegria', 'gol', 5.0, { traits: ['homebody', 'loyal'] }),
+  backflip: A('Mortal para trás', 'gol', 2.5, { cam: { t: 1.6, y: 1.3, az: 1.1, z: -0.4 }, times: [0.1, 0.3, 0.45, 0.6, 0.78, 0.95, 1.2, 1.7] }),
+  'front-flip': A('Mortal para a frente', 'gol', 2.2, { run: 4.5, cam: { t: 1.7, y: 1.2, az: 1.2, z: 1.0, w: 1.6 }, times: [0.05, 0.2, 0.32, 0.46, 0.6, 0.76, 0.95, 1.5] }),
+  cartwheel: A('Estrela', 'gol', 2.2, { run: 4, cam: { t: 1.7, y: 1.1, az: 1.3, z: 1.4, w: 1.9 }, times: [0.05, 0.2, 0.36, 0.5, 0.62, 0.8, 1.0, 1.5] }),
+  roll: A('Cambalhota', 'gol', 2.3, { run: 3.4, cam: { t: 1.6, y: 0.9, az: 1.2, z: 1.0, w: 1.7 }, times: [0.1, 0.25, 0.4, 0.55, 0.72, 0.9, 1.15, 1.6] }),
+  'belly-slide': A('Peixinho no gramado', 'gol', 3.4, { run: 5, cam: { follow: 1, t: 1.0, y: 0.6, az: 1.0, w: 1.15 } }),
+  'knee-slide-fists': A('Escorrega de joelhos', 'gol', 3.3, { run: 5, cam: { follow: 1, t: 1.25, y: 0.9, az: 0.8 } }),
+  binoculars: A('Luneta', 'gol', 3.6, { traits: ['joker'] }),
+  preen: A('Ajeita o cabelo e faz pose', 'gol', 4.0, { traits: ['vain'] }),
+  'camera-kiss': A('Beijo na câmera', 'gol', 3.2, { traits: ['vain', 'party'] }),
+  shrug: A('Dá de ombros', 'gol', 2.6, { traits: ['quiet', 'vain'] }),
+  nap: A('Tira uma soneca', 'gol', 3.2, { traits: ['joker', 'homebody'] }),
+  'tap-watch': A('Aponta o relógio', 'gol', 2.6, { traits: ['ambitious', 'hothead'] }),
+
+  'sh-samba': S('Samba no pé', 'danca', 3.3, { traits: ['joker', 'party'] }),
+  'sh-passinho': S('Passinho', 'danca', 3.3, { traits: ['party', 'joker'] }),
+  'sh-frevo': S('Frevo', 'danca', 2.9, { traits: ['party', 'joker'] }),
+  'sh-ginga': S('Ginga', 'danca', 2.0, { cam: { az: 0.7 } }),
+  'meia-lua': A('Meia-lua', 'danca', 1.5, { cam: { t: 1.35, w: 1.1 } }),
+  'sh-clap': S('Palma no tempo', 'danca', 2.3),
+  'sh-wave-arms': S('Braços no alto', 'danca', 2.0, { cam: { t: 1.4 } }),
+  'sh-cavaco': S('Cavaquinho', 'danca', 2.0), 'sh-pandeiro': S('Pandeiro', 'danca', 2.3), 'sh-surdo': S('Surdo', 'danca', 2.0),
+  'routine-side': A('Passo combinado: lado a lado', 'danca', 4.1, { cast: () => [-1, 0, 1].map((k) => ({ act: 'routine-side', x: k * 1.05 })), cam: { t: 1.3, w: 1.9, az: 0.12, d: 12 } }),
+  'routine-spin': A('Passo combinado: giro', 'danca', 4.1, { cast: () => [-1, 0, 1].map((k) => ({ act: 'routine-spin', x: k * 1.05 })), cam: { t: 1.3, w: 1.9, az: 0.12, d: 12 } }),
+  'routine-slide': A('Passo combinado: onda', 'danca', 4.1, { cast: () => [-1, 0, 1].map((k) => ({ act: 'routine-slide', x: k * 1.05 })), cam: { t: 1.3, w: 1.9, az: 0.12, d: 12 } }),
+
+  'sh-forro': S('Forró agarradinho', 'dupla', 3.3, { cast: () => [{ stance: 'sh-forro', x: 0, z: -0.24, o: { mate: 1 } }, { stance: 'sh-forro-par', x: 0, z: 0.24, f: P, o: { mate: 0 } }], cam: { az: 0.9 } }),
+  'boot-shine': A('Engraxa a chuteira', 'dupla', 4.6, { cast: () => [{ act: 'boot-shown', z: -0.35, o: { mate: 1 } }, { act: 'boot-shine', z: 0.35, f: P, o: { mate: 0 } }], cam: { az: 1.1, w: 1.0 }, traits: ['joker', 'leader'] }),
+  'fish-cast': A('Pescaria', 'dupla', 5.0, { cast: () => [{ act: 'fish-cast', z: -1.4 }, { stance: 'sh-fish', x: 0, z: 1.3, f: 1.57 }], cam: { az: 1.0, w: 2.0, t: 1.4, y: 0.9 }, traits: ['joker'] }),
+  bowl: A('Boliche humano', 'dupla', 4.2, { cast: () => [{ act: 'bowl', z: -3.4 }, ...[[0, 1.2], [-0.45, 1.9], [0.45, 1.9], [-0.9, 2.6], [0.9, 2.6]].map(([x, z], i) => ({ from: 'sh-pin', stance: 'sh-pin', x, z, f: P, then: [[1.62, 'pin-fall', { delay: [0, 0.12, 0.16, 0.26, 0.3][i], back: 1, side: [0, 0, 0, 0, 0][i], stay: 2.4 }]] }))], cam: { az: 1.0, w: 3.4, t: 1.6, y: 0.9, d: 14 }, traits: ['joker'] }),
+  'photo-click': A('Foto da turma', 'dupla', 4.2, { cast: () => [{ act: 'photo-click', z: 2.4, f: P }, { stance: 'sh-pose-flex', x: -0.9 }, { stance: 'sh-pose-cross', x: 0 }, { stance: 'sh-wave-arms', x: 0.95 }, { stance: 'sh-pose-crouch', x: -0.45, z: 0.7 }, { stance: 'sh-pose-lie', x: 0.5, z: 0.95 }], cam: { az: 0.75, w: 2.0, t: 1.4, y: 0.9, z: 0.9, d: 12 }, traits: ['vain', 'joker'] }),
+  matador: A('Toureiro e touro', 'dupla', 3.6, { cast: () => [{ act: 'matador' }, { stance: 'sh-bull', x: -0.62, z: 3.6, f: P, go: [-0.62, -4, 3.4] }], cam: { az: 0.6, w: 2.0, t: 1.4, d: 12, z: 0.6 }, traits: ['joker'] }),
+  'chest-bump': A('Peitada no ar', 'dupla', 1.7, { cast: () => [{ act: 'chest-bump', x: -0.5, f: P / 2 }, { act: 'chest-bump', x: 0.5, f: -P / 2 }], cam: { az: 0.1, w: 1.2, t: 1.5, y: 1.2 }, times: [0.05, 0.2, 0.36, 0.52, 0.66, 0.85, 1.1, 1.4], traits: ['hothead', 'party'] }),
+  'handshake-combo': A('Cumprimento ensaiado', 'dupla', 3.1, { cast: () => [{ act: 'handshake-combo', x: -0.43, f: P / 2 }, { act: 'handshake-combo', x: 0.43, f: -P / 2 }], cam: { az: 0.15, w: 1.1 }, times: [0.2, 0.34, 0.64, 1.02, 1.4, 1.8, 2.05, 2.5], traits: ['joker', 'party'] }),
+  worship: A('Reverência ao craque', 'dupla', 4.6, { cast: () => [{ act: 'raise-crowd' }, { act: 'worship', x: -0.8, z: 1.2, f: P - 0.6 }, { act: 'worship', x: 0.8, z: 1.2, f: P + 0.6 }], cam: { az: 0.8, w: 1.8, t: 1.4, d: 11, z: 0.5 } }),
+  'sh-train': S('Trenzinho', 'dupla', 3, { cast: () => [0, 1, 2, 3].map((i) => ({ stance: 'sh-train', x: 0, z: -i * 0.8, o: i ? { mate: i - 1 } : {}, go: [0, 9 - i * 0.8, 1.9] })), warm: 0.6, cam: { follow: 1, az: 1.0, w: 1.9, t: 1.4, z: -1.2 } }),
+  'sh-row': S('Remada', 'dupla', 2.0, { cast: () => [0, 1, 2, 3].map((i) => ({ stance: 'sh-row', x: 0, z: 1.4 - i * 0.95 })), cam: { az: 1.15, w: 2.4, t: 1.2, y: 0.6, d: 12 } }),
+  'sh-arch': S('Túnel de festa junina', 'dupla', 3, { cast: () => [...[0, 1, 2].flatMap((i) => [{ stance: 'sh-arch', x: -0.75, z: i * 1.0 - 1, f: P / 2 }, { stance: 'sh-arch', x: 0.75, z: i * 1.0 - 1, f: -P / 2 }]), { act: 'run-arms', x: 0, z: -3, go: [0, 6, 3] }], cam: { az: 0.5, w: 1.9, t: 1.4, d: 12 } }),
+  'sh-carry': S('Artilheiro nos ombros', 'dupla', 3.8, { cast: () => [{ stance: 'sh-carry', o: { mate: 1 }, go: [0, 5, 1.2] }, { from: 'sh-ride', fo: { on: 0 }, stance: 'sh-ride', o: { on: 0 } }], warm: 0.6, cam: { follow: 1, az: 0.5, t: 1.6, y: 1.45 } }),
+  'sh-piggy': S('Cavalinho nas costas', 'dupla', 3.0, { cast: () => [{ stance: 'sh-piggy', o: { mate: 1 }, go: [0, 5, 1.7] }, { stance: 'sh-on-back', x: 0, z: -0.5, o: { on: 0, mate: 0, hop: 0.2, fade: 0.4 } }], cam: { follow: 1, az: 0.9, t: 1.4, y: 1.1 } }),
+  'sh-hold': S('Pula no colo', 'dupla', 3.0, { cast: () => [{ stance: 'sh-hold', o: { mate: 1 }, look: 'coach' }, { stance: 'sh-held', x: 0, z: 0.9, f: P, o: { on: 0, mate: 0, hop: 0.18, fade: 0.4 } }], cam: { az: 1.1, t: 1.4, y: 1.1 } }),
+  'sh-heap': S('Montinho', 'dupla', 3.2, { cast: () => [{ stance: 'sh-heap', o: { v: 1, base: 0 } }, { stance: 'sh-heap', x: 0.1, z: 0.1, f: 0.6, o: { v: 0, base: 0.27 } }, { from: 'play', x: 0.1, z: -1.8, act: 'pile-dive', o: { d: 1.7, h: 0.54 }, at: 0.5, then: [[1.1, 'stance', { name: 'sh-heap', v: 0, base: 0.54, fade: 0.2 }]] }], cam: { az: 1.0, w: 1.5, t: 1.3, y: 0.8, d: 10 } }),
+  'sh-fence': S('No alambrado', 'dupla', 3.0, { fence: [0, 0.36], cast: () => [{ stance: 'sh-fence' }], cam: { az: 2.5, t: 1.6, y: 1.4 }, traits: ['party', 'hothead'] }),
+  'sh-huddle-jump': S('Roda pulando', 'dupla', 1.9, { cast: () => [0, 1, 2, 3, 4, 5].map((i) => { const a = i / 6 * P * 2; return { stance: 'sh-huddle-jump', x: Math.sin(a) * 0.72, z: Math.cos(a) * 0.72, f: a + P, o: { gap: 0.68 } }; }), cam: { az: 0.3, w: 1.5, t: 1.4 } }),
+  'sh-starfish': S('Deitado olhando o céu', 'gol', 3, { cam: { az: 0.9, h: 3, y: 0.3, t: 1.1, w: 1.2 } }),
+  'sh-laugh': S('Rindo no chão', 'dupla', 2.4, { cam: { az: 0.9, y: 0.4, t: 0.9 } }),
+  'sh-kneel': S('De joelhos, braços abertos', 'gol', 2.4),
+
+  'grief-crouch': A('Agacha com as mãos na cabeça', 'lamento', 4.2),
+  'air-kick': A('Chuta o ar', 'lamento', 2.5, { cam: { az: 0.8, t: 1.35 }, traits: ['hothead'] }),
+  'shirt-face': A('Gola no rosto', 'lamento', 3.8),
+  'grass-punch': A('Soca a grama', 'lamento', 3.9, { cam: { az: 0.8 }, traits: ['hothead'] }),
+  'why-me': A('Pergunta ao céu', 'lamento', 3.2),
+  'turn-away': A('Vira as costas', 'lamento', 2.6),
+  'pen-despair': A('Pênalti perdido', 'lamento', 6.0, { cam: { az: 0.7 } }),
+  'fist-palm': A('Soco na própria mão', 'lamento', 2.4),
+  'drop-back': A('Desaba no gramado', 'lamento', 2.8, { cam: { az: 1.0, y: 0.8, w: 1.2 } }),
+  'gk-ground-punch': A('Goleiro esmurra o chão', 'lamento', 2.6, { look: 'keeper', cast: () => [{ from: 'cs-beaten', stance: 'cs-beaten', act: 'gk-ground-punch' }], warm: 0.1, cam: { y: 0.6, t: 0.9 } }),
+  'sh-lie-grief': S('Deitado, mãos no rosto', 'lamento', 2.4, { cam: { az: 0.9, h: 3, y: 0.3, t: 1.0, w: 1.2 } }),
+  'sh-sit-grief': S('Sentado, testa nos joelhos', 'lamento', 2.4, { cam: { az: 0.8, y: 0.5, t: 0.9 } }),
+  'sh-hands-knees': S('Mãos nos joelhos', 'lamento', 2.4, { cam: { az: 0.8 } }),
+  'sh-post-lean': S('Testa na trave', 'lamento', 2.4, { post: [0, 0.36 - 2.5], look: 'keeper', cam: { az: 0.9 } }),
+  'sh-walk-sad': S('Cabisbaixo', 'lamento', 3, { cast: () => [{ stance: 'sh-walk-sad', go: [0, 6, 1.1] }], cam: { follow: 1, az: 0.7 } }),
+  'gk-scold': A('Goleiro cobra a zaga', 'lamento', 4.6, { look: 'keeper', traits: ['leader'] }),
+  blame: A('Cobra o companheiro', 'lamento', 2.8, { cast: () => [{ act: 'blame', x: -0.75, f: P / 2 }, { act: 'my-bad', x: 0.75, f: -P / 2, at: 0.5 }], cam: { az: 0.2, w: 1.35, t: 1.3 } }),
+  'my-bad': A('Foi mal', 'lamento', 2.6),
+  'calm-down': A('Pede calma', 'lamento', 3.0, { traits: ['leader', 'professional'] }),
+  rally: A('Levanta o time', 'lamento', 3.6, { traits: ['leader'] }),
+  plead: A('Implora ao juiz', 'lamento', 2.9),
+  'ask-card': A('Pede cartão', 'lamento', 2.2, { traits: ['hothead'] }),
+  'claim-offside': A('Pede impedimento', 'lamento', 2.2, { run: 4, cam: { follow: 1, t: 1.35 } }),
+  'dive-mime': A('"Ele se jogou"', 'lamento', 2.9),
+  'ball-mime': A('"Foi na bola"', 'lamento', 2.8),
+  'sh-argue': S('Discute com o juiz', 'lamento', 3.6, { cast: () => [{ stance: 'sh-argue', x: -0.7, z: 0.5, f: 2.2 }, { stance: 'sh-ref-surround', look: 'referee' }, { stance: 'sh-argue', x: 0.75, z: 0.45, f: -2.1, o: { back: 1 } }, { act: 'plead', x: 0, z: 1.1, f: P }], cam: { az: 0.5, w: 1.5, t: 1.35, z: 0.3 } }),
+  'sh-hold-back': S('Segura o esquentado', 'lamento', 2.4, { cast: () => [{ stance: 'sh-hold-back', z: -0.38, o: { mate: 1 } }, { stance: 'sh-held-back' }], cam: { az: 0.9 } }),
+  'sh-console': S('Consola o companheiro', 'lamento', 3, { cast: () => [{ stance: 'sh-console', x: -0.26, o: { mate: 1 }, go: [-0.26, 5, 1] }, { stance: 'sh-walk-sad', x: 0.26, go: [0.26, 5, 1] }], cam: { follow: 1, az: 0.4, w: 1.1 } }),
+
+  'ref-foul': A('Marca a falta', 'juiz', 2.4, { look: 'referee' }), 'ref-penalty': A('Marca o pênalti', 'juiz', 2.8, { look: 'referee', cam: { az: 0.7 } }), 'ref-centre': A('Aponta o centro', 'juiz', 2.5, { look: 'referee', cam: { az: 0.7 } }),
+  'ref-indirect': A('Tiro indireto', 'juiz', 3.0, { look: 'referee', cam: { t: 1.35 } }), 'ref-nothing': A('Manda seguir', 'juiz', 2.0, { look: 'referee' }), 'ref-get-up': A('Manda levantar', 'juiz', 2.0, { look: 'referee' }),
+  'ref-yellow': A('Cartão amarelo', 'juiz', 2.9, { look: 'referee', cam: { t: 1.35 } }), 'ref-red': A('Cartão vermelho e a saída', 'juiz', 4.2, { look: 'referee', cam: { t: 1.35 } }), 'ref-note': A('Anota', 'juiz', 3.0, { look: 'referee' }),
+  'ref-wall': A('Afasta a barreira', 'juiz', 2.8, { look: 'referee', cam: { az: 0.7 } }), 'ref-time': A('Acréscimos', 'juiz', 2.6, { look: 'referee', cam: { t: 1.35 } }), 'ref-end': A('Apito final', 'juiz', 4.2, { look: 'referee', cam: { t: 1.35 } }),
+  'ref-warn': A('Adverte o capitão', 'juiz', 3.4, { look: 'referee', cast: () => [{ act: 'ref-warn', x: -0.55, f: P / 2 }, { stance: 'sh-argue', o: { back: 1, heat: 0.4 }, look: 'home', x: 0.55, f: -P / 2 }], cam: { az: 0.2, w: 1.2 } }),
+  'ref-coin': A('Cara ou coroa', 'juiz', 3.8, { look: 'referee' }),
+  'as-offside': A('Bandeira: impedimento', 'juiz', 3.6, { look: 'referee', cam: { t: 1.4, az: 0.6 } }), 'as-throw': A('Bandeira: lateral', 'juiz', 2.5, { look: 'referee', cam: { t: 1.4 } }), 'as-corner': A('Bandeira: escanteio', 'juiz', 2.4, { look: 'referee' }),
+  'as-goal-kick': A('Bandeira: tiro de meta', 'juiz', 2.4, { look: 'referee', cam: { az: 0.8, w: 1.2 } }), 'as-foul': A('Bandeira: falta', 'juiz', 2.4, { look: 'referee', cam: { t: 1.4 } }), 'as-sub': A('Bandeira: substituição', 'juiz', 3.0, { look: 'referee', cam: { t: 1.4 } }),
+  'board-turn': A('Placa de substituição', 'juiz', 4.4, { cast: () => [{ act: 'board-turn', look: 'referee', prop: ['board', { out: 7, in: 18, led: true }] }], cam: { t: 1.45, y: 1.15 } }),
+
+  'sh-coach-pace': S('Anda na área técnica', 'banco', 3.2, { look: 'coach', cast: () => [{ stance: 'sh-coach-pace', go: [0, 6, 1.2] }], cam: { follow: 1, az: 0.6 } }),
+  'sh-coach-cross': S('Braços cruzados', 'banco', 6.5, { look: 'coach' }), 'sh-coach-squat': S('Agachado na linha', 'banco', 3, { look: 'coach', cam: { az: 0.7, y: 0.7, t: 1.0 } }),
+  'coach-shout': A('Grita com as mãos em concha', 'banco', 3.2, { look: 'coach' }), 'coach-disbelief': A('Não acredita', 'banco', 4.0, { look: 'coach' }), 'coach-kick-bottle': A('Chuta a garrafa', 'banco', 3.0, { look: 'coach', cam: { az: 0.8 } }),
+  'coach-knees': A('Cai de joelhos', 'banco', 4.4, { look: 'coach', cam: { t: 1.35 } }), 'coach-push-up': A('"Sobe!"', 'banco', 2.6, { look: 'coach', cam: { az: 0.7 } }), 'coach-squeeze': A('"Fecha!"', 'banco', 2.7, { look: 'coach' }), 'coach-eyes': A('"Olho nele!"', 'banco', 2.8, { look: 'coach' }),
+  'coach-fist': A('Comemora para dentro', 'banco', 3.0, { look: 'coach' }), 'coach-leap': A('Salta com o gol', 'banco', 2.2, { look: 'coach', cam: { t: 1.4 } }),
+  'sh-bench': S('No banco', 'banco', 4, { bench: true, cast: () => [0, 1, 2, 3].map((i) => ({ stance: 'sh-bench', x: (i - 1.5) * 0.72, look: 'sub', o: { v: i } })), cam: { az: 0.3, w: 1.7, t: 1.3, y: 0.9 } }),
+  'bench-rise': A('Quase! O banco levanta', 'banco', 3.2, { bench: true, cast: () => [0, 1, 2, 3].map((i) => ({ from: 'sh-bench', stance: 'sh-bench', act: 'bench-rise', x: (i - 1.5) * 0.72, look: 'sub', o: { v: i, late: [0.05, 0, 0.12, 0.08][i] } })), warm: 0.05, cam: { az: 0.5, w: 1.7, t: 1.4, y: 1.0 } }),
+  'sh-warm-arms': S('Aquece: braços', 'banco', 2.4, { look: 'sub' }), 'sh-warm-gate': S('Aquece: quadril', 'banco', 2.9, { look: 'sub' }),
+
+  'touch-grass': A('Toca a grama e se benze', 'rito', 3.6, { traits: ['loyal', 'quiet', 'homebody'] }), 'pray-knee': A('Oração de joelho', 'rito', 4.6, { traits: ['quiet'] }),
+  'sh-huddle': S('Roda fechada', 'rito', 2.4, { cast: () => ring(8, 0.95, (i) => (i ? { stance: 'sh-huddle', o: { gap: 0.72, heat: 0.7 } } : { stance: 'sh-huddle', act: 'huddle-talk', o: { gap: 0.72 } })), cam: { az: 0.3, w: 1.7, t: 1.4 } }),
+  'sh-pray': S('Mãos dadas', 'rito', 2.4, { cast: () => ring(8, 0.95, () => ({ stance: 'sh-pray', o: { gap: 0.69 } })), cam: { az: 0.3, w: 1.7, t: 1.4 } }),
+  'hands-in': A('Mãos no centro e grito', 'rito', 3.1, { cast: () => ring(6, 0.92, () => ({ act: 'hands-in' })), cam: { az: 0.3, w: 1.7, t: 1.5 } }),
+  handshake: A('Aperto de mão', 'rito', 2.5, { cast: () => [{ act: 'handshake', x: -0.43, f: P / 2, o: { mate: 1 } }, { act: 'handshake', x: 0.43, f: -P / 2, look: 'away', o: { mate: 0 } }], cam: { az: 0.2, w: 1.05 } }),
+  'sh-photo-stand': S('Foto oficial', 'rito', 2, { cast: () => [...[0, 1, 2, 3, 4].map((i) => ({ stance: 'sh-photo-stand', x: (i - 2) * 0.55 })), ...[0, 1, 2, 3, 4].map((i) => ({ stance: 'sh-photo-squat', x: (i - 2) * 0.58, z: 0.75, o: { ball: i === 2 } }))], ball: [0, 1.32, 0.46], cam: { az: 0.1, w: 1.7, t: 1.3, z: 0.4 } }),
+  'sh-with-kid': S('Entra com a criança', 'rito', 3, { cast: () => [{ stance: 'sh-with-kid', o: { mate: 1 }, go: [0, 5, 1.2] }, { stance: 'sh-kid-hand', x: 0.6, look: 'kid', go: [0.6, 5, 1.2] }], cam: { follow: 1, az: 0.4, w: 1.1 } }),
+  'applaud-high': A('Aplaude a torcida', 'rito', 4.4, { cam: { t: 1.35 } }), 'wave-fans': A('Acena', 'rito', 2.8, { cam: { t: 1.35 } }), 'wipe-tears': A('Enxuga os olhos', 'rito', 3.2),
+  'cup-lift': A('Ergue a taça', 'rito', 5.4, { hold: 0, cup: true, cam: { t: 1.55, y: 1.25 } }), 'sh-cup-run': S('Volta olímpica', 'rito', 2.8, { hold: 0, cup: true, cast: () => [{ stance: 'sh-cup-run', go: [0, 9, 3.2] }], cam: { follow: 1, t: 1.5, y: 1.25, az: 0.6 } }),
+  'bucket-dump': A('Banho no treinador', 'rito', 4.2, { cast: () => [{ stance: 'sh-coach-cross', look: 'coach', then: [[1.0, 'soaked', {}]] }, { act: 'bucket-dump', z: -0.72, prop: ['bucket', {}] }], cam: { az: 1.1, w: 1.2, t: 1.4, y: 1.15 } }),
+  'sh-sit-grass': S('Sentado na grama', 'rito', 2.4, { cam: { az: 0.8, y: 0.5, t: 0.9, w: 1.0 } }),
+
+  'boy-throw': A('Gandula devolve', 'beira', 1.5, { look: 'kid', hold: 0, ball: true, cam: { t: 1.0, y: 0.75, az: 0.6 } }), 'boy-stall': A('Gandula faz cera', 'beira', 5.2, { look: 'kid', hold: 0, ball: true, cam: { t: 1.0, y: 0.75, az: 0.6 } }),
+  'sh-boy-sit': S('Gandula sentado na bola', 'beira', 2.4, { look: 'kid', ball: [0, 0], cam: { t: 0.9, y: 0.6, az: 0.7 } }),
+  'medic-spray': A('Massagista: spray', 'beira', 4.2, { look: 'medic', cast: () => [{ act: 'medic-spray', z: -0.3 }, { stance: 'sh-sit-grass', look: 'home', x: 0, z: 1.25, f: P }], cam: { az: 1.2, w: 1.3, t: 1.2, y: 0.7, z: 0.4 } }), 'medic-sub': A('Massagista pede a troca', 'beira', 2.6, { look: 'medic' }),
+  'kit-pick': A('Roupeiro recolhe', 'beira', 2.8, { look: 'staff', cam: { az: 0.9 } }), 'kit-toss': A('Roupeiro joga a garrafa', 'beira', 1.5, { cast: () => [{ act: 'kit-toss', look: 'staff', prop: ['bottle', {}] }], cam: { az: 0.8 } }),
+  'dog-lure': A('Chama o cachorro', 'beira', 4.0, { look: 'kid', cam: { az: 0.8, t: 1.0, y: 0.7 } }), 'dog-lunge': A('Bote no caramelo', 'beira', 2.6, { run: 3.6, cam: { follow: 1, az: 1.0, w: 1.3, y: 0.7 } }),
+};
+/** Roda de n pessoas virada para dentro. */
+function ring(n, r, f) { return Array.from({ length: n }, (_, i) => { const a = i / n * P * 2; return { x: Math.sin(a) * r, z: Math.cos(a) * r, f: a + P, ...f(i) }; }); }

@@ -6,7 +6,8 @@ export const R = 0.2;                            // raio da bola
 export const G = 11, ROLL = 2.4;                 // gravidade e atrito da grama
 export const V = { limp: 0.95, walk: 1.35, jog: 2.8, run: 4.3, fast: 5.3, sprint: 6.3 };
 export const VMAX = 6.9;                         // teto absoluto, usado nos testes
-export const REF = 22, AS1 = 23, AS2 = 24, SPARE = 25, COUNT = 28;
+export const REF = 22, AS1 = 23, AS2 = 24, SPARE = 25;
+export const EXTRA = 28, COACH = 28, COACH2 = 29, DOC = 30, AUX = 31, AUX2 = 32, FAN = 33, COUNT = 36; // gente de apoio: treinadores, massagista, quarto árbitro/maqueiros e três torcedores
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;

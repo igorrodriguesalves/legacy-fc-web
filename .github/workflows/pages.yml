@@ -1,0 +1,50 @@
+# Caminho alternativo de publicação (o principal é o ramo gh-pages, com tools/publish-pages.sh; ver docs/HOSPEDAGEM.md).
+# Só publica se em Settings → Pages a opção "Source" for "GitHub Actions". Com "Deploy from a branch", ele se cala sozinho.
+name: Publicar o jogo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:      # botão "Run workflow", para publicar de novo sem mudar nada
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# uma publicação por vez; a que já começou termina
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    outputs:
+      origem: ${{ steps.pages.outputs.origem }}
+    steps:
+      - id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          origem=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null) || origem=desligado
+          echo "origem=$origem" >> "$GITHUB_OUTPUT"
+          echo "Origem do Pages: $origem" >> "$GITHUB_STEP_SUMMARY"
+
+  publicar:
+    needs: conferir
+    if: needs.conferir.outputs.origem == 'workflow'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.site.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Montar e conferir o pacote
+        run: node tools/pack.mjs      # o Node já vem na máquina do GitHub; nada é instalado
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: site
+        uses: actions/deploy-pages@v4

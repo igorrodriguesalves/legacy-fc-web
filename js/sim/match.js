@@ -1,12 +1,23 @@
-import { MATCH } from './constants.js';
-import { BR, ES, WORLD } from './names.js';
-import { LINES, KINDS } from './narration.js';
+import { LIFE, MATCH } from './constants.js';
+import { BR } from './names.js';
+import { COUNT, LINES, KINDS, STANCE } from './narration.js';
 import { chance, createRng, int, pick, range, weighted } from './rng.js';
 import { clamp, fail, fill } from './util.js';
 import { nextFixture, teamById } from './league.js';
-import { effective, findPlayer, isAvailable, lineupIssues, rescueLineup, sectorStrength, slotPositions } from './lineup.js';
+import { addTeamwork, findPlayer, isAvailable, lineupIssues, rescueLineup, sectorStrength, slotPositions } from './lineup.js';
 import { applyMentality, applyRedCards, resolvePossession } from './engine.js';
+import { chemistryBonus, chemistryOf } from './bonds.js';
+import { captainBoost } from './social.js';
+import { counterPlan, teamNow, wantedMentality } from './rivals.js';
+import { fitBonus, studied, tacticEdge, tacticFit, tacticKey, tacticLoad } from './tactics.js';
+import { has } from './players.js';
 import { awayDemand, capacityOf, expectedAttendance } from './economy.js';
+import { afterStep, openMatch, worldStep } from './world-hooks.js';
+import { openPress, pressWhistle, rivalPlus } from './press-hooks.js';
+import { homeEdge } from './stands.js';
+import { matchBranding } from './commercial-branding.js';
+import { autoSubs, autoSwap } from './swaps.js';
+import { openHistory } from './history.js';
 
 let lastKind = null; // tipo de jogada do último modelo de narração sorteado; emit() consome
 
@@ -17,15 +28,13 @@ const POSITION_WEIGHTS = {
 };
 
 // Os nomes do adversário saem de uma semente própria: o mesmo clube tem sempre o mesmo time na temporada.
-function opponentPlayers(state, team) {
+export function opponentPlayers(state, team) {
   const rng = createRng(`${state.sim.seed}:${state.season.number}:${team.id}`);
-  const source = state.season.division <= 3 ? BR : state.season.division === 4 ? ES : WORLD;
   const used = new Set(state.squad.map((p) => p.nick));
   return slotPositions('4-4-2').map((pos) => {
     let name = '';
     for (let i = 0; i < 30 && (!name || used.has(name)); i++) {
-      const nickname = source.nick && chance(rng, 0.6);
-      name = nickname ? pick(rng, source.nick) : `${pick(rng, source.first)} ${pick(rng, source.last)}`;
+      name = chance(rng, 0.6) ? pick(rng, BR.nick) : `${pick(rng, BR.first)} ${pick(rng, BR.last)}`;
     }
     used.add(name);
     return { name, pos, yellow: false, off: false };
@@ -41,6 +50,7 @@ export function startMatch(state) {
   if (issues.length) return fail(issues[0]);
 
   const { rng } = state;
+  const pre = state.sim.preTalk?.week === state.sim.week ? state.sim.preTalk : null;
   const positions = slotPositions(state.lineup.formation);
   const onPitch = state.lineup.starters.slice();
   for (const id of onPitch) findPlayer(state, id).apps += 1;
@@ -68,6 +78,8 @@ export function startMatch(state) {
     events: [],
     stats: { shots: [0, 0], onTarget: [0, 0], possession: [50, 50] },
     finished: false,
+    teamTalk: { pre: !!pre, half: false },
+    opp: { mentality: fixture.opponent.style.mentality, changes: 0 },
     // Interno da SIM
     sim: {
       possession: 0,
@@ -79,14 +91,49 @@ export function startMatch(state) {
       oppPlayers: opponentPlayers(state, fixture.opponent),
       oppReds: 0,
       drain: Object.fromEntries(state.squad.map((p) => [p.id, energyDrain(state, p)])),
+      ...liveFields(onPitch),
+      boost: pre?.boost ?? {},
     },
   };
+  state.match.branding = matchBranding(state);
+  delete state.sim.preTalk;
+  openMatch(state);
+  openPress(state);
+  openHistory(state);      // número de camisa para quem entra em campo (docs/LEGADO.md)
+  refreshTeamwork(state);
+  // Tática repetida: os rivais vão pegando o jeito.
+  const key = tacticKey(state.lineup.tactics);
+  state.sim.tacticRun = state.sim.lastTactic === key ? (state.sim.tacticRun ?? 0) + 1 : Math.max(0, Math.floor((state.sim.tacticRun ?? 0) / 3));
+  state.sim.lastTactic = key;
   return { ok: true, match: state.match };
+}
+
+// Campos da versão 1.2 na partida. Também completa uma partida salva por versão antiga.
+export function liveFields(onPitch, possession = 0) {
+  return {
+    boost: {},                                                       // preleção: pontos por jogador
+    enter: Object.fromEntries(onPitch.map((id) => [id, possession])),   // posse em que entrou
+    leave: {},                                                       // e em que saiu
+    place: Object.fromEntries(onPitch.map((id, i) => [id, i])),      // vaga que ocupou
+    burn: {},                                                        // fração de energia ainda não descontada
+    reds: [],
+    team: null,                                                      // entrosamento e braçadeira de quem está em campo
+    oppStyle: null,                                                  // ajuste tático do rival no intervalo
+    oppFresh: 0,                                                     // fôlego que as trocas dele devolveram
+    note: null,                                                      // mudança de postura à espera de narração
+  };
+}
+
+// Só muda quando muda quem está em campo.
+export function refreshTeamwork(state) {
+  const { sim } = state.match;
+  const ids = sim.slots.map((s) => (s.id && !sim.injured.includes(s.id) ? s.id : null));
+  sim.team = { chem: chemistryBonus(chemistryOf(state, state.lineup.formation, ids)), captain: captainBoost(state, ids) };
 }
 
 function energyDrain(state, player) {
   const age = player.age >= 32 ? 4 : player.age >= 29 ? 2 : 0;
-  const base = player.pos === 'GK' ? 9 : 22 + age;
+  const base = player.pos === 'GK' ? 8 : LIFE.drain + age;
   const physical = state.training.focus === 'physical' ? 0.85 : 1;
   return Math.round(base * physical * (1 - 0.05 * state.buildings.gym.level) * range(state.rng, 0.9, 1.1));
 }
@@ -94,25 +141,76 @@ function energyDrain(state, player) {
 const mySide = (match) => (match.isHome ? 0 : 1);
 
 export function mySectors(state) {
-  const { sim } = state.match;
-  return sectorStrength(sim.slots.map(({ pos, id }) => ({
+  const { sim, half, teamTalk } = state.match;
+  // A preleção do vestiário perde força depois do intervalo; a do intervalo vale até o fim.
+  const echo = half === 2 && !teamTalk.half ? 0.4 : 1;
+  const base = sectorStrength(sim.slots.map(({ pos, id }) => ({
     pos,
     player: id && !sim.injured.includes(id) ? findPlayer(state, id) : null,
+    plus: (sim.boost[id] ?? 0) * echo,
   })));
+  return addTeamwork(base, sim.team.chem, sim.team.captain);
+}
+
+const rival = (state) => teamById(state, state.match.isHome ? state.match.awayId : state.match.homeId);
+const oppTactics = (state) => state.match.sim.oppStyle ?? rival(state).style;
+
+// O que o casamento de táticas e o elenco somam ao meu lado.
+function myTactics(state, gap) {
+  const { tactics } = state.lineup;
+  const { sim } = state.match;
+  // O encaixe com o elenco é o do começo do jogo; muda só quando a tática muda.
+  const key = tacticKey(tactics);
+  if (sim.fit?.key !== key) sim.fit = { key, score: tacticFit(state).score };
+  const edge = tacticEdge(tactics, oppTactics(state), gap);
+  const plus = fitBonus(sim.fit.score) - studied(state);
+  return { atk: edge.atk + plus, mid: edge.mid + plus, def: edge.def + plus };
+}
+const plus = (s, e) => ({ atk: s.atk + e.atk, mid: s.mid + e.mid, def: s.def + e.def });
+
+// Banco adversário: muda a postura conforme placar e relógio, troca os cansados e, se for estrategista, mexe na tática.
+function opponentThinks(state) {
+  const { match, rng } = state;
+  const { sim, opp } = match;
+  const team = rival(state);
+  const me = mySide(match);
+  const lead = match.score[1 - me] - match.score[me];
+  const wanted = wantedMentality(team, match.minute, lead, sim.oppReds);
+  if (wanted !== opp.mentality && match.minute - (sim.oppMoved ?? -20) >= 8) {
+    opp.mentality = wanted;
+    opp.changes += 1;
+    sim.oppMoved = match.minute;
+    sim.note = wanted;
+  }
+  const subs = { cautious: 70, bold: 58, pragmatic: 66, strategist: 62, motivator: 60 }[team.coach.profile] ?? 66;
+  if (sim.oppFresh === 0 && match.minute >= subs) sim.oppFresh = 0.9;
+  if (match.half === 2 && !sim.oppRead) {
+    sim.oppRead = true;
+    const smart = team.coach.profile === 'strategist' ? 0.85 : lead < 0 ? 0.3 : 0;
+    if (smart && chance(rng, smart)) {
+      const now = oppTactics(state);
+      const next = counterPlan(rng, now, state.lineup.tactics, team.mid - mySectors(state).mid);
+      const same = ['style', 'pressing', 'line', 'tempo'].every((k) => next[k] === now[k]);
+      if (!same) {
+        sim.oppStyle = { ...next, mentality: team.style.mentality };
+        opp.changes += 1;
+        sim.note ??= 'tactic';
+      }
+    }
+  }
 }
 
 function opponentSectors(state) {
   const { match } = state;
-  const team = teamById(state, match.isHome ? match.awayId : match.homeId);
-  const me = mySide(match);
-  const lead = match.score[1 - me] - match.score[me];
-  // O adversário também cansa, e muda a postura no fim do jogo.
-  const tired = 0.9 * (match.sim.possession / MATCH.possessions);
-  let mentality = 'balanced';
-  if (match.minute >= 70 && lead < 0) mentality = 'attacking';
-  else if (match.minute >= 78 && lead === 1) mentality = 'defensive';
-  const base = { atk: team.atk - tired, mid: team.mid - tired, def: team.def - tired };
-  return applyMentality(applyRedCards(base, match.sim.oppReds), mentality);
+  const { sim } = match;
+  const team = rival(state);
+  // Cansa como você: mais no fim, mais com pressão e correria, menos depois das trocas.
+  const t = sim.possession / MATCH.possessions;
+  const tired = (0.9 + 4.8 * t * t) * tacticLoad(oppTactics(state)) * (1 + (team.wear ?? 0) * 0.15) - (t > 0.5 ? sim.oppFresh : 0)
+    - (team.coach.profile === 'motivator' && match.half === 2 ? 0.8 : 0);
+  const now = teamNow(team);
+  const plus = rivalPlus(match) - tired;      // frase colada no vestiário deles, treino que eles viram
+  return { atk: now.atk + plus, mid: now.mid + plus, def: now.def + plus };
 }
 
 function emit(state, type, sideIndex, player, text, extra = {}) {
@@ -129,8 +227,28 @@ function emit(state, type, sideIndex, player, text, extra = {}) {
     ...extra,
   };
   lastKind = null;
+  // A mudança de postura do adversário entra na narração do lance seguinte.
+  const { note } = match.sim;
+  if (note && type !== 'halftime' && type !== 'fulltime' && type !== 'goal' && type !== 'added' && type !== 'sub') {
+    event.text += ` ${fill(pick(state.rng, STANCE[note]), { t: rival(state).name })}`;
+    event.opp = note;
+    match.sim.note = null;
+  }
   match.events.push(event);
   return event;
+}
+
+// Frase já dita neste jogo: troca por outra da mesma jogada, sem novo sorteio.
+function unsaid(match, key, line) {
+  const list = LINES[key];
+  const said = ((match.sim.said ??= {})[key] ??= []);
+  let i = list.indexOf(line);
+  if (said.includes(i)) {
+    const free = list.findIndex((_, k) => !said.includes(k) && (!KINDS[key] || KINDS[key][k] === KINDS[key][i]));
+    if (free >= 0) i = free;
+  }
+  if (!said.includes(i)) said.push(i);
+  return list[i];
 }
 
 function narrate(state, key, sideIndex, player, tail) {
@@ -148,10 +266,24 @@ function narrate(state, key, sideIndex, player, tail) {
     s0: match.score[0],
     s1: match.score[1],
   };
-  const line = pick(rng, LINES[key]);
+  const line = unsaid(match, key, pick(rng, LINES[key]));
   lastKind = KINDS[key]?.[LINES[key].indexOf(line)] ?? null;
   const text = fill(line, vars);
   return tail ? `${text} ${fill(pick(rng, LINES[tail]), vars)}` : text;
+}
+
+// Frase fora dos lances (acréscimos e trocas): semente própria, para não gastar state.rng nem mexer no resultado.
+function aside(state, key, vars) {
+  const { match } = state;
+  const rng = createRng(`${state.sim.seed}:${state.season.number}:${match.round}:${key}:${match.subsLeft}`);
+  return fill(unsaid(match, key, pick(rng, LINES[key])), vars);
+}
+
+// Acréscimos do segundo tempo, de 2 a 8 minutos, pelo que parou o jogo.
+function addedMinutes(match) {
+  const late = match.events.slice(match.events.findIndex((e) => e.type === 'halftime') + 1);
+  const cost = { goal: 0.5, injury: 1, red: 1, yellow: 0.25 };
+  return clamp(Math.round(late.reduce((n, e) => n + (cost[e.type] ?? 0) + (e.incident?.stops ?? 0) / 60, 1.5)), 2, 8);
 }
 
 function keeperName(state, sideIndex) {
@@ -171,7 +303,7 @@ function protagonist(state, sideIndex, role) {
   const list = match.sim.slots
     .filter((s) => s.id && !match.sim.injured.includes(s.id))
     .map((s) => ({ pos: s.pos, player: findPlayer(state, s.id) }));
-  const strength = role === 'shot' ? (p) => 0.4 + p.ovr / 100 : role === 'injury' ? (p) => 2 - p.energy / 100 : () => 1;
+  const strength = role === 'shot' ? (p) => 0.4 + p.ovr / 100 : role === 'injury' ? (p) => 2.4 - 2 * (p.energy / 100) : (p) => (has(p, 'hothead') ? 2 : has(p, 'professional') ? 0.8 : 1);
   return weighted(rng, list, (x) => weights[x.pos] * strength(x.player)).player;
 }
 
@@ -179,17 +311,25 @@ function leavePitch(match, id) {
   match.onPitch = match.onPitch.filter((x) => x !== id);
   const slot = match.sim.slots.find((s) => s.id === id);
   if (slot) slot.id = null;
+  match.sim.leave[id] ??= match.sim.possession;
 }
 
 const canReplace = (match) => match.subsLeft > 0 && match.bench.length > 0;
 
-function sendOff(state, sideIndex, player, second) {
+export function expel(state, sideIndex, player, second = false) {
   const { match } = state;
-  if (sideIndex === mySide(match)) leavePitch(match, player.id);
-  else {
+  if (sideIndex === mySide(match)) {
+    leavePitch(match, player.id);
+    match.sim.reds.push({ id: player.id, second });
+    refreshTeamwork(state);
+  } else {
     player.off = true;
     match.sim.oppReds += 1;
   }
+}
+
+function sendOff(state, sideIndex, player, second) {
+  expel(state, sideIndex, player, second);
   return emit(state, 'red', sideIndex, player, narrate(state, second ? 'secondYellow' : 'red', sideIndex, player));
 }
 
@@ -212,27 +352,38 @@ function injure(state, sideIndex) {
   const severity = chance(rng, 0.12) ? int(rng, 5, 8) : chance(rng, 0.45) ? int(rng, 2, 4) : 1;
   player.injuredWeeks = Math.max(1, Math.round(severity * (1 - 0.15 * state.buildings.medical.level)));
   match.sim.injured.push(player.id);
+  match.sim.leave[player.id] ??= match.sim.possession;
+  refreshTeamwork(state);
   const replaceable = canReplace(match);
   const event = emit(state, 'injury', sideIndex, player, narrate(state, 'injury', sideIndex, player, replaceable ? 'injurySub' : 'injuryNoSub'));
   if (!replaceable) leavePitch(match, player.id);
   return event;
 }
 
+// Lances contados no ritmo e no teto: troca do auxiliar não é lance.
+export const plays = (match) => match.events.reduce((n, e) => n + (e.type !== 'sub'), 0);
+
 // Quantos lances já deveriam ter aparecido: mantém a partida entre 14 e 26 eventos.
 function pacing(match) {
   const t = match.sim.possession / MATCH.possessions;
-  const shown = match.events.length - (match.half === 2 ? 1 : 0);
+  const shown = plays(match) - (match.half === 2 ? 1 : 0);
   return { behind: shown < 1 + 12.5 * t, ahead: shown > 1 + 18 * t };
 }
 
 function drainEnergy(state) {
   const { match } = state;
-  const i = match.sim.possession;
-  const share = (n, total) => Math.floor((n * total) / MATCH.possessions);
+  const { sim } = match;
+  // Gasto por posse: tática, postura e relógio (os últimos 30 minutos pesam mais).
+  const late = match.minute > 60 ? 1.25 : 0.875;
+  const push = state.lineup.mentality === 'attacking' ? 1.05 : state.lineup.mentality === 'defensive' ? 0.97 : 1;
+  const load = (tacticLoad(state.lineup.tactics) * push * late) / MATCH.possessions;
   for (const id of match.onPitch) {
+    if (sim.injured.includes(id)) continue;
     const player = findPlayer(state, id);
-    const total = match.sim.drain[id] ?? 22;
-    player.energy = clamp(player.energy - (share(i, total) - share(i - 1, total)), 0, 100);
+    const burn = (sim.burn[id] ?? 0) + (sim.drain[id] ?? LIFE.drain) * (player.pos === 'GK' ? late / MATCH.possessions : load);
+    const spent = Math.floor(burn);
+    sim.burn[id] = Math.round((burn - spent) * 1e6) / 1e6;
+    if (spent) player.energy = clamp(player.energy - spent, 0, 100);
   }
 }
 
@@ -243,22 +394,26 @@ function playPossession(state) {
   sim.possession += 1;
   match.minute = Math.ceil((sim.possession * 90) / MATCH.possessions);
   drainEnergy(state);
+  opponentThinks(state);
 
-  const mine = applyMentality(mySectors(state), state.lineup.mentality);
-  const theirs = opponentSectors(state);
+  const myBase = mySectors(state);
+  const oppBase = opponentSectors(state);
+  const gap = myBase.mid - oppBase.mid;
+  const mine = applyMentality(plus(myBase, myTactics(state, gap)), state.lineup.mentality);
+  const theirs = applyMentality(applyRedCards(plus(oppBase, tacticEdge(oppTactics(state), state.lineup.tactics, -gap)), sim.oppReds), match.opp.mentality);
   const sides = me === 0 ? [mine, theirs] : [theirs, mine];
   const energies = match.onPitch.map((id) => findPlayer(state, id).energy);
-  const tired = 1 + (100 - energies.reduce((s, e) => s + e, 0) / energies.length) / 100;
+  const tired = 0.75 + energies.reduce((s, e) => s + ((100 - e) / 50) ** 2, 0) / energies.length;
   const risk = [1, 1];
   risk[me] = tired * (1 - 0.18 * state.buildings.medical.level);
 
-  const { type, side, attack } = resolvePossession(rng, sides, risk);
+  const { type, side, attack } = resolvePossession(rng, sides, risk, MATCH.home * homeEdge(state));
   sim.balls[attack] += 1;
   const homeShare = clamp(Math.round((100 * (sim.balls[0] + 5)) / (sim.balls[0] + sim.balls[1] + 10)), 1, 99);
   stats.possession = [homeShare, 100 - homeShare];
 
   // Teto de eventos: reserva espaço para o intervalo e o apito final.
-  if (match.events.length >= MATCH.maxEvents - (match.half === 1 ? 2 : 1)) return null;
+  if (plays(match) >= MATCH.maxEvents - (match.half === 1 ? 2 : 1)) return null;
   const { behind, ahead } = pacing(match);
   const flavour = () => emitFoul(state, 1 - attack);
 
@@ -302,10 +457,29 @@ function emitFoul(state, sideIndex) {
   return emit(state, 'foul', sideIndex, player, narrate(state, 'foul', sideIndex, player));
 }
 
-export function stepMatch(state) {
+// Uma troca do auxiliar na parada em curso (depois de um lance, antes de a bola voltar). Cada parada abre uma janela só.
+function autoSub(state) {
+  const { match } = state;
+  const { sim } = match;
+  if (!match.events.length) return null;
+  const at = plays(match);
+  if (sim.stop?.at !== at) sim.stop = { at, used: 0 };
+  const tip = autoSwap(state, sim.stop.used);
+  if (!tip) return null;
+  const done = substitute(state, tip.outId, tip.inId);
+  if (!done.ok) return null;
+  sim.stop.used += 1;
+  const { outId, inId, reason, tag } = tip;
+  return emit(state, 'sub', mySide(match), findPlayer(state, inId), done.text, { outId, inId, reason, tag, auto: true });
+}
+
+// auto: o auxiliar troca sozinho. Vale a chave do jogador; a simulação rápida liga sempre.
+export function stepMatch(state, auto = autoSubs(state)) {
   const { match } = state;
   if (!match || match.finished) return null;
   const { sim } = match;
+  const swap = auto === true && autoSub(state);
+  if (swap) return swap;
   if (sim.stage === 'kickoff') {
     sim.stage = 'play';
     return emit(state, 'kickoff', null, null, narrate(state, 'kickoff', null, null));
@@ -321,12 +495,20 @@ export function stepMatch(state) {
       match.half = 2;
     }
     if (sim.possession >= MATCH.possessions) {
+      // A placa só sobe se sobrar espaço para o apito final no teto de eventos.
+      if (!sim.added && plays(match) < MATCH.maxEvents - 1) {
+        sim.added = addedMinutes(match);
+        lastKind = 'added';
+        return emit(state, 'added', null, null, aside(state, 'added', { n: COUNT[sim.added] }), { added: sim.added });
+      }
       sim.stage = 'done';
       match.minute = 90;
       match.finished = true;
-      return emit(state, 'fulltime', null, null, narrate(state, 'fulltime', null, null));
+      const end = emit(state, 'fulltime', null, null, narrate(state, 'fulltime', null, null));
+      pressWhistle(state);
+      return end;
     }
-    const event = playPossession(state);
+    const event = worldStep(state, (side, player) => expel(state, side, player)) ?? afterStep(state, playPossession(state));
     if (event) return event;
   }
 }
@@ -335,7 +517,7 @@ export function substitute(state, outId, inId) {
   const { match } = state;
   if (!match) return fail('Não há partida em andamento.');
   if (match.finished) return fail('A partida já terminou.');
-  if (match.subsLeft <= 0) return fail('Você já fez as 5 substituições.');
+  if (match.subsLeft <= 0) return fail('Você já fez todas as substituições.');
   if (!match.onPitch.includes(outId)) return fail('Quem sai precisa estar em campo.');
   if (!match.bench.includes(inId)) return fail('Quem entra precisa estar no banco e ainda não ter jogado.');
   const { slots } = match.sim;
@@ -351,36 +533,12 @@ export function substitute(state, outId, inId) {
   match.onPitch[match.onPitch.indexOf(outId)] = inId;
   match.bench = match.bench.filter((id) => id !== inId);
   match.subsLeft -= 1;
+  match.sim.leave[outId] ??= match.sim.possession;
+  match.sim.enter[inId] = match.sim.possession;
+  for (const [i, s] of slots.entries()) if (s.id === inId || s.id === goal.id) match.sim.place[s.id] = i;
   incoming.apps += 1;
-  return { ok: true };
-}
-
-// Auxiliar técnico da simulação rápida: troca lesionado e descansa os mais cansados.
-export function assistantSubs(state) {
-  const { match } = state;
-  if (!match || match.finished) return;
-  for (const id of match.sim.injured.filter((x) => match.onPitch.includes(x))) {
-    const { pos } = match.sim.slots.find((s) => s.id === id);
-    const best = bestBench(state, pos);
-    if (best) substitute(state, id, best.id);
-  }
-  if (match.minute < 60) return;
-  const tired = match.sim.slots
-    .filter((s) => s.id && s.pos !== 'GK')
-    .map((s) => ({ pos: s.pos, player: findPlayer(state, s.id) }))
-    .sort((a, b) => a.player.energy - b.player.energy);
-  for (const { pos, player } of tired) {
-    if (match.subsLeft <= 2) break;
-    const best = bestBench(state, pos);
-    if (best && effective(best, pos) > effective(player, pos)) substitute(state, player.id, best.id);
-  }
-}
-
-function bestBench(state, pos) {
-  let best = null;
-  for (const id of state.match.bench) {
-    const p = findPlayer(state, id);
-    if (!best || effective(p, pos) > effective(best, pos)) best = p;
-  }
-  return best;
+  refreshTeamwork(state);
+  const outgoing = findPlayer(state, outId);
+  const text = aside(state, match.sim.injured.includes(outId) ? 'subHurt' : 'sub', { p: incoming.nick || incoming.name, q: outgoing.nick || outgoing.name });
+  return { ok: true, text };
 }

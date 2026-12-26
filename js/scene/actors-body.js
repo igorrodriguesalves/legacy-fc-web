@@ -1,16 +1,22 @@
-// Corpo dos atores: uma malha só, com ossos lidos de uma textura (uma linha por ator), sem arquivo de modelo.
+// Esqueleto, tintas, adereços, placa e sombra dos atores, com ossos lidos de uma textura (uma linha por ator), sem arquivo de modelo.
+// O corpo que se vê na tela está em actors-look-mesh.js e actors-look-mat.js. A malha simples daqui (bodyGeo) serve de conferência para tools/tiras.mjs.
 // Medidas em "metros" de um adulto de 1,80; frente +z, esquerda do ator +x.
 import * as THREE from './three.js';
 
-export const BONES = 19, BW = BONES * 3, LW = 20;
+export const BONES = 19, BW = BONES * 3, LW = 37; // colunas 28 a 36: pintura (LK, em actors-look-mat.js)
 // 0 quadril, 1 cintura, 2 peito, 3 pescoço, 4 cabeça, 5/6/7 braço E, 8/9/10 braço D, 11/12/13 perna E, 14/15/16 perna D, 17/18 adereços
 export const BIND = [[0, 0.95, 0], [0, 1.04, 0], [0, 1.2, 0], [0, 1.46, -0.01], [0, 1.53, 0.005], [0.195, 1.41, -0.005], [0.195, 1.135, -0.005], [0.195, 0.885, -0.005], [-0.195, 1.41, -0.005], [-0.195, 1.135, -0.005], [-0.195, 0.885, -0.005], [0.1, 0.9, 0], [0.1, 0.47, 0], [0.1, 0.085, 0], [-0.1, 0.9, 0], [-0.1, 0.47, 0], [-0.1, 0.085, 0], [0, 0, 0], [0, 0, 0]];
 // Tintas por ator (colunas da textura de aparência)
-export const SLOT = { shirt: 0, trim: 1, sleeve: 2, arm: 3, hand: 4, shorts: 5, thigh: 6, shin: 7, boot: 8, sole: 9, skin: 10, hair: 11, dark: 12, cap: 13, cuff: 14, stripe: 15, p1: 16, p2: 17, num: 18, board: 19 };
+export const SLOT = { shirt: 0, trim: 1, sleeve: 2, arm: 3, hand: 4, shorts: 5, thigh: 6, shin: 7, boot: 8, sole: 9, skin: 10, hair: 11, dark: 12, cap: 13, cuff: 14, stripe: 15, p1: 16, p2: 17, num: 18, board: 19, x1: 20, x2: 21, spon: 22, sponBg: 23, sponBack: 24, sponArm: 25, sponLeg: 26, sponKit: 27 };
 // Partes opcionais, por bit: a malha tem todas e o shader recolhe as que o ator não usa.
 export const HAIRS = ['bald', 'buzz', 'short', 'quiff', 'afro', 'long', 'mohawk', 'bun'];
 export const V_CAP = 9, V_BEARD = 10, V_CREST = 11;
-export const PROPS = { none: 0, flag: 1, surdo: 2, tamborim: 3, board: 4, card: 5, bucket: 6, cooler: 7, linesflag: 8 };
+export const PROPS = { none: 0, flag: 1, surdo: 2, tamborim: 3, board: 4, card: 5, bucket: 6, cooler: 7, linesflag: 8,
+  barbell: 9, dumbbell: 10, clipboard: 11, bottle: 12, crutches: 13, band: 14, rope: 15, phone: 16,
+  mower: 20, 'line-marker': 21, hammer: 22, box: 23, sack: 24, broom: 25, bag: 26 };
+/** Extras que convivem com o adereço da mão: bit na coluna x1 da aparência. */
+export const EXTRAS = { whistle: 0, towel: 1, 'ice-pack': 2, 'ice-ankle': 3, vest: 4, helmet: 5, coat: 6 };
+export const propSet = (id) => (id >= 20 ? 2 : id >= 9 ? 1 : 0);
 
 class Geo {
   constructor() { this.p = []; this.b = []; this.s = []; this.i = []; this.c = []; this.u = []; }
@@ -114,21 +120,17 @@ export function shadowGeo(src) {
   const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'aBone', 'aSlot', 'aActor']) g.setAttribute(k, src.attributes[k]); g.setIndex(src.index); if (src.userData.bodyEnd) g.setDrawRange(0, src.userData.bodyEnd); if (src.attributes.aCol) g.setAttribute('aCol', src.attributes.aCol); g.instanceCount = 0; g.boundingSphere = src.boundingSphere; return g;
 }
 
-/** Números: costas (dezena, unidade, algarismo só) e a placa de substituição. aDec = [qual, u, v, linha do atlas]. */
+/** Números da placa de substituição: de quem sai (esquerda de quem lê) e de quem entra. aDec = [qual, u, v, linha do atlas]. Os da camisa são pintados em actors-look-mat.js. */
 export function decalGeo(max) {
-  const g = new Geo();
-  const digit = (id, cx) => { const w = 0.112, h = 0.2, y0 = 1.155, nx = 4, ny = 3, q = []; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const u = i / nx, v = j / ny, x = cx - (u - 0.5) * w * -1, y = y0 + v * h, s = backZ(x, y); q.push(g.v([x, y, s.z - 0.006], ...torsoBone(s.f), 0, 1, 0)); g.u.push(id, 1 - u, v, 0); } for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i; g.quad(q[a], q[a + 1], q[a + nx + 2], q[a + nx + 1]); } };
-  digit(0, 0.057); digit(1, -0.057); digit(2, 0); // visto de trás, a esquerda da tela é +x
-  // Placa: número de quem sai (esquerda de quem lê) e de quem entra. Frente do ator (+z).
-  [[3, -0.285], [4, -0.135], [5, 0.135], [6, 0.285]].forEach(([id, cx]) => { const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { g.u.push(id, a * 0.5 + 0.5, b * 0.5 + 0.5, 1); return g.v([cx + a * 0.075, b * 0.135, 0.034], 17); }); g.quad(...q); });
+  const g = new Geo(); [[3, -0.285], [4, -0.135], [5, 0.135], [6, 0.285]].forEach(([id, cx]) => { const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { g.u.push(id, a * 0.5 + 0.5, b * 0.5 + 0.5, 1); return g.v([cx + a * 0.075, b * 0.135, 0.034], 17); }); g.quad(...q); });
   return g.build(max);
 }
 
-export function propGeo(max) {
+export function propGeo(max, set = 0) {
   const g = new Geo(), hex = new THREE.Color(), col = (c, wave = 0) => { const n = g.p.length / 3, m = g.c.length / 4; hex.set(c); for (let i = m; i < n; i++) g.c.push(hex.r, hex.g, hex.b, wave); };
   const at = (fn, m) => { const s = g.p.length; fn(); const v = new THREE.Vector3(); for (let i = s; i < g.p.length; i += 3) { v.fromArray(g.p, i).applyMatrix4(m); v.toArray(g.p, i); } }, M = (x, y, z, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
   const cyl = (y0, y1, r0, r1, seg, bone, variant, slot = -1, k = 1) => g.tube([{ y: y0, x: r0, z: r0, b: [bone], slot, k: 0.92 * k }, { y: y1, x: r1, z: r1, b: [bone], slot, k }], seg, { variant });
-  const P = PROPS;
+  const P = PROPS; if (set) { (set === 1 ? gymProps : set === 2 ? workProps : wearProps)(g, { col, at, M, cyl, P }); return g.build(max); }
   // Bandeira: bambu com nós e pano em três faixas; o balanço é do shader.
   for (let i = 0; i < 6; i++) { cyl(i * 0.52, i * 0.52 + 0.5, 0.021, 0.019, 5, 17, P.flag); col(i % 2 ? '#c9a45a' : '#d8b76c'); cyl(i * 0.52 + 0.49, i * 0.52 + 0.525, 0.027, 0.027, 5, 17, P.flag); col('#8d6b34'); }
   const cloth = (variant, y0, h, len, nx, cols) => { cols.forEach((slot, k) => { for (let i = 0; i < nx; i++) { const a = y0 + h * k / cols.length, b = y0 + h * (k + 1) / cols.length, X = [i / nx * len, (i + 1) / nx * len], q = [[X[0], a], [X[1], a], [X[1], b], [X[0], b]].map(([x, y]) => { const v = g.v([x + 0.02, y, 0], 17, 17, 0, slot, 1, variant); g.c.push(1, 1, 1, x / len); return v; }); g.quad(...q); } }); };
@@ -151,6 +153,56 @@ export function propGeo(max) {
   return g.build(max);
 }
 
+/** Treino, academia e fisioterapia, mais os extras vestidos (apito, toalha, gelo, colete, capacete, jaleco). */
+function gymProps(g, { col, at, M, cyl, P }) {
+  const S = SLOT, X = Math.PI / 2, disc = (x, r, w, v, c, bone = 17) => { at(() => cyl(-w / 2, w / 2, r, r, 12, bone, v), M(x, 0, 0, 0, 0, X)); col(c); };
+  // Barra no eixo x do osso 17, com anilhas.
+  at(() => cyl(-0.98, 0.98, 0.014, 0.014, 6, 17, P.barbell), M(0, 0, 0, 0, 0, X)); col('#cfd5d9'); for (const q of [-1, 1]) { disc(q * 0.72, 0.215, 0.05, P.barbell, '#23282c'); disc(q * 0.785, 0.165, 0.045, P.barbell, '#c23a34'); disc(q * 0.835, 0.11, 0.035, P.barbell, '#e8b53c'); disc(q * 0.66, 0.03, 0.05, P.barbell, '#9aa3a9'); disc(q * 0.722, 0.09, 0.056, P.barbell, '#59626a'); }
+  for (const [b, x] of [[7, 0.18], [10, -0.18]]) { at(() => cyl(-0.09, 0.09, 0.013, 0.013, 6, b, P.dumbbell), M(x, 0.8, 0.02, X)); col('#cfd5d9'); for (const q of [-1, 1]) { at(() => cyl(-0.032, 0.032, 0.062, 0.062, 6, b, P.dumbbell), M(x, 0.8, 0.02 + q * 0.095, X)); col('#262c31'); at(() => cyl(-0.006, 0.006, 0.04, 0.04, 6, b, P.dumbbell), M(x, 0.8, 0.02 + q * 0.13, X)); col('#c23a34'); } }
+  // Prancheta (plano xy do osso 17) e caneta na mão direita.
+  g.box(0, 0, 0, 0.21, 0.29, 0.012, 17, -1, { variant: P.clipboard }); col('#8a5b34'); g.box(0, -0.012, 0.008, 0.18, 0.24, 0.006, 17, -1, { variant: P.clipboard }); col('#fbfaf4'); g.box(0, 0.128, 0.012, 0.08, 0.03, 0.014, 17, -1, { variant: P.clipboard }); col('#aab2b8'); for (let i = 0; i < 5; i++) { g.box(-0.012 + (i % 2) * 0.01, 0.075 - i * 0.034, 0.0115, 0.12 - (i % 3) * 0.02, 0.007, 0.002, 17, -1, { variant: P.clipboard }); col('#5a6a78'); }
+  at(() => cyl(-0.05, 0.07, 0.006, 0.006, 5, 10, P.clipboard), M(-0.18, 0.755, 0.05, 1.0, 0, 0.2)); col('#1f4fa0');
+  // Garrafa em pé quando o antebraço está na horizontal.
+  at(() => { g.tube([{ y: -0.07, x: 0.034, z: 0.034, b: [10], slot: S.p1 }, { y: 0.075, x: 0.036, z: 0.036, b: [10], slot: S.p1 }, { y: 0.105, x: 0.018, z: 0.018, b: [10], slot: -1 }, { y: 0.135, x: 0.017, z: 0.017, b: [10], slot: -1 }], 8, { variant: P.bottle }); }, M(-0.175, 0.795, 0.045, X)); col('#f4f7f8');
+  // Muletas: ponta em y = 0, apoio de axila no alto; 17 esquerda, 18 direita.
+  for (const b of [17, 18]) { for (const q of [-1, 1]) { at(() => cyl(0, 0.98, 0.012, 0.012, 5, b, P.crutches), M(0, 0.33, q * 0.02, q * 0.035)); col('#c9a067'); } cyl(0, 0.36, 0.014, 0.016, 6, b, P.crutches); col('#d5dadd'); cyl(-0.005, 0.045, 0.024, 0.02, 6, b, P.crutches); col('#2a2f33'); g.box(0, 1.315, 0, 0.045, 0.045, 0.17, b, -1, { variant: P.crutches }); col('#33393e'); at(() => cyl(-0.05, 0.05, 0.015, 0.015, 6, b, P.crutches), M(0, 0.8, 0, X)); col('#33393e'); }
+  // Elástico: duas fitas do tornozelo esquerdo (17) ao direito (18).
+  for (const q of [-1, 1]) { const a = [[17, -0.022], [17, 0.022], [18, 0.022], [18, -0.022]].map(([b, y]) => g.v([(b === 17 ? 1 : -1) * 0.045 * (q > 0 ? 1 : 0.6), y, q * 0.056], b, b, 0, S.p1, 1, P.band)); g.quad(...a); } for (const b of [17, 18]) { const e = b === 17 ? 1 : -1, a = [[-0.056, -0.022], [0.056, -0.022], [0.056, 0.022], [-0.056, 0.022]].map(([z, y]) => g.v([e * 0.052, y, z], b, b, 0, S.p1, 0.9, P.band)); g.quad(...a); } col('#fff');
+  // Corda: laço no plano xy, gira em torno do eixo das mãos.
+  { const N = 14, pt = []; for (let i = 0; i <= N; i++) { const t = i / N * Math.PI, e = Math.sin(t); pt.push([-Math.cos(t) * (0.31 + 0.12 * e), -Math.pow(e, 0.8) * 0.965, 0]); } for (let i = 0; i < N; i++) for (const [dx, dz] of [[0.009, 0], [0, 0.009]]) { const a = pt[i], b = pt[i + 1]; g.quad(g.v([a[0] - dx, a[1] - dx, -dz], 17, 17, 0, S.p1, 1, P.rope), g.v([a[0] + dx, a[1] + dx, dz], 17, 17, 0, S.p1, 1, P.rope), g.v([b[0] + dx, b[1] + dx, dz], 17, 17, 0, S.p1, 1, P.rope), g.v([b[0] - dx, b[1] - dx, -dz], 17, 17, 0, S.p1, 1, P.rope)); } col('#fff'); for (const [b, x] of [[7, 0.18], [10, -0.18]]) { at(() => cyl(-0.05, 0.09, 0.014, 0.012, 6, b, P.rope), M(x, 0.8, 0.02, 0, 0, x > 0 ? -1.3 : 1.3)); col('#2b3136'); } }
+  g.box(-0.172, 0.79, 0.028, 0.012, 0.075, 0.145, 10, -1, { variant: P.phone }); col('#15191c'); g.box(-0.165, 0.79, 0.028, 0.004, 0.066, 0.132, 10, -1, { variant: P.phone }); col('#9fd2ff');
+}
+/** Extras vestidos. */
+function wearProps(g, { col, at, M, cyl }) {
+  const S = SLOT, X = Math.PI / 2;
+  const E = (k) => 40 + EXTRAS[k];
+  // Apito no cordão.
+  for (const q of [-1, 1]) { const a = [[0.062, 1.462, 0.05], [0.07, 1.4, 0.108], [0.03, 1.27, 0.134], [0.0, 1.22, 0.135]].map(([x, y, z]) => [x * q, y, z]); for (let i = 0; i < 3; i++) { const p = a[i], r = a[i + 1]; g.quad(g.v([p[0] - 0.005, p[1], p[2]], 2, 2, 0, -1, 1, E('whistle')), g.v([p[0] + 0.005, p[1], p[2]], 2, 2, 0, -1, 1, E('whistle')), g.v([r[0] + 0.005, r[1], r[2]], 2, 2, 0, -1, 1, E('whistle')), g.v([r[0] - 0.005, r[1], r[2]], 2, 2, 0, -1, 1, E('whistle'))); } } col('#1c2226'); at(() => cyl(-0.014, 0.014, 0.02, 0.02, 7, 2, E('whistle')), M(0, 1.205, 0.143, 0, 0, X)); col('#e9ecee'); g.box(0.0, 1.216, 0.165, 0.02, 0.014, 0.035, 2, -1, { variant: E('whistle') }); col('#e9ecee');
+  // Toalha nos ombros.
+  for (const q of [-1, 1]) { const L = [[0.05, 1.485, -0.085], [0.085, 1.5, -0.03], [0.09, 1.482, 0.05], [0.086, 1.4, 0.115], [0.082, 1.29, 0.137], [0.08, 1.19, 0.135]].map(([x, y, z]) => [x * q, y, z]); for (let i = 0; i < L.length - 1; i++) { const w = 0.042, p = L[i], r = L[i + 1], k = i === 4 ? 0.86 : 1; g.quad(...[[p, -w], [p, w], [r, w], [r, -w]].map(([c, e]) => g.v([c[0] + e, c[1] - Math.abs(e) * 0.1 - (i < 2 ? e * q * 0.35 : 0), c[2] + (i === 0 ? 0 : 0.004)], 2, 2, 0, S.x2, k, E('towel')))); } } g.quad(...[[-0.09, 1.46, -0.088], [0.09, 1.46, -0.088], [0.09, 1.505, -0.075], [-0.09, 1.505, -0.075]].map((p) => g.v(p, 2, 2, 0, S.x2, 1, E('towel')))); col('#fff');
+  // Bolsa de gelo no joelho e no tornozelo direitos.
+  const ice = (y0, h, r, cz, b, v) => { g.tube([{ y: y0, x: r, z: r * 1.08, cx: -0.1, cz, b, slot: -1, k: 0.92 }, { y: y0 + h * 0.5, x: r * 1.14, z: r * 1.22, cx: -0.1, cz: cz + 0.006, b, slot: -1, k: 1.04 }, { y: y0 + h, x: r, z: r * 1.08, cx: -0.1, cz, b, slot: -1 }], 8, { variant: v }); col('#8fd0ee'); g.tube([{ y: y0 + h * 0.36, x: r * 1.19, z: r * 1.27, cx: -0.1, cz: cz + 0.006, b, slot: -1 }, { y: y0 + h * 0.62, x: r * 1.19, z: r * 1.27, cx: -0.1, cz: cz + 0.006, b, slot: -1 }], 8, { variant: v, capTop: false, capBot: false }); col('#f4f2ea'); };
+  ice(0.405, 0.15, 0.076, 0.012, [14, 15, 0.5], E('ice-pack')); ice(0.085, 0.13, 0.062, 0.0, [15, 16, 0.25], E('ice-ankle'));
+  // Capacete de obra: casco, aba e nervura.
+  { const n = 9, R = [[1.712, 0.108, 0.124, -0.004], [1.745, 0.112, 0.128, -0.006], [1.79, 0.1, 0.114, -0.01], [1.826, 0.064, 0.074, -0.014], [1.838, 0.02, 0.024, -0.016]]; g.tube(R.map(([y, x, z, cz]) => ({ y, x, z, cz, b: [4], slot: S.x1 })), n, { variant: E('helmet'), capBot: false }); g.tube([{ y: 1.706, x: 0.128, z: 0.15, cz: 0.012, b: [4], slot: S.x1, k: 0.9 }, { y: 1.72, x: 0.108, z: 0.124, cz: -0.002, b: [4], slot: S.x1, k: 0.95 }], n, { variant: E('helmet'), capTop: false }); g.box(0, 1.822, -0.012, 0.026, 0.045, 0.17, 4, S.x1, { variant: E('helmet'), taper: 0.7, shade: 1.08 }); col('#fff'); }
+  // Jaleco: saia aberta na frente, com pregas, que acompanha a coxa; gola e estetoscópio.
+  { const n = 20, Y = [[1.02, 0.166, 0.124, 0], [0.94, 0.186, 0.141, 0.06], [0.86, 0.203, 0.158, 0.3], [0.76, 0.212, 0.17, 0.62], [0.66, 0.218, 0.181, 0.8], [0.56, 0.224, 0.192, 0.88]], Q = Y.map(([y, x, z, w], k) => Array.from({ length: n + 1 }, (_, i) => { const t = 0.13 + i / n * (Math.PI * 2 - 0.26), r = 1 + 0.012 * k * Math.sin(t * 7), sx = Math.sin(t) * x * r; return g.v([sx, y, Math.cos(t) * z * r], 0, sx > 0 ? 11 : 14, w * Math.min(1, Math.abs(sx) / 0.07 + 0.3), S.x2, [0.95, 0.98, 1, 1, 0.99, 0.96][k], E('coat')); })); for (let k = 0; k < Y.length - 1; k++) for (let i = 0; i < n; i++) g.quad(Q[k][i], Q[k][i + 1], Q[k + 1][i + 1], Q[k + 1][i]); col('#fff');
+    for (const q of [-1, 1]) { g.quad(...[[0.012, 1.2, 0.128], [0.055, 1.34, 0.134], [0.09, 1.42, 0.104], [0.058, 1.462, 0.084]].map(([x, y, z]) => g.v([x * q, y, z + 0.004], 2, 2, 0, S.x2, 0.88, E('coat')))); col('#fff'); g.quad(...[[0.052, 1.46, 0.076], [0.062, 1.46, 0.076], [0.052, 1.24, 0.14], [0.042, 1.24, 0.14]].map(([x, y, z]) => g.v([x * q, y, z + 0.004], 2, 2, 0, -1, 1, E('coat')))); col('#2b3136'); } g.quad(...[[-0.006, 1.11, 0.12], [0.006, 1.11, 0.12], [0.006, 1.22, 0.134], [-0.006, 1.22, 0.134]].map((p) => g.v(p, 1, 2, 0.6, -1, 0.7, E('coat')))); col('#c9ced2'); g.box(-0.085, 1.33, 0.122, 0.05, 0.05, 0.012, 2, S.x2, { variant: E('coat'), shade: 0.85 }); col('#fff'); }
+}
+/** Obra e zeladoria. Aparelhos de empurrar: origem no chão, sob o eixo das rodas; guidão em y = 0,98 e z = -0,58. */
+function workProps(g, { col, at, M, cyl, P }) {
+  const S = SLOT, X = Math.PI / 2, wheel = (x, z, r, w, v) => { at(() => cyl(-w / 2, w / 2, r, r, 10, 17, v), M(x, r, z, 0, 0, X)); col('#22272b'); at(() => cyl(-w / 2 - 0.004, w / 2 + 0.004, r * 0.5, r * 0.5, 7, 17, v), M(x, r, z, 0, 0, X)); col('#d9dde0'); };
+  const bar = (a, b, r, v, c) => { const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); at(() => cyl(0, l, r, r, 5, 17, v), new THREE.Matrix4().compose(new THREE.Vector3(...a), q, new THREE.Vector3(1, 1, 1))); col(c); };
+  let v = P.mower; g.box(0, 0.17, 0, 0.5, 0.13, 0.6, 17, S.p1, { variant: v, taper: 0.88 }); g.box(0, 0.255, 0.02, 0.36, 0.05, 0.4, 17, S.p1, { variant: v, taper: 0.8, shade: 0.8 }); col('#fff'); cyl(0.27, 0.39, 0.13, 0.11, 9, 17, v); col('#2c3237'); cyl(0.39, 0.42, 0.075, 0.06, 9, 17, v); col('#d8dde0'); for (const q of [-1, 1]) { wheel(q * 0.275, 0.23, 0.1, 0.055, v); wheel(q * 0.275, -0.23, 0.12, 0.055, v); bar([q * 0.2, 0.22, -0.24], [q * 0.2, 0.98, -0.58], 0.013, v, '#3a4147'); } bar([-0.2, 0.98, -0.58], [0.2, 0.98, -0.58], 0.018, v, '#1c2124'); bar([-0.2, 0.6, -0.41], [0.2, 0.6, -0.41], 0.01, v, '#3a4147'); g.box(0, 0.3, -0.42, 0.36, 0.3, 0.26, 17, -1, { variant: v, taper: 1.05 }); col('#39434a');
+  v = P['line-marker']; g.box(0, 0.42, 0, 0.3, 0.28, 0.4, 17, S.p1, { variant: v, taper: 1.15 }); col('#fff'); g.box(0, 0.555, 0, 0.31, 0.02, 0.41, 17, -1, { variant: v }); col('#fbfbf7'); for (const q of [-1, 1]) { wheel(q * 0.2, 0.16, 0.14, 0.04, v); bar([q * 0.15, 0.4, -0.18], [q * 0.2, 0.98, -0.58], 0.013, v, '#7a838a'); bar([q * 0.12, 0.3, -0.15], [q * 0.12, 0.02, -0.24], 0.012, v, '#7a838a'); } bar([-0.2, 0.98, -0.58], [0.2, 0.98, -0.58], 0.018, v, '#1c2124'); wheel(0, -0.02, 0.09, 0.09, v); g.quad(...[[-0.05, 0.012, -0.55], [0.05, 0.012, -0.55], [0.05, 0.012, -0.06], [-0.05, 0.012, -0.06]].map((p) => g.v(p, 17, 17, 0, -1, 1, v))); col('#fbfbf7');
+  v = P.hammer; { const m = M(-0.178, 0.795, 0.03, 2.4); at(() => cyl(-0.08, 0.25, 0.013, 0.012, 6, 10, v), m); col('#c98f4e'); at(() => g.box(0, 0.255, 0.01, 0.038, 0.038, 0.12, 10, -1, { variant: v }), m); col('#59626a'); at(() => g.box(0, 0.255, 0.075, 0.05, 0.05, 0.022, 10, -1, { variant: v }), m); col('#8b949b'); }
+  v = P.box; g.box(0, 0, 0, 0.42, 0.3, 0.32, 17, S.p1, { variant: v }); col('#fff'); g.box(0, 0.002, 0, 0.424, 0.3, 0.06, 17, S.p1, { variant: v, shade: 1.25 }); col('#fff'); g.box(0, 0.152, 0, 0.425, 0.008, 0.012, 17, -1, { variant: v }); col('#6b4a2a');
+  v = P.sack; at(() => g.tube([{ y: -0.34, x: 0.07, z: 0.05, b: [17], slot: S.p1, k: 0.85 }, { y: -0.26, x: 0.145, z: 0.1, b: [17], slot: S.p1 }, { y: 0, x: 0.165, z: 0.115, b: [17], slot: S.p1, k: 1.04 }, { y: 0.26, x: 0.145, z: 0.1, b: [17], slot: S.p1 }, { y: 0.34, x: 0.07, z: 0.05, b: [17], slot: S.p1, k: 0.85 }], 8, { variant: v }), M(0, 0, 0, X)); col('#fff');
+  // Vassoura: cerdas em y = 0, cabo para cima.
+  v = P.broom; cyl(0.1, 1.42, 0.013, 0.013, 6, 17, v); col('#cda45f'); g.box(0, 0.13, 0, 0.32, 0.05, 0.055, 17, -1, { variant: v }); col('#8c4a2c'); g.box(0, 0.055, 0, 0.35, 0.11, 0.085, 17, -1, { variant: v, taper: 0.82 }); col('#e3c36a');
+  v = P.bag; g.box(0, -0.29, 0, 0.09, 0.27, 0.25, 17, S.p1, { variant: v, taper: 1.0 }); col('#fff'); g.box(0, -0.3, 0, 0.094, 0.08, 0.255, 17, S.p2, { variant: v }); col('#fff'); for (const q of [-1, 1]) { g.quad(...[[q * 0.03, -0.155, -0.07], [q * 0.03, -0.155, -0.055], [q * 0.008, 0, -0.012], [q * 0.008, 0, -0.025]].map((p) => g.v(p, 17, 17, 0, -1, 1, v))); g.quad(...[[q * 0.03, -0.155, 0.07], [q * 0.03, -0.155, 0.055], [q * 0.008, 0, 0.012], [q * 0.008, 0, 0.025]].map((p) => g.v(p, 17, 17, 0, -1, 1, v))); } col('#f1ede4');
+}
+
 // ---- Sombreadores ----
 const HEAD_GLSL = `
 uniform highp sampler2D tBone; uniform highp sampler2D tLook; attribute float aActor; attribute vec4 aBone; attribute vec2 aSlot; varying vec3 vCol;
@@ -166,22 +218,20 @@ const inject = (m, U, key, vertBegin, head = '', frag) => {
   }; m.customProgramCacheKey = () => key; return m;
 };
 const ON = (e) => `if(!(${e})) transformed=vec3(0.,-50.,0.);`;
-const BODY_ON = `int V=int(aBone.w+.5); int mask=int(look(0).a+.5); bool on = V==0 || ((mask>>V)&1)==1;`;
+const PROP_ON = `int K=int(aBone.w+.5); bool on = K>=40 ? ((int(look(20).a+.5)>>(K-40))&1)==1 : int(look(1).a+.5)==K;`;
 const PROP_WAVE = `{ float k=aCol.w; if(k>0.){ float L=position.x; transformed.z+=(sin(uTime*7.-k*7.5+aActor*1.7)*.17+sin(uTime*4.3-k*4.+position.y*2.)*.07)*L; transformed.y-=k*k*L*.16+sin(uTime*5.-k*5.)*.03*L; transformed.x*=1.-.06*k; } }`;
 export function makeMats(U) {
   const base = { side: THREE.DoubleSide, flatShading: true };
-  const body = inject(new THREE.MeshLambertMaterial(base), U, 'actor-body', `${BODY_ON} transformed=(BM*vec4(transformed,1.)).xyz; ${ON('on')} vCol=look(int(aSlot.x+.5)).rgb*aSlot.y;`);
-  const prop = inject(new THREE.MeshLambertMaterial(base), U, 'actor-prop', `${PROP_WAVE} transformed=(BM*vec4(transformed,1.)).xyz; ${ON('int(look(1).a+.5)==int(aBone.w+.5)')} vCol=aSlot.x<-.5?aCol.rgb*aSlot.y:look(int(aSlot.x+.5)).rgb*aSlot.y;`, 'attribute vec4 aCol; uniform float uTime;\n');
-  const decal = inject(new THREE.MeshLambertMaterial({ ...base, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), U, 'actor-decal', `{ vec4 q=look(19); if((aDec.x>3.5&&aDec.x<4.5&&q.x<9.5)||(aDec.x>5.5&&q.y<9.5)) transformed.x-=.075; } transformed=(BM*vec4(transformed,1.)).xyz; vec4 nn=look(18), bb=look(19); int id=int(aDec.x+.5); float dg=-1., row=0.; vGlow=0.;
-    if(id<3){ float n=nn.a; if(n>9.5){ if(id==0) dg=floor(n/10.); else if(id==1) dg=mod(n,10.); } else if(n>-.5&&id==2) dg=n; vCol=nn.rgb; }
-    else if(int(look(1).a+.5)==4){ float v=id<5?bb.x:bb.y; dg=(id==3||id==5)?floor(v/10.):mod(v,10.); if((id==3||id==5)&&v<9.5) dg=-1.; row=bb.z>.5?2.:1.; vGlow=row>1.5?1.:.35; vCol=row>1.5?(id<5?vec3(1.,.09,.05):vec3(.1,1.,.25)):vec3(.95,.94,.88); }
+  const prop = inject(new THREE.MeshLambertMaterial(base), U, 'actor-prop', `${PROP_WAVE} transformed=(BM*vec4(transformed,1.)).xyz; ${PROP_ON} ${ON('on')} vCol=aSlot.x<-.5?aCol.rgb*aSlot.y:look(int(aSlot.x+.5)).rgb*aSlot.y;`, 'attribute vec4 aCol; uniform float uTime;\n');
+  const decal = inject(new THREE.MeshLambertMaterial({ ...base, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), U, 'actor-decal', `{ vec4 q=look(19); if((aDec.x>3.5&&aDec.x<4.5&&q.x<9.5)||(aDec.x>5.5&&q.y<9.5)) transformed.x-=.075; } transformed=(BM*vec4(transformed,1.)).xyz; vec4 bb=look(19); int id=int(aDec.x+.5); float dg=-1., row=0.; vGlow=0.;
+    if(int(look(1).a+.5)==4){ float v=id<5?bb.x:bb.y; dg=(id==3||id==5)?floor(v/10.):mod(v,10.); if((id==3||id==5)&&v<9.5) dg=-1.; row=bb.z>.5?2.:1.; vGlow=row>1.5?1.:.35; vCol=row>1.5?(id<5?vec3(1.,.09,.05):vec3(.1,1.,.25)):vec3(.95,.94,.88); }
     vUv2=vec2((dg+aDec.y)/10.,1.-(row+1.-aDec.z)/3.); ${ON('dg>-.5')}`, 'attribute vec4 aDec; varying vec2 vUv2; varying float vGlow;\n',
   (f) => 'uniform sampler2D tDigits; varying vec2 vUv2; varying float vGlow;\n' + f.replace('#include <color_fragment>', 'vec4 dt=texture2D(tDigits,vUv2); if(dt.a<.06) discard; diffuseColor.rgb*=vCol*dt.rgb; diffuseColor.a*=dt.a; totalEmissiveRadiance+=vCol*dt.rgb*vGlow;'));
   // Sombra do sol no gramado: a malha achatada, com profundidade analítica do plano para não escurecer duas vezes o mesmo ponto.
-  const shadow = (isProp) => new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, depthFunc: THREE.LessDepth, uniforms: { ...U, uSun: U.uSun, uPlane: { value: new THREE.Vector4() }, uView: { value: new THREE.Vector4() }, uAlpha: U.uAlpha },
-    vertexShader: HEAD_GLSL + (isProp ? 'attribute vec4 aCol; uniform float uTime;\n' : '') + `uniform vec2 uSun; void main(){ vec3 transformed=position; ${isProp ? PROP_WAVE : ''} mat4 BM=skinM(); transformed=(BM*vec4(transformed,1.)).xyz; ${isProp ? ON('int(look(1).a+.5)==int(aBone.w+.5)') : `${BODY_ON} ${ON('on')}`} vCol=vec3(0.); float h=max(0.,transformed.y); vec4 w=modelMatrix*vec4(transformed.x+uSun.x*h,${LIFT},transformed.z+uSun.y*h,1.); if(transformed.y<-20.) w.y=-50.; gl_Position=projectionMatrix*viewMatrix*w; }`,
+  const pshadow = new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, depthFunc: THREE.LessDepth, uniforms: { ...U, uSun: U.uSun, uPlane: { value: new THREE.Vector4() }, uView: { value: new THREE.Vector4() }, uAlpha: U.uAlpha },
+    vertexShader: HEAD_GLSL + 'attribute vec4 aCol; uniform float uTime;\n' + `uniform vec2 uSun; void main(){ vec3 transformed=position; ${PROP_WAVE} mat4 BM=skinM(); transformed=(BM*vec4(transformed,1.)).xyz; ${PROP_ON}${ON('on')} vCol=vec3(0.); float h=max(0.,transformed.y); vec4 w=modelMatrix*vec4(transformed.x+uSun.x*h,${LIFT},transformed.z+uSun.y*h,1.); if(transformed.y<-20.) w.y=-50.; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `uniform vec4 uPlane, uView; uniform float uAlpha; varying vec3 vCol; void main(){ vec2 n=(gl_FragCoord.xy-uView.xy)/uView.zw*2.-1.; gl_FragDepth=clamp(-(uPlane.x*n.x+uPlane.y*n.y+uPlane.w)/uPlane.z*.5+.5,0.,1.); gl_FragColor=vec4(.03,.075,.06,uAlpha); }` });
-  return { body, prop, decal, shadow: shadow(false), pshadow: shadow(true) };
+  return { prop, decal, pshadow };
 }
 export const LIFT = '0.035';
 const pl = new THREE.Vector4(), pm = new THREE.Matrix4();
@@ -190,7 +240,17 @@ export function shadowPlane(renderer, camera, mesh) {
   const u = mesh.material.uniforms; pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert().transpose(); pl.set(0, 1, 0, -(mesh.matrixWorld.elements[13] + parseFloat(LIFT))).applyMatrix4(pm); u.uPlane.value.copy(pl); const t = renderer.getRenderTarget(); if (t) u.uView.value.copy(t.viewport); else renderer.getCurrentViewport(u.uView.value); mesh.material.uniformsNeedUpdate = true;
 }
 
-/** Atlas de algarismos: camisa, giz e LED. */
+/** Atlas de marcas: 16 linhas, vermelho = letras, verde = tarja. A cor vem de cada camisa, então o mesmo texto é reaproveitado. */
+export class SponsorAtlas {
+  constructor() { const c = this.c = document.createElement('canvas'); c.width = 512; c.height = 2048; this.g = c.getContext('2d'); this.g.fillStyle = '#000'; this.g.fillRect(0, 0, 512, 2048); this.tex = new THREE.CanvasTexture(c); this.tex.anisotropy = 8; this.rows = Array(16).fill(null); }
+  /** Linha (1 a 16) do texto; `used` são as linhas em uso por outros atores. */
+  row(text, used) {
+    const t = String(text ?? '').trim().toUpperCase().slice(0, 10).trim(); if (!t) return 0; let i = this.rows.indexOf(t); if (i >= 0) return i + 1; i = this.rows.indexOf(null); if (i < 0) i = this.rows.findIndex((_, k) => !used.has(k + 1)); if (i < 0) return 0;
+    this.rows[i] = t; const g = this.g, y = i * 128; g.save(); g.beginPath(); g.rect(0, y, 512, 128); g.clip(); g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(0, y, 512, 128); g.globalCompositeOperation = 'lighter'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 104px "Arial Black", Arial, sans-serif'; const w = g.measureText(t).width || 1, k = Math.min(1.12, 440 / w), sy = Math.max(k, Math.min(1, k * 1.9));
+    g.fillStyle = '#0f0'; g.beginPath(); const hw = Math.min(252, w * k / 2 + 30); g.roundRect(256 - hw, y + 6, hw * 2, 116, 22); g.fill(); g.translate(256, y + 67); g.scale(k, sy); g.fillStyle = '#f00'; g.fillText(t, 0, 0); g.restore(); this.tex.needsUpdate = true; return i + 1;
+  }
+}
+/** Atlas de algarismos da placa: liso, giz e LED. */
 export function digitsTexture() {
   const c = document.createElement('canvas'), W = 64, H = 96; c.width = W * 10; c.height = H * 3; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let i = 0; i < 10; i++) {

@@ -28,8 +28,18 @@
   --radius-m: 20px;          /* card */
   --radius-l: 36px;          /* painel e folhas */
   --gap: 12px;
-  --side: 420px;             /* largura do painel quando ele vira coluna */
   --pad: 16px;               /* respiro lateral do painel: 36 - 16 = 20, concêntrico com o card */
+
+  /* medidas do leiaute: js/ui/layout.js mede a janela e grava data-layout, data-split, data-short e data-fold em <html> */
+  --m: 8px;                  /* da borda da tela até a interface */
+  --hud-h: 56px;
+  --tab-h: 64px;
+  --col: 50vw;               /* da direita até a divisão (vinco), nos dois painéis lado a lado */
+  --mid: 50vh;               /* do topo até a divisão, no modo mesa */
+  --gap-fold: 0px;           /* metade da largura física do vinco, quando há */
+  --gut: calc(8px + var(--gap-fold));   /* respiro de cada lado da divisão */
+  --side: calc(var(--col) - var(--gut) - var(--m) - var(--safe-r));   /* largura do painel quando ele vira coluna */
+  --sheet-w: 460px;
 
   --glass-bg: rgba(18, 27, 34, .46);
   --glass-bg-strong: rgba(15, 24, 31, .71);
@@ -49,6 +59,11 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
 }
+
+:root[data-layout='largo'] { --m: 16px; --gut: calc(16px + var(--gap-fold)); }
+:root[data-short] { --m: 6px; --hud-h: 48px; --tab-h: 54px; --radius-l: 32px; --pad: 13px; }
+:root[data-split='pilha'], :root[data-split='mesa'] { --sheet-w: 100%; }
+:root[data-split='mesa'] { --gut: calc(12px + var(--gap-fold)); }
 
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -295,6 +310,23 @@ svg { display: block; flex: none; }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .stack { display: flex; flex-direction: column; gap: var(--gap); }
 .stack > * { min-width: 0; }
+/* duo() do kit: duas pilhas que ficam lado a lado quando o painel ou a folha é larga */
+.duo { display: flex; flex-direction: column; gap: var(--gap); }
+.duo > * { min-width: 0; }
+.duo > .stack:empty { display: none; }
+@container (min-width: 640px) {
+  .duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
+  .duo > .stack > .section-title:first-child { margin-top: 2px; }
+  /* listas de linhas em duas colunas */
+  .rows-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 8px; align-items: start; }
+  .rows-2 > .row:nth-child(2)::after { display: none; }
+  .rows-2--far { grid-template-columns: minmax(0, 1fr); }
+  .rows-2--far > .row:nth-child(2)::after { display: block; }
+}
+@container (min-width: 780px) {      /* linhas cheias de chips só dividem na mesa bem larga */
+  .rows-2--far { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rows-2--far > .row:nth-child(2)::after { display: none; }
+}
 .cluster { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .section-title { margin: 12px 4px 0; font-size: 18px; font-weight: 700; letter-spacing: -.01em; line-height: 1.25; }
 .stack > .section-title { margin-bottom: -4px; }
@@ -390,7 +422,7 @@ svg { display: block; flex: none; }
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: calc(var(--safe-t) + 24px) calc(var(--safe-r) + 8px) calc(var(--safe-b) + 8px) calc(var(--safe-l) + 8px);
+  padding: calc(var(--safe-t) + 24px) calc(var(--safe-r) + var(--m)) calc(var(--safe-b) + var(--m)) calc(var(--safe-l) + var(--m));
 }
 .sheet-layer__scrim { position: absolute; inset: 0; background: rgba(4, 10, 14, .34); animation: fade .25s var(--ease); }
 .sheet {
@@ -398,7 +430,7 @@ svg { display: block; flex: none; }
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 460px;
+  max-width: var(--sheet-w);
   max-height: 100%;
   overflow: hidden;
   animation: sheet-in .48s var(--spring);
@@ -408,7 +440,7 @@ svg { display: block; flex: none; }
 .sheet__grab { width: 38px; height: 5px; margin: 0 auto 4px; border-radius: 9px; background: rgba(255, 255, 255, .42); }
 .sheet__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
 .sheet__title { font-size: 21px; font-weight: 750; letter-spacing: -.015em; line-height: 1.2; }
-.sheet__body { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 8px 16px 18px; scrollbar-width: none; }
+.sheet__body { container: folha / inline-size; flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 8px 16px 18px; scrollbar-width: none; }
 .sheet__body::-webkit-scrollbar { display: none; }
 .sheet__actions { flex: none; display: flex; gap: 10px; padding: 10px 14px 14px; }
 .sheet__actions > .btn { flex: 1; min-height: 52px; }
@@ -430,11 +462,13 @@ svg { display: block; flex: none; }
 .toasts {
   position: fixed;
   z-index: 80;
-  top: calc(var(--safe-t) + 76px);
+  top: 0;
+  height: calc(var(--safe-t) + var(--m) * 2 + var(--hud-h) + 26px);      /* até a alça do painel: o seletor de seções fica livre */
   left: 12px; right: 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   pointer-events: none;
 }
@@ -453,15 +487,49 @@ svg { display: block; flex: none; }
 .toast.is-out { opacity: 0; transform: translateY(-12px) scale(.96); }
 @keyframes toast-in { from { transform: translateY(-26px) scale(.85); opacity: 0; } }
 
-@media (min-width: 900px), (orientation: landscape) and (min-width: 640px) and (max-height: 560px) {
-  /* a folha cobre a coluna do painel e deixa a maquete livre */
-  .sheet-layer { justify-content: flex-end; padding: 16px; }
-  .sheet-layer--alert { justify-content: center; }
-  .sheet { max-width: var(--side); }
-  .sheet-layer--alert .sheet { max-width: 350px; }
-  .sheet__grab { visibility: hidden; margin-bottom: 0; }
-  .sheet__top { touch-action: auto; }
-}
+/* ---------- folhas e avisos em cada leiaute ---------- */
+/* pouca altura: cabeçalho e ações enxutos, quase a tela toda para o conteúdo, que rola por dentro */
+[data-short] .sheet-layer { padding-top: calc(var(--safe-t) + 10px); }
+[data-short] .sheet__top { padding: 6px 13px 0; }
+[data-short] .sheet__grab { margin-bottom: 0; }
+[data-short] .sheet__head { min-height: 44px; }
+[data-short] .sheet__title { font-size: 19px; }
+[data-short] .sheet__body { padding: 4px 13px 12px; }
+[data-short] .sheet__actions { padding: 6px 12px 10px; }
+[data-short] .sheet__actions > .btn { min-height: 46px; }
+[data-short] .sheet-layer--alert .sheet__top { padding-top: 10px; }
+
+/* e os cartões também apertam um pouco */
+[data-short] .card { padding: 11px 12px; }
+[data-short] .card--flush { padding: 4px; }
+[data-short] .grid-3 > .card.stat { padding: 9px 9px; }
+[data-short] .row { min-height: 48px; padding-block: 6px; }
+[data-short] .tile--lg { width: 44px; height: 44px; border-radius: 14px; }
+[data-short] .section-title { font-size: 17px; }
+
+/* cena em cima, painel embaixo: a folha também deixa uma faixa da maquete à vista */
+[data-split='pilha'] .sheet { max-height: 76%; }
+[data-split='pilha'] .sheet-layer--alert .sheet { max-height: 100%; }
+[data-split='mesa'] .sheet-layer--alert .sheet { max-width: 330px; }
+
+/* dois painéis: a folha cobre a coluna do painel e deixa a maquete livre */
+[data-split='lado'] .sheet-layer { justify-content: flex-end; padding-top: calc(var(--safe-t) + var(--m)); }
+[data-split='lado'] .sheet { max-width: var(--side); }
+[data-split='lado'] .sheet-layer--alert { justify-content: center; }
+[data-split='lado'] .sheet-layer--alert .sheet { max-width: 350px; }
+[data-split='lado'] .sheet__grab { visibility: hidden; margin-bottom: 0; }
+[data-split='lado'] .sheet__top { touch-action: auto; }
+[data-split='lado'] .toasts { top: calc(var(--safe-t) + var(--m) + var(--hud-h) + 10px); height: auto; right: calc(var(--col) + var(--gut)); }
+/* com vinco, a pergunta fica no centro do painel, não em cima da dobra */
+[data-fold='v'] .sheet-layer--alert { padding-left: calc(100% - var(--col) + var(--gut)); }
+
+/* mesa: folha e pergunta só na metade de baixo; avisos na de cima */
+[data-split='mesa'] .sheet-layer { padding-top: calc(var(--mid) + var(--gut)); }
+[data-split='mesa'] .sheet__grab { visibility: hidden; height: 0; margin: 0; }
+[data-split='mesa'] .sheet__top { touch-action: auto; }
+
+/* enquanto a janela muda de tamanho (aparelho abrindo, girando), tudo vai direto para o lugar */
+.is-fitting .shell, .is-fitting .shell *, .is-fitting .sheet, .is-fitting .intro__card { transition: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

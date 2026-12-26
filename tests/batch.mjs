@@ -1,13 +1,18 @@
-// Lote de balanceamento: node tests/batch.mjs [campanhas=200] [temporadas=12]
+// Lote de balanceamento: node tests/batch.mjs [campanhas=40] [temporadas=15] [perfis=todos] [laboratório=0]
+// Perfis em tests/managers.mjs; os "ded. sem …" medem quanto cada fonte vale. Com perfis=fontes, roda só esses.
+// Laboratório: temporadas avulsas numa liga do tamanho do elenco, sem mercado (isola gestão de dinheiro).
+import os from 'node:os';
+import { Worker } from 'node:worker_threads';
 import * as sim from '../js/sim/index.js';
 import { simulateScore } from '../js/sim/engine.js';
 import { ticketDemand } from '../js/sim/economy.js';
 import { BUILDINGS } from '../js/sim/buildings.js';
 import { BALANCE } from '../js/sim/constants.js';
 import { createRng } from '../js/sim/rng.js';
+import { MANAGERS } from './managers.mjs';
 
-const runs = Number(process.argv[2] ?? 200);
-const seasons = Number(process.argv[3] ?? 12);
+const runs = Number(process.argv[2] ?? 40);
+const seasons = Number(process.argv[3] ?? 15);
 const pct = (n, d) => `${((100 * n) / d).toFixed(1)}%`;
 const avg = (list) => list.reduce((s, v) => s + v, 0) / (list.length || 1);
 const median = (list) => list.slice().sort((a, b) => a - b)[Math.floor(list.length / 2)];
@@ -25,111 +30,68 @@ function equalTeams(diff) {
   return `mandante ${diff >= 0 ? '+' : ''}${diff}: ${pct(r.h, n)} / ${pct(r.d, n)} / ${pct(r.a, n)}, ${(r.goals / n).toFixed(2)} gols`;
 }
 
-function manage(state, active) {
-  if (state.pendingEvent) sim.resolveEvent(state, state.club.money < 0 ? 0 : 1);
-  if (!active) return void sim.autoLineup(state);
-  // No vermelho, vende o reserva mais caro.
-  if (state.club.money < 0) {
-    const bench = state.squad.filter((p) => !state.lineup.starters.includes(p.id)).sort((x, y) => y.wage - x.wage);
-    for (const p of bench) if (state.club.money < 0) sim.sellPlayer(state, p.id);
-  }
-  const wages = state.squad.reduce((s, p) => s + p.wage, 0);
-  const reserve = wages * 2;
-  // Obras que dão renda, depois reforços, depois o resto.
-  const build = (ids) => {
-    for (const id of ids) {
-      const info = sim.buildingInfo(state, id);
-      if (info.canUpgrade.ok && state.club.money - info.next.cost >= reserve) sim.upgradeBuilding(state, id);
-    }
-  };
-  build(['stadium', 'office', 'store']);
-  const f = sim.FORMATIONS[state.lineup.formation];
-  const need = { GK: 1, ...f };
-  const candidates = state.market.listings
-    .map((l) => {
-      const same = state.squad.filter((p) => p.pos === l.player.pos).sort((a, b) => b.ovr - a.ovr);
-      return { l, gain: l.player.ovr - (same[need[l.player.pos] - 1]?.ovr ?? 0), worst: same.at(-1), count: same.length };
-    })
-    .filter((c) => c.gain >= 2)
-    .sort((a, b) => b.gain - a.gain);
-  for (const { l, worst } of candidates) {
-    if (state.club.money - l.price < reserve) continue;
-    if (state.squad.length >= 22 && worst) sim.sellPlayer(state, worst.id);
-    sim.buyPlayer(state, l.id);
-  }
-  build(['pitch', 'academy', 'gym', 'medical']);
-  const price = sim.refPrice(state);
-  sim.setTicketPrice(state, price);
-  sim.autoLineup(state);
+const MAIN = ['parado', 'básico', 'dedicado', 'apelão'];
+const SOURCES = Object.keys(MANAGERS).filter((k) => k.startsWith('ded.'));
+const EXTREMES = Object.keys(MANAGERS).filter((k) => !MAIN.includes(k) && !SOURCES.includes(k));   // onze fixos, rodízio total, manias
+const asked = process.argv[4] ?? 'principais';
+const profiles = asked === 'principais' ? MAIN : asked === 'fontes' ? ['básico', 'dedicado', ...SOURCES] : asked === 'extremos' ? ['dedicado', ...EXTREMES] : asked === 'todos' ? [...MAIN, ...SOURCES] : asked.split(',');
+const labRuns = Number(process.argv[5] ?? 0);
+
+// Divide as sementes entre os núcleos.
+async function spread(profile, count, lab) {
+  const cores = Math.max(1, Math.min(8, os.cpus().length));
+  const parts = await Promise.all(Array.from({ length: cores }, (_, k) => new Promise((resolve, reject) => {
+    const seeds = Array.from({ length: count }, (_, i) => `b${i}`).filter((_, i) => i % cores === k);
+    const w = new Worker(new URL('./campaign.mjs', import.meta.url), { workerData: { profile, seeds, seasons, lab } });
+    w.on('message', resolve);
+    w.on('error', reject);
+  })));
+  return parts.flat();
 }
 
-function campaign(seed, active) {
-  const state = sim.newGame({ clubName: 'Lote FC', seed });
-  const c = { positions: [], divisions: [], goals: [], events: [], nets: [], minMoney: 0, debtWeeks: 0, longestDebt: 0, firstUp: null, money: [], wdl: [0, 0, 0], levels: null, gap: [], injuries: 0, first: {}, demand: [], ovr: [], wageShare: [] };
-  let debt = 0;
-  for (let s = 0; s < seasons; s++) {
-    const div = state.season.division;
-    c.divisions.push(div);
-    c.first[div] ??= s + 1;
-    c.ovr.push([div, state.squad.reduce((n, p) => n + p.ovr, 0) / state.squad.length]);
-    while (!state.season.over) {
-      manage(state, active);
-      const before = state.season.fixtures[state.season.round];
-      const next = sim.nextFixture(state);
-      if (next.isHome) c.demand.push([div, ticketDemand(state, next)]);
-      const r = sim.quickSim(state);
-      if (!r.ok) throw new Error(`travou: ${r.reason}`);
-      for (const g of before) c.goals.push(g.score[0] + g.score[1]);
-      const { income, expense } = r.report.week;
-      c.wageShare.push([div, expense.wages, income.tickets, income.sponsor, income.store, expense.upkeep]);
-      if (s === 0) c.nets.push(r.report.week.net + r.report.week.expense.construction + r.report.week.expense.signings - r.report.week.income.sales);
-      debt = state.club.money < 0 ? debt + 1 : 0;
-      c.longestDebt = Math.max(c.longestDebt, debt);
-      c.minMoney = Math.min(c.minMoney, state.club.money);
-      c.wdl['WDL'.indexOf(r.report.result)] += 1;
-    }
-    if (s === 0) c.levels = Object.values(state.buildings).map((b) => b.level).join('');
-    const { summary } = state.season;
-    c.positions.push(summary.position);
-    c.money.push(state.club.money);
-    if (summary.promoted && c.firstUp === null) c.firstUp = s + 1;
-    sim.startNextSeason(state);
-  }
-  c.final = state.season.division;
-  c.worldTitles = state.sim.worldTitles;
-  c.buildings = Object.values(state.buildings).map((b) => b.level).join('');
-  c.debtEnd = debt;
-  return c;
+const winRate = (rows) => pct(rows.reduce((n, r) => n + r.w, 0), rows.reduce((n, r) => n + r.w + r.d + r.l, 0) || 1);
+const table = [];
+
+function describe(profile, list) {
+  const rows = list.flatMap((c) => c.seasons);
+  const fresh = rows.filter((r) => r.fresh);
+  const own = rows.filter((r) => Math.abs(r.gap) <= 2.5);
+  const climbed = list.map((c) => c.seasons.findIndex((r) => r.div === 5)).filter((n) => n >= 0);
+  const ups = rows.filter((r) => r.up).length;
+  const open = rows.filter((r) => r.div < 5).length;
+  table.push([profile, avg(list.map((c) => c.final)).toFixed(2), ups ? (open / ups).toFixed(1) : '-', winRate(rows), winRate(own),
+    fresh.length ? avg(fresh.map((r) => (r.pos - 1) / (r.teams - 1))).toFixed(2) : '-', pct(fresh.filter((r) => r.down).length, fresh.length || 1),
+    pct(rows.filter((r) => r.met).length, rows.length), climbed.length ? `${climbed.length}/${list.length} (T${median(climbed) + 1})` : `0/${list.length}`]);
+  console.log(`\n${profile}: ${list.length} campanhas x ${seasons} temporadas; ${(list.reduce((n, c) => n + c.goals, 0) / list.reduce((n, c) => n + c.games, 0)).toFixed(2)} gols por jogo`);
+  console.log(`  divisão média por temporada: ${Array.from({ length: seasons }, (_, i) => avg(list.map((c) => c.seasons[i].div)).toFixed(1)).join(' ')}`);
+  console.log(`  maior sequência no vermelho: ${Math.max(...list.map((c) => c.longestDebt))} semanas; terminaram endividadas: ${list.filter((c) => c.debtEnd > 0).length}`);
+  sim.DIVISIONS.forEach((d, i) => {
+    const l = rows.filter((r) => r.div === i);
+    if (!l.length) return;
+    const m = (k) => avg(l.map((r) => r[k]));
+    const n = (k) => Math.round(m(k));
+    console.log(`  ${d.name} (${l.length} temp.): vitórias ${winRate(l)}, posição ${m('pos').toFixed(1)}/${n('teams')}, sobe ${pct(l.filter((r) => r.up).length, l.length)}, cai ${pct(l.filter((r) => r.down).length, l.length)}, força vs liga ${m('gap').toFixed(1)}, entrosamento ${n('chem')}, moral ${n('morale')}, energia ${n('energy')}`);
+    const com = m('sponsor') + m('members') + m('ventures');
+    const all = com + m('tickets') + m('store') + m('prize');
+    console.log(`     comercial ${pct(com, all)} da receita (patrocínio ${pct(m('sponsor'), all)}, sócios ${pct(m('members'), all)}, negócios ${pct(m('ventures'), all)}); bilheteria ${pct(m('tickets'), all)}; contratos ${m('deals').toFixed(1)}, credibilidade ${n('credit')}, dilemas comerciais por temporada ${m('dilemmas').toFixed(1)}`);
+    console.log(`     por semana: bilheteria ${n('tickets')}, patrocínio ${n('sponsor')}, sócios ${n('members')}, negócios ${n('ventures')}, loja ${n('store')}, prêmio ${n('prize')}, salários -${n('wages')}, manutenção -${n('upkeep')}, obras e reforços -${n('spend')}; caixa mediano no fim ${median(l.map((r) => r.money))}; público em casa ${n('attend')}`);
+  });
 }
 
 console.log('Times iguais e força:');
 for (const d of [0, 5, 10, 20, -10]) console.log('  ' + equalTeams(d));
 
-for (const [label, active] of [['Gerente automático', true], ['Gerente passivo (só escala)', false]]) {
-  const t0 = performance.now();
-  const list = Array.from({ length: runs }, (_, i) => campaign(`b${i}`, active));
-  console.log(`\n${label}: ${runs} campanhas x ${seasons} temporadas (${((performance.now() - t0) / 1000).toFixed(1)} s)`);
-  console.log(`  gols por jogo: ${avg(list.map((c) => avg(c.goals))).toFixed(2)}`);
-  console.log(`  posição média na 1ª temporada: ${avg(list.map((c) => c.positions[0])).toFixed(2)}`);
-  const ups = [1, 2, 3].map((n) => pct(list.filter((c) => c.firstUp && c.firstUp <= n).length, runs));
-  console.log(`  subiu da Várzea até a temporada 1/2/3: ${ups.join(' / ')}`);
-  console.log(`  saldo semanal na 1ª temporada (sem obras e contratações): ${avg(list.flatMap((c) => c.nets)).toFixed(0)}`);
-  for (let s = 0; s < seasons; s++) {
-    const count = sim.DIVISIONS.map((_, d) => list.filter((c) => c.divisions[s] === d).length);
-    console.log(`  T${String(s + 1).padStart(2)} divisão média ${avg(list.map((c) => c.divisions[s])).toFixed(2)} [${count.join(' ')}] posição ${avg(list.map((c) => c.positions[s])).toFixed(1)} caixa mediano ${median(list.map((c) => c.money[s]))}`);
+for (const profile of profiles) if (seasons) describe(profile, await spread(profile, runs, false));
+if (table.length) {
+  console.log('\nPerfil | divisão final (0 a 5) | temporadas por acesso | vitórias | vitórias em liga do seu tamanho | posição no 1º ano após subir (0 = 1º, 1 = último) | cai no 1º ano | cumpre a meta | chega à Série A');
+  for (const row of table) console.log(row.join(' | '));
+}
+if (labRuns) {
+  console.log(`\nLaboratório (${labRuns} temporadas na Série D, elenco do tamanho da liga, sem mercado): pontos por jogo`);
+  for (const profile of profiles) {
+    const l = await spread(profile, labRuns, true);
+    console.log(`  ${profile}: ${avg(l.map((x) => x.points)).toFixed(3)} (vitórias ${(100 * avg(l.map((x) => x.wins))).toFixed(1)}%)`);
   }
-  const quantile = (l, q) => l.length ? l.slice().sort((a, b) => a - b)[Math.floor((l.length - 1) * q)] : 0;
-  sim.DIVISIONS.forEach((d, i) => {
-    const of = (key) => list.flatMap((c) => c[key].filter((x) => x[0] === i));
-    const crowd = of('demand').map((x) => x[1]);
-    if (!crowd.length) return;
-    const w = of('wageShare');
-    const first = list.map((c) => c.first[i]).filter(Boolean);
-    const col = (k) => Math.round(avg(w.map((x) => x[k])));
-    console.log(`  ${d.name}: chega em ${pct(first.length, runs)} (mediana T${median(first)}); procura p10/p50/p90 ${[0.1, 0.5, 0.9].map((q) => Math.round(quantile(crowd, q))).join('/')}; força do elenco ${avg(of('ovr').map((x) => x[1])).toFixed(0)}; por semana: bilheteria ${col(2)}, patrocínio ${col(3)}, loja ${col(4)}, salários -${col(1)}, manutenção -${col(5)}`);
-  });
-  console.log(`  campanhas com dívida: ${list.filter((c) => c.minMoney < 0).length}; maior sequência no vermelho: ${Math.max(...list.map((c) => c.longestDebt))} semanas; terminaram endividadas: ${list.filter((c) => c.debtEnd > 0).length}`);
-  console.log(`  títulos mundiais: ${list.reduce((s, c) => s + c.worldTitles, 0)}; obras no fim da T1: ${list.slice(0, 6).map((c) => c.levels).join(' ')}; no fim: ${list.slice(0, 6).map((c) => c.buildings).join(' ')}`);
 }
 
 console.log('\nEstádio: rodadas para o nível se pagar na divisão em que é liberado e na seguinte (torcida natural, ingresso de referência)');

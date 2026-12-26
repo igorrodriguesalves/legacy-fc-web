@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bancada do dobrável</title>
+<!-- O jogo nos tamanhos da seção 14 do contrato, lado a lado. Todos leem o mesmo save do aparelho.
+     ?cena=1 liga a cena 3D (pesado: uma por quadro)  &so=fechado,aberto,mesa,outros  &escala=0.6  &vinco=0 -->
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 14px 16px 40px; background: #14191d; color: #e8eef2; font: 15px/1.4 -apple-system, system-ui, Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 14px; }
+  h1 { margin: 0 12px 0 0; font-size: 19px; }
+  h2 { margin: 22px 0 8px; font-size: 15px; color: #9db0bb; }
+  label { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; }
+  .set { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px; }
+  figure { margin: 0; }
+  figcaption { margin-bottom: 5px; font-size: 13px; color: #c4d0d8; }
+  figcaption b { color: #fff; font-variant-numeric: tabular-nums; }
+  .dev { position: relative; overflow: hidden; border-radius: 16px; background: #000; box-shadow: 0 0 0 5px #000, 0 0 0 6px #3c474f; }
+  .dev iframe { display: block; border: 0; transform-origin: 0 0; }
+  .dev i { position: absolute; pointer-events: none; opacity: .75; }
+  .v i { top: 0; bottom: 0; left: 50%; border-left: 1px dashed #ff5a4f; }
+  .h i { left: 0; right: 0; top: 50%; border-top: 1px dashed #ff5a4f; }
+  .sem-vinco .dev i { display: none; }
+</style>
+</head>
+<body>
+<header><h1>Bancada do dobrável</h1>
+  <label>Escala <input type="range" id="zoom" min="0.3" max="1" step="0.05"></label>
+  <label><input type="checkbox" id="fold"> Mostrar o vinco</label>
+  <label><input type="checkbox" id="scene"> Cena 3D (recarrega)</label>
+</header>
+<main></main>
+<script type="module">
+const q = new URLSearchParams(location.search), $ = (s) => document.querySelector(s);
+// [largura, altura, postura, vinco, tela forçada]
+const SETS = {
+  fechado: ['Fechado, em pé', [[384, 520, 'Fechado'], [416, 537, 'Fechado, no navegador (medido)'], [475, 613, 'Fechado, no navegador (medido)'], [416, 600, 'Fechado'], [416, 657, 'Fechado, instalado'], [440, 660, 'Fechado'], [480, 760, 'Fechado']]],
+  aberto: ['Aberto', [[616, 800, 'Aberto, em pé', 'h'], [704, 900, 'Aberto, em pé', 'h'], [816, 560, 'Aberto, deitado', 'v'], [880, 600, 'Aberto, deitado', 'v'], [932, 640, 'Aberto, deitado', 'v'], [1000, 720, 'Aberto, deitado', 'v']]],
+  mesa: ['Mesa (meio dobrado)', [[616, 800, 'Mesa', 'h', 'mesa'], [704, 900, 'Mesa', 'h', 'mesa'], [932, 660, 'Mesa numa janela deitada', 'h', 'mesa']]],
+  outros: ['Referência', [[390, 844, 'Celular comum'], [1280, 800, 'Computador']]],
+};
+const only = q.get('so')?.split(','), three = q.get('cena') === '1', devs = [];
+for (const [id, [title, list]] of Object.entries(SETS)) {
+  if (only && !only.includes(id)) continue;
+  const h2 = document.createElement('h2'), set = document.createElement('div');
+  h2.textContent = title; set.className = 'set'; $('main').append(h2, set);
+  for (const [w, h, name, fold, tela] of list) {
+    const fig = document.createElement('figure'), cap = document.createElement('figcaption'), dev = document.createElement('div'), fr = document.createElement('iframe');
+    cap.innerHTML = `<b>${w} × ${h}</b> `; cap.append(name);
+    dev.className = 'dev ' + (fold || ''); fr.width = w; fr.height = h; fr.title = `${name}, ${w} × ${h}`; fr.loading = 'lazy';
+    fr.src = `../index.html?cena=${three ? 1 : 0}${tela ? '&tela=' + tela : ''}`;
+    dev.append(fr, document.createElement('i')); fig.append(cap, dev); set.append(fig); devs.push([dev, fr, w, h]);
+  }
+}
+const zoom = $('#zoom'), fold = $('#fold');
+const paint = () => { for (const [d, f, w, h] of devs) { d.style.width = w * zoom.value + 'px'; d.style.height = h * zoom.value + 'px'; f.style.transform = `scale(${zoom.value})`; } document.body.classList.toggle('sem-vinco', !fold.checked); };
+zoom.value = q.get('escala') || 0.6; fold.checked = q.get('vinco') !== '0'; $('#scene').checked = three;
+zoom.oninput = fold.onchange = paint;
+$('#scene').onchange = (e) => { q.set('cena', e.target.checked ? 1 : 0); location.search = q; };
+paint();
+</script>
+</body>
+</html>

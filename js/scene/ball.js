@@ -26,7 +26,7 @@ export class Ball {
     const h = Math.max(0, y - this.radius), k = 1 / (1 + h * 0.55), s = this.radius * (2.9 * (0.35 + 0.65 * k)); this.contact.position.set(x, 0.045, z); this.contact.scale.set(s, 1, s); this.mats[0].opacity = 0.62 * k * k; const q = this.radius * 2.15; this.sun.position.set(x + this.sunDir[0] * h, 0.04, z + this.sunDir[1] * h); this.sun.scale.set(q * 1.15, 1, q * 1.15); this.mats[1].opacity = 0.3 * cl(h * 3);
   }
   update(dt) {
-    if (this.dead || !(dt > 0)) return; const l = this.d.length(), air = this.mesh.position.y > this.radius * 1.6; if (l > 1e-5) { ax.set(this.d.z, 0, -this.d.x).multiplyScalar(1 / this.radius / dt); this.spin.lerp(ax, air ? 0.08 : 0.75); } else this.spin.multiplyScalar(air ? 0.99 : Math.exp(-dt * 12)); this.d.set(0, 0, 0);
+    if (this.dead || !(dt > 0)) return; const l = this.d.length(), air = this.mesh.position.y > this.radius * 1.6; if (l > 1e-5) { ax.set(this.d.z, 0, -this.d.x).multiplyScalar(1 / this.radius / dt); if (air && this.side) { ax.multiplyScalar(0.45); ax.y = this.side; } /* chute com efeito: gira de lado */ this.spin.lerp(ax, air ? (this.side ? 0.3 : 0.08) : 0.75); } else this.spin.multiplyScalar(air ? 0.99 : Math.exp(-dt * 12)); this.d.set(0, 0, 0);
     const w = Math.min(26, this.spin.length()); if (w > 0.01) { dq.setFromAxisAngle(ax.copy(this.spin).normalize(), w * dt); this.mesh.quaternion.premultiply(dq).normalize(); }
   }
   setVisible(v) { this.group.visible = !!v; }

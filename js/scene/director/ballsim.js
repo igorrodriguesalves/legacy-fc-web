@@ -8,11 +8,11 @@ export class BallSim {
     this.owner = null; this.hold = 'foot';       // dono e onde a bola está presa: 'foot' | 'hand'
     this.fl = null;                              // voo mirado: { t, T, x, y, z, ground, to, done }
     this.dead = true; this.inNet = 0; this.stuck = 0; this.last = -1;
-    this.cross = []; this.on = () => {}; this.netFree = false;
+    this.cross = []; this.on = () => {}; this.netFree = false; this.pen = 0; this.nz = 0; this.soft = false;
   }
   get speed() { return hyp(this.vx, this.vz); }
   put(x, z, y = R) { this.x = x; this.y = y; this.z = z; this.stop(); }
-  stop() { this.vx = this.vy = this.vz = this.ax = this.az = 0; this.fl = null; this.inNet = 0; }
+  stop() { this.vx = this.vy = this.vz = this.ax = this.az = 0; this.fl = null; this.inNet = 0; this.pen = 0; this.soft = false; }
   /** Tempo que um passe rasteiro leva para cobrir L chegando com velocidade va. */
   static groundTime(L, va = 4.5) { return (Math.sqrt(va * va + 2 * ROLL * L) - va) / ROLL; }
   /** Rasteira até (x, z). */
@@ -28,7 +28,9 @@ export class BallSim {
     this.vx = dx / T - this.ax * T / 2; this.vz = dz / T - this.az * T / 2; this.vy = (y - this.y + G * T * T / 2) / T;
     this.fl = { t: 0, T, x, y, z, ground: false, ...o }; return T;
   }
-  free() { this.owner = null; this.dead = false; this.inNet = 0; this.stuck = 0; }
+  /** Acerta o fim de um voo em curso sem quebrar a curva: a bola chega em (x, y, z) daqui a T segundos. */
+  retarget(x, y, z, T) { if (!this.fl || T <= 0.02) return; this.vx = (x - this.x) / T - this.ax * T / 2; this.vz = (z - this.z) / T - this.az * T / 2; this.vy = (y - this.y + G * T * T / 2) / T; Object.assign(this.fl, { t: 0, T, x, y, z, ground: false }); }
+  free() { this.owner = null; this.dead = false; this.inNet = 0; this.stuck = 0; this.pen = 0; this.soft = false; }
   /** Onde a bola estará daqui a s segundos (sem quiques). */
   at(s, o) { const v = this.speed; if (this.y <= R + 0.02 && Math.abs(this.vy) < 0.5 && v > 0.01) { const t = Math.min(s, v / ROLL), L = v * t - ROLL * t * t / 2; o.x = this.x + this.vx / v * L; o.z = this.z + this.vz / v * L; } else { o.x = this.x + this.vx * s; o.z = this.z + this.vz * s; } return o; }
 
@@ -60,10 +62,11 @@ export class BallSim {
   net(dt) {
     const s = this.inNet; if (this.netFree) { if (Math.abs(this.x) > 18.2) { this.x = s * 18.2; this.vx *= -0.2; } return; }
     const back = GX + 1.5 - 0.82 * clamp(this.y / GH, 0, 1) - R; let hit = 0;
-    if (this.x * s > back) { hit = Math.max(hit, Math.abs(this.vx)); this.x = s * back; this.vx *= -0.07; this.vz *= 0.35; this.vy *= 0.4; }
+    const deep = this.x * s - back; this.pen = Math.max(0, deep); // rede fofa: a bola afunda, para e escorre para o chão
+    if (deep > 0) { const v = this.vx * s; if (!this.soft) { this.soft = true; hit = Math.max(hit, Math.abs(v)); this.nz = this.vz / (Math.abs(v) || 1); this.vz *= 0.4; this.vy *= 0.45; } const q = (v - deep * 150 * dt) / (1 + 24 * dt); this.vx = s * Math.max(-1.1, q); if (deep > 0.5) { this.x = s * (back + 0.5); this.vx = Math.min(0, this.vx * s) * s; } } else if (deep < -0.12) this.soft = false;
     if (Math.abs(this.z) > GW - R) { this.z = Math.sign(this.z) * (GW - R); this.vz *= -0.1; }
     if (this.y > GH - R) { this.y = GH - R; this.vy = Math.min(0, this.vy); }
-    if (this.x * s < GX + 0.25) { this.x = s * (GX + 0.25); this.vx = 0; }
+    if (this.x * s < GX + 0.25 && this.vx * s < 0) { this.x = s * Math.max(this.x * s, GX + 0.05); this.vx = 0; } // já entrou: não volta para o campo
     if (hit > 1.5) this.on('net', hit, s, this.z); const k = Math.exp(-dt * 2.5); this.vx *= k; this.vz *= k; this.ax = this.az = 0;
   }
   outside(px, pz) {

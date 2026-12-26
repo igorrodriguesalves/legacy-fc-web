@@ -4,13 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mesa de som</title>
-<!-- Toca tudo ao vivo e também renderiza fora do tempo real: await render('gol-casa', 10) devolve o WAV em base64.
-     render(nome, segundos, { att, cap, level, files: false }) troca o público ou simula a falta dos arquivos. -->
+<!-- Toca tudo ao vivo e também renderiza fora do tempo real, pelo mesmo motor do jogo:
+       await render('gol-casa', 10)      WAV em base64 (tools/shot.py grava com {"save": [...]})
+       await measure('gol-casa')         LUFS integrado, momentâneo e de curto prazo, pico real, faixa, perda no alto-falante de celular
+       await measureAll(/^i-/)           a tabela inteira; o botão "Medir" faz o mesmo na página
+     opções: { att, cap, level, isHome, output: 'phones', files: false, mix: {...} }. ?medir=regex mede ao abrir. -->
 <link rel="stylesheet" href="../css/glass.css">
 <style>
   html, body { height: auto; overflow: auto; }
   body { background: linear-gradient(#2b6a80, #1d4a34); background-attachment: fixed; padding: 16px; }
   main { max-width: 760px; margin: auto; } .glass { padding: 16px; } .cluster .btn { padding: 0 14px; }
+  .bench { width: 100%; border-collapse: collapse; font-size: 12.5px; } .bench td, .bench th { padding: 3px 5px; text-align: right; } .bench td:first-child, .bench th:first-child { text-align: left; } .bench .bad { color: #ff9f0a; font-weight: 700; }
+  .bench tr { cursor: pointer; } canvas.spec { width: 100%; height: 220px; border-radius: 10px; background: #000; } .wrap { overflow-x: auto; }
   label { display: grid; grid-template-columns: 90px 1fr 80px; gap: 10px; align-items: center; } input { width: 100%; }
 </style>
 </head>
@@ -20,23 +25,69 @@
   <label>Público <input id="att" type="range" min="0" max="5" step="0.05" value="1.9"><b id="att-v" class="num"></b></label>
   <label>Estádio <input id="level" type="range" min="0" max="5" step="1" value="1"><b id="level-v" class="num"></b></label>
   <label>Volume <input id="vol" type="range" min="0" max="1" step="0.01"><b id="vol-v" class="num"></b></label>
+  <div class="card stack">
+    <h3 class="section-title">Medição (render fora do tempo real)</h3>
+    <div class="cluster"><button class="btn btn--sm" id="m-ui">Interface e recompensa</button><button class="btn btn--sm" id="m-cenas">Cenas</button><button class="btn btn--sm" id="m-out">Alto-falante</button></div>
+    <canvas class="spec" id="spec" width="1200" height="360"></canvas>
+    <div class="wrap"><table class="bench" id="table"></table></div>
+  </div>
+  <details class="card"><summary>Vagas de gravação</summary><div class="wrap"><table class="bench"><thead><tr><th>Vaga</th><th>Gravação</th><th>Síntese</th><th>Testar um arquivo</th></tr></thead><tbody id="slots"></tbody></table></div></details>
   <div id="btns" class="stack"></div>
   <p id="status" class="muted" role="status"></p>
 </main>
 <script type="module">
-import { audio } from '../js/audio/index.js';
+import { audio, inside } from '../js/audio/index.js';
+import { Bank } from '../js/audio/bank.js';
+import { Front } from '../js/audio/front.js';
+import { Music } from '../js/audio/music.js';
+import { Tapes, SLOTS } from '../js/audio/tapes.js';
+import { Rewards } from '../js/audio/rewards.js';
+import { World } from '../js/audio/world.js';
+import { Press } from '../js/audio/press.js';
+import { SONGS } from '../js/audio/songbook.js';
+import { UI } from '../js/audio/palette.js';
+import { kBlocks, loudest } from '../js/audio/dsp.js';
 import { Engine } from '../js/audio/engine.js';
 import { MatchSound } from '../js/audio/match.js';
 import { ClubAmbience } from '../js/audio/club.js';
+import { LIFE } from '../js/audio/life.js';
 
 const $ = (id) => document.getElementById(id);
+const NAMES = { N: 'Legacy FC', R: 'Trovão da Serra' };
 const VARZEA = { attendance: 80, capacity: 300, stadiumLevel: 1 };
 const MEDIO = { attendance: 1500, capacity: 2500, stadiumLevel: 2 };
+const INTERIOR = { attendance: 6500, capacity: 9000, stadiumLevel: 3, atmosphere: { band: 2, organized: 0.8, tension: 0.5 } };
 const ARENA = { attendance: 58000, capacity: 60000, stadiumLevel: 5 };
 const w = (kind) => ({ type: 'whistle', kind });
 /** Como a cena solta os fogos: vários rojões e a bomba. */
 const fire = (t, x) => [...Array.from({ length: 12 }, (_, i) => [t + i * 0.15, { type: 'firework-launch', x: x + (i % 3) * 0.1 }]), ...Array.from({ length: 12 }, (_, i) => [t + 0.8 + i * 0.15, { type: 'firework-burst', x: x + (i % 3) * 0.1, size: 0.45 }]), [t + 3, { type: 'firework-burst', x, size: 1 }]];
 const GOAL = (fw) => [[0.2, { type: 'attack', side: 'home', danger: 0.9 }], [0.8, { type: 'kick', power: 0.95, x: 0.5 }], [1.15, { type: 'net', x: 0.8 }], [1.17, { type: 'goal', side: 'home' }], ...(fw ? [...fire(1.7, -0.5), ...fire(3.6, 0.6)] : [])];
+
+/** Cotidiano falso, no ritmo combinado com a maquete. list: [id, som, a cada quantos segundos]. */
+const life = (list, near, from, to, seed = 3) => {
+  const out = []; let a = seed;
+  const r = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+  for (const [id, sound, every] of list) for (let t = from + r() * every; t < to; t += every * (0.6 + r() * 0.8)) out.push([t, { type: 'life', id, sound, near: near + (near > 0.5 ? r() * 0.1 : r() * 0.12) }]);
+  return out;
+};
+const TOWN = [['pitch', 'kick', 0.9], ['pitch', 'whistle', 9], ['pitch', 'coach', 7], ['gym', 'weights', 3], ['gym', 'treadmill', 8], ['academy', 'kids', 4], ['store', 'till', 7], ['stadium', 'mower', 20], ['medical', 'water', 9], ['office', 'hammer', 5], ['stadium', 'bark', 17]];
+const PLACE = {
+  gym: [['gym', 'weights', 1.1], ['gym', 'treadmill', 3.4], ['gym', 'coach', 6]], pitch: [['pitch', 'kick', 0.45], ['pitch', 'whistle', 5], ['pitch', 'coach', 3]],
+  medical: [['medical', 'water', 2.6], ['medical', 'treadmill', 6]], academy: [['academy', 'kids', 1.3], ['academy', 'kick', 0.9], ['academy', 'whistle', 8]],
+  store: [['store', 'till', 1.8]], site: [['office', 'hammer', 1.5]], stadium: [['stadium', 'mower', 5.5], ['stadium', 'bark', 8]],
+};
+const cut = (name, on, extra) => ({ type: 'cutscene', name, on, ...extra });
+
+const plim = (important, good) => ({ type: 'other-goal', important, good });
+/** Ação solta no meio de uma cena: recebe { e, front, rewards, music, enter }. */
+const go = (fn) => ({ type: 'go', fn });
+const WEEK = { season: 1, round: 4, wins: 0, draws: 0, losses: 0, money: 30000, net: 0, pos: 5, players: { p1: [40, 1] }, works: { gym: [0, 1] }, world: [], calls: [], deals: [] };
+
+const HOT = Array.from({ length: 13 }, (_, i) => [i + 0.5, i % 4 === 3 ? { type: 'tackle', x: 0.3 } : { type: 'attack', side: 'home', danger: 0.4 + (i % 5) * 0.12 }]);
+const stand = (what, extra) => ({ type: 'stand', what, ...extra });
+const key = (kind, phase, side, outcome) => ({ type: 'keyplay', kind, phase, side, x: 1, outcome });
+const press = (kind, extra) => ({ type: 'press', kind, ...extra });
+const PRESSROOM = [[0.5, press('murmur')], ...[0.8, 1.6, 2.1, 3.4, 6.2, 6.6, 9.8, 12.5].map((t) => [t, press('flash')]), [3, press('mic')], [5.4, press('question')], [9, press('question')], [11, press('murmur')]];
 
 // nome: { m: público, on: [[t, cue]], solo?: barramento, at: segundo em que a gravação começa }
 const only = (type, extra) => ({ solo: 'fx', on: [[0.1, { type, x: 0, ...extra }]], s: 2 });
@@ -60,6 +111,7 @@ const SCENES = {
   '12-por-1': { m: ARENA, solo: 'fire', s: 6, run: (m) => m.rockets(-0.3) },
   'apito-inicio': only('whistle', { kind: 'start' }), 'apito-falta': only('whistle', { kind: 'foul' }),
   'apito-intervalo': { ...only('whistle', { kind: 'half' }), s: 3.5 }, 'apito-fim': { ...only('whistle', { kind: 'end' }), s: 3.5 },
+  'cortina': only('wipe'), 'toca-aqui': only('clap'),
   'trave': only('post'), 'rede': only('net'), 'luva': only('save'), 'cabecada': only('header'), 'dividida': only('tackle'), 'quique': only('bounce'),
   'passe': only('kick', { power: 0.3 }), 'chute': only('kick', { power: 1 }),
   'quase-gol': { m: ARENA, solo: 'crowd', skip: 2, s: 5, on: [[0.5, { type: 'near', side: 'home', kind: 'post' }]] },
@@ -70,6 +122,73 @@ const SCENES = {
   'intervalo': { m: ARENA, skip: 3, s: 12, on: [[0.5, w('half')], [0.6, { type: 'halftime' }]] },
   'fim-vitoria': { m: ARENA, skip: 3, s: 12, on: [[0.5, w('end')], [2, { type: 'fulltime', winner: 'home' }]] },
   'fim-derrota': { m: ARENA, skip: 3, s: 12, on: [[0.5, w('end')], [2, { type: 'fulltime', winner: 'away' }]] },
+  // cenas de corte
+  'corte-entrada': { m: ARENA, skip: 0.2, s: 16, on: [[0.3, cut('entrance', true)], [0.4, { type: 'entrance' }], [10, cut('entrance', false)], [12.5, w('start')]] },
+  'corte-entrada-varzea': { m: VARZEA, skip: 0.2, s: 16, on: [[0.3, cut('entrance', true)], [0.4, { type: 'entrance' }], [10, cut('entrance', false)], [12.5, w('start')]] },
+  'corte-substituicao': { m: ARENA, skip: 3, s: 9, on: [[1, cut('substitution', true)], [6, cut('substitution', false)]] },
+  'corte-substituicao-varzea': { m: VARZEA, skip: 3, s: 9, on: [[1, cut('substitution', true)], [6, cut('substitution', false)]] },
+  'corte-cartao-casa': { m: ARENA, skip: 3, s: 8, on: [[1, cut('card', true)], [1.8, { type: 'card', side: 'home', color: 'yellow' }], [6, cut('card', false)]] },
+  'corte-cartao-visita': { m: ARENA, skip: 3, s: 8, on: [[1, cut('card', true)], [1.8, { type: 'card', side: 'away', color: 'yellow' }], [6, cut('card', false)]] },
+  'corte-atendimento': { m: ARENA, skip: 3, s: 16, on: [[1.5, cut('injury', true)], [9, cut('injury', false)]] },
+  'corte-atendimento-varzea': { m: VARZEA, skip: 3, s: 16, on: [[1.5, cut('injury', true)], [9, cut('injury', false)]] },
+  'corte-torcida': { m: ARENA, skip: 3, s: 12, on: [[1, cut('crowd', true)], [7.5, cut('crowd', false)]] },
+  'corte-torcida-varzea': { m: VARZEA, skip: 3, s: 12, on: [[1, cut('crowd', true)], [7.5, cut('crowd', false)]] },
+  'corte-intervalo': { m: ARENA, skip: 3, s: 17, on: [[0.5, w('half')], [0.6, { type: 'halftime' }], [2.5, cut('halftime', true)], [15, cut('halftime', false)]] },
+  'corte-intervalo-varzea': { m: VARZEA, skip: 3, s: 17, on: [[0.5, w('half')], [0.6, { type: 'halftime' }], [2.5, cut('halftime', true)], [15, cut('halftime', false)]] },
+  'gol-replay': { m: ARENA, skip: 3, s: 14, on: [...GOAL(true), [6, { type: 'replay', on: true }], [10, { type: 'replay', on: false }]] },
+  'pregao': { m: VARZEA, s: 5.5, solo: 'crowd', skip: 1, run: (m) => { m.crowd('pregao-1', { gain: 0.5, t: m.e.now + 0.1 }); m.crowd('pregao-2', { gain: 0.5, t: m.e.now + 2.9 }); } },
+  // cotidiano
+  'clube-minuto': { club: true, skip: 3, s: 60, on: life(TOWN, 0, 0, 60) },
+  ...Object.fromEntries(Object.entries(PLACE).map(([k, l]) => ['foco-' + k, { club: true, skip: 3, s: 16, on: [...life(TOWN, 0, 0, 3), ...life(l, 0.88, 3, 12, 7)] }])),
+  // acontecimentos (contrato 16.5)
+  'classico': { m: { ...ARENA, atmosphere: { band: 3, organized: 1, tension: 1 } }, skip: 8, s: 22 },
+  'classico-varzea': { m: { ...VARZEA, atmosphere: { band: 2, organized: 1, tension: 1 } }, skip: 8, s: 22 },
+  'sem-bateria': { m: { ...MEDIO, atmosphere: { band: 0, organized: 0.9, tension: 0.8 } }, skip: 8, s: 20 },
+  'portoes-fechados': { m: { attendance: 0, capacity: 12000, stadiumLevel: 3, atmosphere: { closedDoors: true } }, skip: 1, s: 18, on: [[0.5, w('start')], ...[2, 3.4, 4.6, 6.1, 7.2, 8.8].map((t, i) => [t, { type: 'kick', power: 0.25 + (i % 3) * 0.25, x: (i % 5) / 2.5 - 1 }]), [9.6, { type: 'kick', power: 1, x: 0.6 }], [10, { type: 'net', x: 0.8 }], [10.05, { type: 'goal', side: 'home' }]] },
+  'portoes-jogo': { m: { attendance: 0, capacity: 12000, stadiumLevel: 3, atmosphere: { closedDoors: true } }, skip: 2, s: 14, on: [1, 2.4, 3.6, 5.1, 6.2, 7.8, 9.4, 11].map((t, i) => [t, { type: 'kick', power: 0.25 + (i % 3) * 0.25, x: (i % 5) / 2.5 - 1 }]) },
+  'video-confirma': { m: ARENA, skip: 3, s: 18, on: [[1, { type: 'var', phase: 'check', side: 'home' }], [10, { type: 'var', phase: 'decision', decision: 'confirmed', side: 'home' }]] },
+  'video-anula': { m: ARENA, skip: 3, s: 18, on: [[1, { type: 'var', phase: 'check', side: 'home' }], [10, { type: 'var', phase: 'decision', decision: 'goal-off', side: 'home' }]] },
+  'video-penalti-varzea': { m: VARZEA, skip: 3, s: 16, on: [[1, { type: 'var', phase: 'check', side: 'home' }], [8, { type: 'var', phase: 'decision', decision: 'penalty', side: 'home' }]] },
+  ...Object.fromEntries([['briga', 'crowd:brawl'], ['sinalizadores', 'crowd:flares'], ['mosaico', 'crowd:mosaic'], ['protesto', 'crowd:protest'], ['objetos', 'crowd:objects'], ['invasao', 'crowd:invasion'], ['canto-punido', 'crowd:chant']]
+    .map(([n, kind]) => [n, { m: ARENA, skip: 3, s: 16, on: [[1, { type: 'incident', kind, side: 'home', phase: 'start' }], [11, { type: 'incident', kind, side: 'home', phase: 'end' }]] }])),
+  'briga-varzea': { m: VARZEA, skip: 3, s: 16, on: [[1, { type: 'incident', kind: 'crowd:brawl', side: 'home', phase: 'start' }], [11, { type: 'incident', kind: 'crowd:brawl', side: 'home', phase: 'end' }]] },
+  'gol-anulado': { m: ARENA, skip: 3, s: 9, on: [[1, cut('goal-off', true, { side: 'home' })], [6, cut('goal-off', false)]] },
+  ...Object.fromEntries([['falta-gol', 'free-kick', 'goal'], ['penalti-gol', 'penalty', 'goal'], ['penalti-defesa', 'penalty', 'save'], ['falta-trave', 'free-kick', 'post'], ['cruzamento-fora', 'cross', 'miss'], ['defesa-decisiva', 'save', 'save'], ['penalti-visitante', 'penalty', 'goal', 'away']].flatMap(([n, kind, outcome, side = 'home']) => [['lance-' + n, ARENA], ['lance-' + n + '-varzea', VARZEA]].map(([id, m]) => [id, { m, skip: 4, s: 12, on: [
+    [0.5, key(kind, 'setup', side)], [3, key(kind, 'run', side)], [3.9, { type: 'kick', power: 0.9, x: 1 }], [3.9, key(kind, 'strike', side)],
+    ...(outcome === 'goal' ? [[5, { type: 'net', x: 1 }], [5, { type: 'goal', side }]] : [[5, { type: outcome === 'post' ? 'post' : outcome === 'save' ? 'save' : 'bounce', x: 1 }], [5.05, { type: 'near', side, kind: outcome }]]), [5.02, key(kind, 'result', side, outcome)]] }]))),
+  'ola': { m: ARENA, skip: 3, s: 22, on: [[0.5, stand('ola', { laps: 2, lap: 8 })]] }, 'vendedor': { m: VARZEA, skip: 3, s: 6, on: [[0.5, stand('vendor', { x: -0.5 })]] }, 'esvaziando': { m: ARENA, skip: 3, s: 16, on: [[1, stand('exit', { side: 'home', k: 0.8 })]] },
+  ...Object.fromEntries(Object.entries(SONGS).map(([id, g]) => ['canto-' + id, { m: { ...(g.ate ? VARZEA : INTERIOR), names: NAMES }, skip: 6, s: 30, song: id }])),
+  'canto-arena': { m: { ...ARENA, names: NAMES, atmosphere: { band: 3, organized: 1, tension: 0.8 } }, skip: 4, s: 60, song: 'naopara' },
+  'canto-100mil': { m: { attendance: 98000, capacity: 100000, stadiumLevel: 6, names: NAMES, atmosphere: { band: 3, organized: 1, tension: 0.8 } }, skip: 4, s: 45, song: 'chegou' },
+  'campo-1': { m: { ...ARENA, names: NAMES }, skip: 3, s: 14, on: [[0.1, { type: 'view', level: 1 }], ...HOT] }, 'campo-2': { m: { ...ARENA, names: NAMES }, skip: 3, s: 14, on: [[0.1, { type: 'view', level: 2 }], ...HOT] }, 'campo-3': { m: { ...ARENA, names: NAMES }, skip: 3, s: 14, on: [[0.1, { type: 'view', level: 3 }], ...HOT] },
+  'campo-so': { m: ARENA, solo: 'field', skip: 3, s: 14, on: [[0.1, { type: 'view', level: 3 }], ...HOT] },
+  ...Object.fromEntries(['street', 'gates', 'before', 'break', 'lap', 'horns', 'lockers', 'canteen'].map((w) => ['dia-' + w, { club: true, skip: 2, s: 16, on: [[0.1, { type: 'day', what: w }]] }])),
+  'chuva-varzea': { m: { ...VARZEA, names: NAMES }, skip: 3, s: 14, on: [[0.1, { type: 'weather', rain: 0.8, roof: 'zinco', thunder: true }]] }, 'chuva-tenda': { m: { ...ARENA, names: NAMES }, skip: 3, s: 14, on: [[0.1, { type: 'weather', rain: 0.8, roof: 'lona' }]] },
+  'noite-varzea': { m: { ...VARZEA, attendance: 30, names: NAMES }, skip: 3, s: 12, on: [[0.1, { type: 'weather', night: true, rain: 0 }]] }, 'radinho': { club: true, skip: 2, s: 12, on: [[0.1, { type: 'radio', on: true, near: 1 }]] },
+  'derrota-canto': { m: { ...VARZEA, names: NAMES }, skip: 3, s: 30, on: [[0.5, { type: 'fulltime', winner: 'away' }]] }, 'vitoria-canto': { m: { ...VARZEA, names: NAMES }, skip: 3, s: 75, on: [[0.5, { type: 'fulltime', winner: 'home' }]] },
+  'gol-100mil': { m: { attendance: 98000, capacity: 100000, stadiumLevel: 6, names: NAMES, atmosphere: { band: 3, organized: 1, tension: 0.8 } }, skip: 3, s: 10, on: GOAL(true) },
+  'temporal': { m: { ...VARZEA, names: NAMES }, skip: 3, s: 20, on: [[0.1, { type: 'sky', hour: 20, weather: 'storm', wet: 1 }]] },
+  ...Object.fromEntries([['sala-gostou', 'office', 'good'], ['sala-magoou', 'office', 'bad'], ['prelecao-pegou', 'dressing', 'good'], ['prelecao-gelou', 'dressing', 'bad']].map(([n, w, tone]) => [n, { club: true, skip: 1, s: 7, on: [['open', 0.1], ['say', 2.5], ['answer', 4.2]].map(([k, t]) => [t, go(({ e, world }) => { for (const v of ['fala-prof', 'fala-atleta-1', 'fala-atleta-2', 'grito-roda', 'gemido-1', 'vestiario', 'grilos']) e.get(v); world.talk(k, w, tone); })]) }])),
+  'juiz-contra': { m: ARENA, skip: 3, s: 8, on: [[1, { type: 'incident', kind: 'ref:no-penalty', side: 'home', phase: 'start' }]] },
+  'juiz-a-favor': { m: ARENA, skip: 3, s: 8, on: [[1, { type: 'incident', kind: 'ref:penalty', side: 'home', phase: 'start' }]] },
+  'outros-gols': { m: ARENA, skip: 3, s: 12, on: [[1, plim(false)], [3, plim(false)], [5, plim(true, true)], [8.5, plim(true, false)]] },
+  'coletiva': { club: true, skip: 1, s: 16, on: PRESSROOM }, 'coletiva-arena': { m: ARENA, skip: 3, s: 18, on: [[0.4, cut('conference', true)], ...PRESSROOM, [15, cut('conference', false)]] },
+  // interface por cima do barulho
+  'toques-clube': { club: true, skip: 3, s: 8, on: ['tap', 'tab', 'open', 'close', 'confirm', 'select', 'deny'].map((n, i) => [0.5 + i, go(({ front }) => front.play(n))]) },
+  'toques-arena': { m: ARENA, skip: 3, s: 8, on: ['tap', 'tab', 'open', 'close', 'confirm', 'select', 'deny'].map((n, i) => [0.5 + i, go(({ front }) => front.play(n))]) },
+  'toques-gol': { m: ARENA, skip: 3, s: 10, on: [...GOAL(true), ...[1.4, 2, 2.6, 3.2, 4, 5].map((t) => [t, go(({ front }) => front.play('tap'))])] },
+  // fechamento da rodada e recompensas em sequência
+  'rodada-vitoria': { club: true, skip: 2, s: 9, on: [[0.2, go(({ rewards }) => rewards.round(WEEK, { ...WEEK, wins: 1, round: 5, net: 9000, pos: 3, works: { gym: [1, 0] } }))]] },
+  'rodada-derrota': { club: true, skip: 2, s: 8, on: [[0.2, go(({ rewards }) => rewards.round(WEEK, { ...WEEK, losses: 1, round: 5, net: -2400, pos: 7 }))]] },
+  'rodada-ao-vivo': { club: true, skip: 2, s: 7, on: [[0.2, go(({ rewards }) => { rewards.told('win'); rewards.round(WEEK, { ...WEEK, wins: 1, round: 5, net: 3100, pos: 4, players: { p1: [41, 1] } }); })]] },
+  'musica': { club: true, music: true, skip: 3, s: 24 }, 'musica-so': { solo: 'music', club: true, music: true, skip: 3, s: 24 },
+  // uma sessão resumida: clube, comandos, jogo com gol, apito final e fechamento
+  'sessao': { club: true, skip: 1, s: 78, on: [...life(TOWN, 0, 0, 14), ...[[2, 'tab'], [4, 'tap'], [5, 'open'], [7, 'confirm'], [7.4, 'sign'], [10, 'close'], [12, 'kickoff']].map(([t, n]) => [t, go(({ front }) => front.play(n))]),
+    [14, go((x) => x.enter(ARENA))], [15, { type: 'entrance' }], [20, w('start')], ...[24, 26, 29, 31].map((t) => [t, { type: 'kick', power: 0.4, x: 0 }]), [32, { type: 'attack', side: 'home', danger: 0.9 }], [34, { type: 'near', side: 'home', kind: 'post' }], ...GOAL(true).map(([t, c]) => [t + 42, c]), [55, w('end')], [55.6, { type: 'fulltime', winner: 'home' }],
+    [64, go((x) => { x.enter(null); x.rewards.told('win'); x.rewards.round(WEEK, { ...WEEK, wins: 1, round: 5, net: 9000, pos: 3 }); })], [72, go(({ front }) => front.play('tab'))]] },
+  ...Object.fromEntries(Object.keys(UI).map((n) => ['i-' + n, { front: n }])),
+  ...Object.fromEntries(Object.keys(LIFE).flatMap((s) => [0, 1].map((n) => ['vida-' + s + '-' + n, { club: true, skip: 3, s: 5.5, lifeOnly: true, on: [[0.1, { type: 'life', id: 'x', sound: s, near: n }]] }]))),
+  'enxurrada': { club: true, skip: 3, s: 12, on: Array.from({ length: 600 }, (_, i) => [i * 0.02, { type: 'life', id: 'gym', sound: Object.keys(LIFE)[i % 11], near: 1 }]) },
   'clube': { club: true, s: 24 },
   'ui-tap': { ui: 'ui-tap', g: 0.05, s: 0.6 }, 'ui-confirm': { ui: 'ui-confirm', g: 0.085, s: 0.8 }, 'ui-cash': { ui: 'ui-cash', g: 0.075, s: 0.8 }, 'ui-build': { ui: 'ui-build', g: 0.16, s: 0.9 }, 'ui-error': { ui: 'ui-error', g: 0.09, s: 0.8 },
 };
@@ -85,43 +204,160 @@ function wav(ab, from) {
   return btoa(s);
 }
 
-/** Mesmo motor do jogo, com o relógio do OfflineAudioContext parando a cada 50 ms para a agenda rodar. */
-window.render = async (name, seconds, opt = {}) => {
+const bank = new Bank();                    // os sons gerados servem a todas as medições
+const tapes = new Tapes(new OfflineAudioContext(2, 10, 44100), new URL('../assets/audio/', location.href));
+/** Mesmo motor do jogo, com o relógio do OfflineAudioContext parando a cada 50 ms para a agenda rodar. Devolve o AudioBuffer. */
+async function stage(name, seconds, opt = {}) {
   const sc = SCENES[name];
   if (!sc) throw new Error('sem cena ' + name);
-  const skip = sc.skip || 0, total = skip + (seconds || sc.s || 6), sr = 44100;
-  const ctx = new OfflineAudioContext(2, Math.ceil(total * sr), sr), e = new Engine(ctx);
+  const skip = sc.skip || 0, u = sc.front && UI[sc.front], total = skip + (seconds || sc.s || (u ? 0.25 : 6)), sr = 44100;
+  const probe = u ? Math.max(...u.s.map((n) => { return (opt.files !== false && tapes.get(n) || bank.buffer(n, new OfflineAudioContext(2, 10, sr), true)).duration; })) : 0;
+  const ctx = new OfflineAudioContext(2, Math.ceil((total + probe) * sr), sr), e = new Engine(ctx, { bank });
   e.deterministic = true;
-  if (opt.files !== false && !sc.ui) await Promise.all([e.load('gol', '../assets/audio/mineirao-comemoracao.mp3'), e.load('laco', '../assets/audio/torcida-laco.mp3')]);
+  if (opt.mix) e.setMix(opt.mix, 0);
+  e.setOutput(opt.output || 'speaker', 0);
+  if (opt.files !== false) { await tapes.load('jogo'); await tapes.load('clube'); await tapes.load('toque'); e.tapes = tapes; }
   const info = { ...(sc.m || { attendance: 0, stadiumLevel: 2 }), isHome: opt.isHome ?? true };
   if (opt.att != null) info.attendance = opt.att;
   if (opt.level != null) info.stadiumLevel = opt.level;
-  const m = sc.club || sc.ui ? null : new MatchSound(e, info), club = sc.club ? new ClubAmbience(e) : null;
+  const front = e.front = new Front(e), box = { e, front, rewards: new Rewards(front, () => {}), press: new Press(e), world: new World(e), music: sc.music ? new Music(e) : null, m: null, club: null };
+  box.enter = (who) => { if (box.m) box.m.leave(); if (box.club) box.club.leave(); box.m = who ? new MatchSound(e, { ...who, isHome: info.isHome }) : null; box.club = who ? null : new ClubAmbience(e); front.crowded = !!box.m && box.m.people > 400; };
+  if (sc.club) { box.club = new ClubAmbience(e); box.club.names().forEach((n) => e.get(n)); } else if (!u) { box.m = new MatchSound(e, info); front.crowded = box.m.people > 400; box.m.names().forEach((n) => e.get(n)); }
+  if (box.music) { box.music.names().forEach((n) => e.get(n)); box.music.start(); }
   e.solo = sc.solo || null;
-  if (sc.solo) for (const [k, b] of Object.entries(e.bus)) if (k !== sc.solo) b.gain.value = 0;
-  const log = [];
-  let cues = (sc.on || []).map(([t, c]) => [t + skip, c]).sort((a, b) => a[0] - b[0]), ran = false, voices = 0;
+  if (sc.solo) for (const [k, c] of Object.entries(e.channels)) if (k !== sc.solo) c.vol.gain.value = 0;
+  const log = [], cues = (sc.on || []).map(([t, c]) => [t + skip, c]).sort((x, y) => x[0] - y[0]);
+  let ran = false, voices = 0;
+  if (sc.lifeOnly) { box.club.outside.disconnect(); box.club.settle = () => {}; }
   const step = () => {
-    while (cues.length && cues[0][0] <= ctx.currentTime + 0.001) m.cue(cues.shift()[1]);
-    if (!ran && ctx.currentTime >= skip) { ran = true; if (sc.run) sc.run(m); if (sc.ui) e.play(sc.ui, { gain: sc.g, bus: 'ui', t: 0.1 }); }
-    if (sc.heat && m) m.heat = sc.heat;
-    e.tick(); if (m) m.tick(); if (club) club.tick(ctx.currentTime + 0.3);
+    while (cues.length && cues[0][0] <= ctx.currentTime + 0.001) {
+      const c = cues.shift()[1];
+      if (c.type === 'go') { c.fn(box); continue; }
+      if (c.type === 'other-goal') front.play(!c.important ? 'plim' : c.good === false ? 'plim-down' : 'plim-up');
+      if (c.type === 'sky' || c.type === 'weather' || c.type === 'day' || c.type === 'radio') { box.world.crowd ??= box.m ? box.m.people : 0; box.world.lights = !!box.m; box.world.cue(c); continue; }
+      if (c.type === 'press') { box.press.cue(c); continue; }
+      if (c.type === 'cutscene' && c.on === false) box.press.quiet();
+      (box.m || box.club)?.cue(c);
+    }
+    if (!ran && ctx.currentTime >= skip) { ran = true; if (sc.run) sc.run(box.m); if (u) front.play(sc.front, { dt: 0.05 }); }
+    if (sc.song && box.m && !box.sung) { box.sung = true; const c = box.m.choir; c.on = (x) => { if (x) (window.sung ??= []).push([Math.round((ctx.currentTime - skip) * 10) / 10, x.who, x.text, Math.round(x.level * 100) / 100]); }; c.up = sc.song; c.next = skip - 1.5; c.boost = 0.35; window.sung = []; }
+    if (!sc.song && box.m && !box.heard) { box.heard = true; window.sung = []; box.m.choir.on = (x) => { if (x) window.sung.push([Math.round((ctx.currentTime - skip) * 10) / 10, x.who, x.text, Math.round(x.level * 100) / 100]); }; }
+    if (sc.heat && box.m) box.m.heat = sc.heat;
+    e.tick(); if (box.m) box.m.tick(); if (box.club) box.club.tick(ctx.currentTime + 0.3); if (box.music) box.music.tick(); box.press.tick(); box.world.tick(ctx.currentTime + 0.3);
     voices = Math.max(voices, e.live.length);
   };
   step();
-  for (let t = 0.05; t < total - 0.01; t += 0.05) ctx.suspend(t).then(() => { try { step(); } catch (err) { log.push(String(err.stack || err)); } ctx.resume(); });
+  for (let t = 0.05; t < total + probe - 0.01; t += 0.05) ctx.suspend(t).then(() => { try { step(); } catch (err) { log.push(String(err.stack || err)); } ctx.resume(); });
   const out = await ctx.startRendering();
   if (log.length) throw new Error(log[0]);
   window.lastVoices = voices;
-  return wav(out, skip);
+  return { out, skip };
+}
+window.render = async (name, seconds, opt) => { const { out, skip } = await stage(name, seconds, opt); return wav(out, skip); };
+
+// ---------- medição ----------
+const db = (x) => 20 * Math.log10(x + 1e-9);
+/** LUFS integrado (BS.1770-4: blocos de 0,4 s, portão absoluto e relativo). */
+function integrated(b) {
+  const blocks = [];
+  for (let i = 0; i + 40 <= b.length; i += 10) { let e = 0; for (let k = 0; k < 40; k++) e += b[i + k]; blocks.push(e / 40); }
+  const L = (e) => -0.691 + 10 * Math.log10(e + 1e-12), mean = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1);
+  const loud = blocks.filter((e) => L(e) > -70), gate = L(mean(loud)) - 10;
+  return L(mean(loud.filter((e) => L(e) > gate)));
+}
+/** Passa o som por um alto-falante de celular de mentira: cai abaixo de ~380 Hz, some acima de 12 kHz. */
+async function phone(b) {
+  const ctx = new OfflineAudioContext(2, b.length, b.sampleRate), src = ctx.createBufferSource();
+  src.buffer = b; let n = src;
+  for (const [type, f, q] of [['highpass', 380, 0.54], ['highpass', 380, 1.31], ['lowpass', 12000, 0.7]]) { const x = ctx.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; n.connect(x); n = x; }
+  n.connect(ctx.destination); src.start();
+  return ctx.startRendering();
+}
+async function peak4x(b) {                 // pico entre amostras: lê de novo a 4 vezes a taxa
+  const ctx = new OfflineAudioContext(2, b.length * 4, Math.min(192000, b.sampleRate * 4)), src = ctx.createBufferSource();
+  src.buffer = b; src.connect(ctx.destination); src.start();
+  const o = await ctx.startRendering(); let m = 0;
+  for (let c = 0; c < 2; c++) { const d = o.getChannelData(c); for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > m) m = Math.abs(d[i]); }
+  return m;
+}
+const cutSkip = ({ out, skip }) => {
+  const at = Math.floor(skip * out.sampleRate), n = out.length - at, b = new AudioBuffer({ numberOfChannels: 2, length: n, sampleRate: out.sampleRate });
+  for (let c = 0; c < 2; c++) b.copyToChannel(out.getChannelData(c).subarray(at), c);
+  return b;
 };
-/** Quanto custa gerar cada som, em ms. */
+const chans = (b) => [b.getChannelData(0), b.getChannelData(1)];
+window.measure = async (name, seconds, opt) => {
+  const b = window.lastBuffer = cutSkip(await stage(name, seconds, opt)), k = kBlocks(chans(b), b.sampleRate), p = await phone(b), pk = kBlocks(chans(p), b.sampleRate), d = b.getChannelData(0);
+  let first = -1, last = 0, top = 0, jump = 0;
+  for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > top) top = Math.abs(d[i]);
+  for (let i = 0; i < d.length; i++) { if (Math.abs(d[i]) > top * 0.02) { if (first < 0) first = i; last = i; } if (i && Math.abs(d[i] - d[i - 1]) > jump) jump = Math.abs(d[i] - d[i - 1]); }
+  const r = (x) => Math.round(x * 10) / 10;
+  return { name, dur: Math.round((last - first) / b.sampleRate * 100) / 100, I: r(integrated(k)), toque: r(loudest(k, 0.1)), M: r(loudest(k, 0.4)), S: r(loudest(k, 3)), TP: r(db(await peak4x(b))), celular: r(loudest(pk, 0.4) - loudest(k, 0.4)), salto: r(db(jump)), vozes: window.lastVoices };
+};
+const COLS = [['name', 'Som'], ['dur', 's'], ['I', 'LUFS'], ['toque', '0,1 s'], ['M', '0,4 s'], ['S', '3 s'], ['TP', 'pico'], ['celular', 'celular'], ['vozes', 'vozes']];
+window.measureAll = async (re, opt) => {
+  const rows = [], table = $('table');
+  table.innerHTML = '<tr>' + COLS.map(([, t]) => `<th>${t}</th>`).join('') + '</tr>';
+  for (const n of Object.keys(SCENES).filter((x) => re.test(x))) {
+    const r = await measure(n, undefined, opt); rows.push(r);
+    const tr = table.insertRow();
+    for (const [c] of COLS) { const td = tr.insertCell(); td.textContent = typeof r[c] === 'number' ? r[c].toLocaleString('pt-BR') : r[c]; if ((c === 'TP' && r.TP > -1) || (c === 'celular' && r.celular < -6)) td.className = 'bad'; }
+    const buf = window.lastBuffer; tr.onclick = () => { spectrum(buf); audio.unlock(); listenTo(buf); };
+    spectrum(buf);
+  }
+  return rows;
+};
+/** Espectrograma: tempo na horizontal, 60 Hz a 16 kHz em escala de ouvido na vertical. */
+function spectrum(b) {
+  const cv = $('spec'), g = cv.getContext('2d'), W = 400, H = 120, N = 2048, d = b.getChannelData(0), img = g.createImageData(W, H), win = Float32Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N)), re = new Float32Array(N), im = new Float32Array(N);
+  for (let x = 0; x < W; x++) {
+    const at = Math.floor(x / W * Math.max(1, d.length - N));
+    for (let i = 0; i < N; i++) { re[i] = (d[at + i] || 0) * win[i]; im[i] = 0; }
+    for (let i = 1, j = 0; i < N; i++) { let bit = N >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { const t = re[i]; re[i] = re[j]; re[j] = t; } }
+    for (let len = 2; len <= N; len <<= 1) { const a = -2 * Math.PI / len; for (let i = 0; i < N; i += len) for (let k = 0; k < len / 2; k++) { const c = Math.cos(a * k), s = Math.sin(a * k), p = i + k, q = p + len / 2, tr = re[q] * c - im[q] * s, ti = re[q] * s + im[q] * c; re[q] = re[p] - tr; im[q] = im[p] - ti; re[p] += tr; im[p] += ti; } }
+    for (let y = 0; y < H; y++) { const f = 60 * (16000 / 60) ** (1 - y / H), k = Math.round(f / b.sampleRate * N), v = Math.max(0, Math.min(1, (20 * Math.log10(Math.hypot(re[k], im[k]) / N * 4 + 1e-9) + 95) / 80)), o = (y * W + x) * 4; img.data[o] = 255 * Math.min(1, v * 1.8); img.data[o + 1] = 255 * Math.max(0, v * 1.7 - 0.6); img.data[o + 2] = 255 * (v < 0.5 ? v : 1 - v) * 0.9; img.data[o + 3] = 255; }
+  }
+  const t = new OffscreenCanvas(W, H); t.getContext('2d').putImageData(img, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(t, 0, 0, cv.width, cv.height);
+}
+function listenTo(b, lufs = 0) { const { ctx } = inside(); if (!ctx) return; const s = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = lufs ? 10 ** ((-20 - lufs) / 20) : 1; s.buffer = b; s.connect(g); g.connect(ctx.destination); s.start(); s.stop(ctx.currentTime + 12); }
+/** Quanto custa gerar cada som, em ms, um atrás do outro na linha principal. */
 window.cost = () => {
-  const e = new Engine(new OfflineAudioContext(2, 100, 48000)), m = new MatchSound(e, ARENA), v = new MatchSound(e, VARZEA), out = {};
-  for (const n of [...m.names(), ...v.names(), 'burburinho', 'burburinho-perto', 'brisa', 'sabia-1', 'bem-te-vi']) if (!e.bank.has(n) || !out[n]) { e.bank.delete(n); const t = performance.now(); e.get(n); out[n] = Math.round(performance.now() - t); }
-  return { total: Object.values(out).reduce((a, b) => a + b, 0), pior: Object.entries(out).sort((a, b) => b[1] - a[1]).slice(0, 12) };
+  const b = new Bank(), ctx = new OfflineAudioContext(2, 100, 44100), e = new Engine(ctx, { bank: b }), out = {};
+  const names = new Set([...Object.values(UI).flatMap((u) => u.s), ...new MatchSound(e, VARZEA).names(), ...new MatchSound(e, ARENA).names(), ...new ClubAmbience(e).names(), ...new Music(e).names()]);
+  b.buffers.clear(); b.raw.clear();
+  for (const n of names) { const t = performance.now(); b.buffer(n, ctx, true); out[n] = Math.round(performance.now() - t); }
+  return { sons: names.size, total: Object.values(out).reduce((x, y) => x + y, 0), pior: Object.entries(out).sort((x, y) => y[1] - x[1]).slice(0, 12) };
 };
-window.SCENES = SCENES; window.audio = audio;
+window.SCENES = SCENES; window.audio = audio; window.inside = inside;
+
+// ---------- vagas de gravação ----------
+/** Mede a gravação e a síntese de uma vaga, lado a lado: volume, pico e perda no alto-falante. */
+window.measureSlot = async (id) => {
+  const slot = SLOTS[id], look = async (b) => {
+    if (!b) return null;
+    const ch = Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i)), k = kBlocks(ch, b.sampleRate), p = await phone(b), pk = kBlocks(b.numberOfChannels > 1 ? chans(p) : [p.getChannelData(0)], b.sampleRate), w = slot.curto ? 0.1 : 0.4, r = (x) => Math.round(x * 10) / 10;
+    return { dur: Math.round(b.duration * 100) / 100, lufs: r(loudest(k, w)), pico: r(db(await peak4x(b))), celular: r(loudest(pk, w) - loudest(k, w)) };
+  };
+  await tapes.open(); await tapes.fill(id);
+  return { vaga: id, alvo: slot.lufs, gravacao: await look((tapes.clips[id] || []).at(-1)), sintese: await look(bank.buffer(slot.sons[0], new OfflineAudioContext(2, 10, 44100), true)), falhas: tapes.errors };
+};
+{
+  const table = $('slots'), cell = (r) => (r ? `${r.lufs} LUFS · ${r.dur} s · pico ${r.pico} · celular ${r.celular}` : 'vazia');
+  const draw = async (id, tr) => { const r = await measureSlot(id); tr.cells[1].firstChild.textContent = cell(r.gravacao); tr.cells[2].firstChild.textContent = r.sintese ? cell(r.sintese) : 'sem síntese'; };
+  for (const id of Object.keys(SLOTS)) {
+    const tr = table.insertRow(); tr.insertCell().textContent = id;
+    for (const kind of ['g', 's']) {
+      const b = document.createElement('button'); b.className = 'btn btn--sm'; b.id = `vaga-${id}-${kind}`; b.textContent = 'ouvir e medir';
+      b.onclick = async () => { audio.unlock(); await draw(id, tr); const buf = kind === 'g' ? (tapes.clips[id] || []).at(-1) : bank.buffers.get(SLOTS[id].sons[0]); if (buf) { spectrum(buf.numberOfChannels > 1 ? buf : stereoOf(buf)); listenTo(buf, SLOTS[id].lufs); } };
+      tr.insertCell().append(b);
+    }
+    // arquivo do computador direto na vaga, sem mexer no manifesto: some ao recarregar
+    const pick = document.createElement('input'); pick.type = 'file'; pick.accept = 'audio/*'; pick.id = `vaga-${id}-f`; pick.ariaLabel = 'Testar arquivo na vaga ' + id;
+    pick.onchange = async () => { audio.unlock(); try { const f = pick.files[0], b = await tapes.decode(await f.arrayBuffer()), n = tapes.add(id, b); inside().engine?.tapes.add(id, b); await draw(id, tr); $('status').textContent = `${f.name}: entrou na vaga ${id} com ${n.ganho.toFixed(1)} dB de ajuste.`; } catch (err) { $('status').textContent = 'Não deu para usar o arquivo: ' + err.message; } };
+    tr.insertCell().append(pick);
+  }
+}
+function stereoOf(b) { const o = new AudioBuffer({ numberOfChannels: 2, length: b.length, sampleRate: b.sampleRate }); for (let c = 0; c < 2; c++) o.copyToChannel(b.getChannelData(0), c); return o; }
 
 // ---------- ao vivo ----------
 const people = () => ($('att').value < 0.1 ? 0 : Math.round(10 ** Number($('att').value)));
@@ -138,6 +374,7 @@ const CUES = {
   'Gol da casa': { type: 'goal', side: 'home' }, 'Gol do visitante': { type: 'goal', side: 'away' }, 'Quase gol': { type: 'near', side: 'home', kind: 'miss' }, 'Defesaça': { type: 'near', side: 'away', kind: 'save' },
   'Falta da casa': { type: 'foul', side: 'home' }, 'Vermelho da casa': { type: 'card', side: 'home', color: 'red' }, 'Vermelho do visitante': { type: 'card', side: 'away', color: 'red' },
   'Torcida no intervalo': { type: 'halftime' }, 'Fim, casa ganhou': { type: 'fulltime', winner: 'home' }, 'Fim, visitante ganhou': { type: 'fulltime', winner: 'away' }, 'Fim, empate': { type: 'fulltime', winner: null },
+  'Cortina do replay': { type: 'wipe' }, 'Toca aqui': { type: 'clap', x: 0 },
   'Replay liga': { type: 'replay', on: true }, 'Replay desliga': { type: 'replay', on: false },
   'Rojão sobe': { type: 'firework-launch', x: -0.5 }, 'Rojão estoura': { type: 'firework-burst', x: -0.5, size: 0.5 }, 'Bomba': { type: 'firework-burst', x: 0.3, size: 1 }, 'Sinalizador': { type: 'flare', x: 0.3 }, 'Papel picado': { type: 'confetti' },
 };
@@ -150,7 +387,28 @@ const group = (title, items) => {
 const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '');
 group('Lugar', [['Entrar no estádio', 'enter', () => { inMatch = true; enter(); }], ['Sair do estádio', 'leave', () => { inMatch = false; audio.leaveMatch(); }], ['Clube', 'club', () => { inMatch = false; audio.enterClub(); }], ['Mudo', 'mute', () => audio.setMuted(!audio.muted)]]);
 group('Cues da cena', Object.entries(CUES).map(([l, c]) => [l, 'cue-' + slug(l), () => audio.cue(c)]));
-group('Interface', ['tap', 'confirm', 'cash', 'build', 'error'].map((n) => [n, 'ui-' + n, () => audio.ui(n)]));
+const now = ([label, id, c]) => [label, id, () => { if (inMatch) { inMatch = false; audio.leaveMatch(); } audio.enterClub(); audio.cue(c); }];
+const SOUND = { kick: 'Bola', whistle: 'Apito', coach: 'Comando', weights: 'Ferro', treadmill: 'Esteira', water: 'Água', kids: 'Criançada', till: 'Loja', mower: 'Cortador', laugh: 'Risada', huddle: 'Roda', music: 'Caixinha', groan: 'Gemido', flash: 'Foto', bus: 'Ônibus', hammer: 'Martelo', bark: 'Latido' };
+for (const n of [0, 1]) group(n ? 'Cotidiano de perto' : 'Cotidiano de longe', Object.keys(LIFE).map((s) => now([SOUND[s], `life-${s}-${n}`, { type: 'life', id: null, sound: s, near: n }])));
+let town = [];
+const play = (list, near) => { town.forEach(clearInterval); audio.enterClub(); inMatch = false; town = list.map(([id, sound, every]) => { const go = () => audio.cue({ type: 'life', id, sound, near }); setTimeout(go, 200); return setInterval(go, every * 1000); }); };
+group('Obra em foco', [['Visão geral', 'place-all', () => play(TOWN, 0.05)], ...[['gym', 'Academia'], ['medical', 'Médico'], ['pitch', 'Campo'], ['academy', 'Base'], ['store', 'Loja'], ['site', 'Obra'], ['stadium', 'Estádio']].map(([k, l]) => [l, 'place-' + k, () => play(PLACE[k], 1)]), ['Parar', 'place-stop', () => { town.forEach(clearInterval); town = []; }]]);
+group('Cenas de corte', [['entrance', 'Entrada'], ['substitution', 'Substituição'], ['card', 'Cartão'], ['injury', 'Atendimento'], ['crowd', 'Festa da torcida'], ['halftime', 'Intervalo'], ['goal', 'Gol'], ['fulltime', 'Fim']]
+  .flatMap(([n, l]) => [[l, 'cut-' + n, () => audio.cue(cut(n, true))], [l + ': fim', 'cut-' + n + '-off', () => audio.cue(cut(n, false))]]));
+group('Acontecimentos', [['Portões fechados', 'ev-closed', () => { inMatch = true; audio.enterMatch({ isHome: true, attendance: 0, capacity: 12000, stadiumLevel: 3, atmosphere: { closedDoors: true } }); }], ['Clássico', 'ev-derby', () => audio.cue({ type: 'atmosphere', band: 3, organized: 1, tension: 1, closedDoors: false, awayFans: true })],
+  ...[0, 1, 2, 3].map((n) => ['Bateria ' + n, 'ev-band-' + n, () => audio.cue({ type: 'atmosphere', band: n })]),
+  ['Vídeo: revisão', 'ev-var', () => audio.cue({ type: 'var', phase: 'check', side: 'home' })], ...[['confirmed', 'confirma'], ['goal-off', 'anula'], ['penalty', 'pênalti'], ['red', 'vermelho'], ['no-penalty', 'sem pênalti'], ['no-red', 'sem vermelho']].map(([d, l]) => ['Vídeo: ' + l, 'ev-var-' + d, () => audio.cue({ type: 'var', phase: 'decision', decision: d, side: 'home' })]),
+  ...[['flares', 'Sinalizador'], ['mosaic', 'Mosaico'], ['protest', 'Protesto'], ['brawl', 'Briga'], ['objects', 'Objetos'], ['invasion', 'Invasão'], ['chant', 'Canto punido']].flatMap(([k, l]) => [[l, 'ev-' + k, () => audio.cue({ type: 'incident', kind: 'crowd:' + k, side: 'home', phase: 'start' })], [l + ': fim', 'ev-' + k + '-off', () => audio.cue({ type: 'incident', kind: 'crowd:' + k, side: 'home', phase: 'end' })]]),
+  ['Pênalti não dado', 'ev-ref-no', () => audio.cue({ type: 'incident', kind: 'ref:no-penalty', side: 'home', phase: 'start' })], ['Gol em outro jogo', 'ev-plim', () => audio.cue(plim(false))], ['… que ajuda', 'ev-plim-up', () => audio.cue(plim(true, true))], ['… que atrapalha', 'ev-plim-down', () => audio.cue(plim(true, false))]]);
+group('Imprensa', [['paper', 'Capa do jornal'], ['radio', 'Resenha de rádio'], ['bulletin', 'Plantão'], ['tv', 'Mesa-redonda'], ['live', 'Ao vivo'], ['video', 'Canal do torcedor'], ['murmur', 'Burburinho'], ['flash', 'Flashes'], ['mic', 'Microfone'], ['question', 'Perguntas']].map(([k, l]) => [l, 'press-' + k, () => audio.cue(press(k))]));
+group('Arquibancada', [['Ola', 'st-ola', () => audio.cue(stand('ola'))], ['Vendedor', 'st-vendor', () => audio.cue(stand('vendor', { x: 0.4 }))], ['Esvaziando', 'st-exit', () => audio.cue(stand('exit', { side: 'home', k: 0.6 }))]]);
+group('Lance decisivo', ['setup', 'run', 'strike', 'result'].map((p) => ['Pênalti: ' + p, 'key-' + p, () => audio.cue(key('penalty', p, 'home', p === 'result' ? 'save' : undefined))]).concat([['Acréscimos', 'added', () => audio.cue({ type: 'added', minutes: 4 })], ['Auxiliar trocou', 'auto-sub', () => audio.cue({ type: 'sub', auto: true })]]));
+group('Interface, recompensa e vinheta', Object.keys(UI).map((n) => [n, 'ui-' + n, () => audio.ui(n)]));
+group('Sequências', [['Rodada: vitória', 'seq-win', () => inside().rewards.round(WEEK, { ...WEEK, wins: 1, round: 5, net: 9000, pos: 3, works: { gym: [1, 0] } })], ['Rodada: derrota', 'seq-loss', () => inside().rewards.round(WEEK, { ...WEEK, losses: 1, round: 5, net: -2400, pos: 7 })], ['Música', 'seq-music', () => audio.setMusic(!audio.music)], ['Locutor', 'seq-radio', () => { audio.setNarration(true); audio.narrate('Gol! Bola na rede, e a arquibancada vem abaixo.'); }]]);
+$('m-ui').onclick = () => measureAll(/^i-/, { output: audio.output }); $('m-cenas').onclick = () => measureAll(/^(jogo|gol-casa|gol-sofrido|fim|entrada|classico|portoes|video|briga|rodada|clube|musica|toques|sessao)/, { output: audio.output });
+$('m-out').onclick = () => { audio.setOutput(audio.output === 'speaker' ? 'phones' : 'speaker'); $('m-out').textContent = audio.output === 'speaker' ? 'Alto-falante' : 'Fone'; };
+const wanted = new URLSearchParams(location.search).get('medir');
+if (wanted) measureAll(new RegExp(wanted)).then((r) => { window.measured = r; });
 </script>
 </body>
 </html>

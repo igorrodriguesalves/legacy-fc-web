@@ -1,8 +1,8 @@
-// Sons do jogo e do foguetório, mais os toques da interface.
-import { TAU, rng, gen, buf, biquad, mix, finish, lerp, smooth, clamp } from './dsp.js';
+// Sons do jogo, do foguetório e dos acontecimentos da partida.
+import { TAU, rng, gen, buf, biquad, mix, finish, lerp, smooth, clamp, modes } from './dsp.js';
 
 /** Apito de juiz com bolinha: dois tons próximos e trinado de ~38 Hz. */
-function whistle(sr, seed, dur) {
+export function whistle(sr, seed, dur) {
   const r = rng(seed), bp = biquad(sr, 'bp', 2750, 2.5);
   let a = 0, b = 0, jit = 0;
   return finish([gen(sr, dur, (t) => {
@@ -15,7 +15,7 @@ function whistle(sr, seed, dur) {
 }
 
 /** Pancada: corpo grave que cai + estalo de couro. */
-function thump(sr, seed, { f0, f1, body, slap, slapF, slapQ = 0.9, slapGain, dur = 0.22 }) {
+export function thump(sr, seed, { f0, f1, body, slap, slapF, slapQ = 0.9, slapGain, dur = 0.22 }) {
   const r = rng(seed), bp = biquad(sr, 'bp', slapF, slapQ);
   let ph = 0;
   return gen(sr, dur, (t) => {
@@ -26,9 +26,8 @@ function thump(sr, seed, { f0, f1, body, slap, slapF, slapQ = 0.9, slapGain, dur
 
 function post(sr) {
   const r = rng(5), lp = biquad(sr, 'lp', 2500);
-  const modes = [[392, 1, 0.5], [398.5, 0.6, 0.45], [1080, 0.75, 0.38], [1093, 0.4, 0.3], [2118, 0.5, 0.2], [3490, 0.3, 0.12], [5180, 0.18, 0.06]];
-  return finish([gen(sr, 2.4, (t) => modes.reduce((s, [f, a, d]) => s + a * Math.sin(TAU * f * t) * Math.exp(-t / d), 0) * Math.min(1, t * 4000)
-    + lp(r() * 2 - 1) * Math.exp(-t / 0.008) * 2.5 + 0.9 * Math.sin(TAU * 118 * t) * Math.exp(-t / 0.05))]);
+  const out = modes(sr, 2.4, [[392, 1, 0.5], [398.5, 0.6, 0.45], [1080, 0.75, 0.38], [1093, 0.4, 0.3], [2118, 0.5, 0.2], [3490, 0.3, 0.12], [5180, 0.18, 0.06], [118, 0.9, 0.05]], 0.00025);
+  return finish([mix(out, gen(sr, 0.09, (t) => lp(r() * 2 - 1) * Math.exp(-t / 0.008) * 2.5))]);
 }
 
 function net(sr) {
@@ -82,20 +81,13 @@ function flare(sr) {
 }
 
 /** Toque de vidro: parciais de taça, curtos e macios. notes: [atraso, frequência, força]. */
-function glass(sr, notes, decay = 0.09, dur = 0.4) {
+export function glass(sr, notes, decay = 0.09, dur = 0.4) {
   const out = buf(sr, dur);
   for (const [t0, f, a] of notes) {
     const n = gen(sr, dur - t0, (t) => (Math.sin(TAU * f * t) + 0.3 * Math.sin(TAU * f * 2.76 * t) * Math.exp(-t / 0.02) + 0.1 * Math.sin(TAU * f * 5.4 * t) * Math.exp(-t / 0.008)) * Math.exp(-t / decay) * smooth(0, 0.003, t));
     mix(out, n, Math.floor(t0 * sr), a);
   }
   return finish([out], 0.9);
-}
-
-function buildSound(sr) {   // duas marteladas e um brilho
-  const out = buf(sr, 0.6), hit = thump(sr, 31, { f0: 420, f1: 210, body: 0.03, slap: 0.012, slapF: 2300, slapGain: 0.9, dur: 0.15 });
-  mix(out, hit, 0, 0.8); mix(out, hit, Math.floor(0.13 * sr), 1);
-  mix(out, glass(sr, [[0, 988, 1]], 0.1, 0.33)[0], Math.floor(0.25 * sr), 0.35);
-  return finish([out]);
 }
 
 export const FX_RECIPES = {
@@ -119,9 +111,41 @@ export const FX_RECIPES = {
   'rojao-1': (sr) => burst(sr, 51), 'rojao-2': (sr) => burst(sr, 52), 'rojao-3': (sr) => burst(sr, 53),
   'bomba-1': (sr) => burst(sr, 61, true),
   'sinalizador': flare,
-  'ui-tap': (sr) => glass(sr, [[0, 1480, 1]], 0.035, 0.16),
-  'ui-confirm': (sr) => glass(sr, [[0, 988, 0.8], [0.075, 1480, 1]], 0.085),
-  'ui-cash': (sr) => glass(sr, [[0, 1976, 0.7], [0.06, 2637, 0.9], [0.12, 2349, 0.5]], 0.07),
-  'ui-error': (sr) => glass(sr, [[0, 440, 1], [0.11, 349, 1]], 0.075),
-  'ui-build': buildSound,
+  // cortina do replay: pano passando na frente da câmera
+  'cortina': (sr) => {
+    const r = rng(71), bp = biquad(sr, 'bp', 500, 0.9), D = 0.5;
+    let k = 0;
+    return finish([gen(sr, D, (t) => { const p = t / D; if (k++ % 32 === 0) bp.set(lerp(450, 2400, Math.sin(Math.PI * p)), 0.9); return bp(r() * 2 - 1) * Math.sin(Math.PI * p) ** 2; })]);
+  },
+  // mão com mão na beira do campo
+  'toca-aqui': (sr) => finish([thump(sr, 72, { f0: 480, f1: 300, body: 0.012, slap: 0.009, slapF: 1500, slapQ: 0.7, slapGain: 2, dur: 0.12 })]),
+  // coração do estádio durante a revisão de vídeo: dois golpes surdos, com harmônicos que o celular alcança
+  'coracao': (sr) => {
+    const beat = (seed, f, v) => thump(sr, seed, { f0: f * 1.6, f1: f, body: 0.07, slap: 0.012, slapF: 420, slapGain: 0.5, dur: 0.3 }).map((x) => Math.tanh(x * 2.6 * v) * 0.7);
+    const out = buf(sr, 0.62);
+    mix(out, beat(81, 88, 1), 0, 1); mix(out, beat(82, 74, 0.8), Math.floor(0.2 * sr), 0.75);
+    return finish([out]);
+  },
+  // a bola a poucos metros: couro estalando, com o corpo onde o celular ainda responde
+  'batida-perto': (sr) => {
+    const r = rng(87), hp = biquad(sr, 'bp', 2700, 0.7), out = thump(sr, 88, { f0: 340, f1: 150, body: 0.034, slap: 0.016, slapF: 1500, slapQ: 0.6, slapGain: 2.4, dur: 0.4 });
+    mix(out, modes(sr, 0.16, [[410, 0.7, 0.022], [690, 0.4, 0.014], [1180, 0.22, 0.008]], 0.0004));
+    mix(out, gen(sr, 0.05, (t) => hp(r() * 2 - 1) * Math.exp(-t / 0.005) * 1.5));
+    mix(out, gen(sr, 0.35, (t) => hp(r() * 2 - 1) * smooth(0, 0.05, t) * Math.exp(-t / 0.09) * 0.12));                 // o vento da bola que saiu
+    return finish([out.map((x) => Math.tanh(x * 0.9))]);
+  },
+  'trave-perto': (sr) => { const out = post(sr)[0]; return finish([mix(out, thump(sr, 89, { f0: 420, f1: 210, body: 0.03, slap: 0.01, slapF: 2000, slapGain: 2, dur: 0.2 }), 0, 0.8)]); },
+  // balde d'água no treinador
+  'balde': (sr) => { const r = rng(90), a = biquad(sr, 'bp', 900, 0.6), b = biquad(sr, 'bp', 2600, 0.6); return finish([gen(sr, 0.9, (t) => { const n = r() * 2 - 1; return (a(n) * Math.exp(-t / 0.1) * 1.6 + b(n) * 0.5 * smooth(0.03, 0.12, t) * Math.exp(-t / 0.24)) * smooth(0, 0.012, t) * (r() < 0.5 + 0.5 * Math.exp(-t / 0.2) ? 1 : 0.35); })]); },
+  // comunicação do juiz: dois bipes com voz de rádio
+  'radio-juiz': (sr) => {
+    const bp = biquad(sr, 'bp', 1500, 1.3), r = rng(83), out = gen(sr, 0.34, (t) => ((t < 0.07 || (t > 0.12 && t < 0.19) ? Math.sin(TAU * 1174.7 * t) * 0.8 : 0) + (r() * 2 - 1) * 0.16 * smooth(0, 0.02, t) * (1 - smooth(0.2, 0.34, t))));
+    return finish([out.map((x) => Math.tanh(bp(x) * 2.2))]);
+  },
+  // copo e garrafa plástica caindo no gramado
+  ...Object.fromEntries([1, 2].map((i) => ['objeto-' + i, (sr) => {
+    const out = buf(sr, 0.36), f = i === 1 ? 520 : 410;
+    [[0, 1], [0.11, 0.5], [0.18, 0.28]].forEach(([t, v], k) => mix(out, mix(thump(sr, 84 + i * 4 + k, { f0: f, f1: f * 0.7, body: 0.012, slap: 0.008, slapF: 1500, slapQ: 0.6, slapGain: 1.4, dur: 0.1 }), modes(sr, 0.1, [[f * 2.3, 0.3, 0.014], [f * 3.7, 0.2, 0.009]])), Math.floor(t * sr), v));
+    return finish([out]);
+  }])),
 };

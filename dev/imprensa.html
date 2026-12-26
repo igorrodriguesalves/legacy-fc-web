@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bancada da imprensa</title>
+<!-- ?ver=clube (cartão da aba Clube) | banca (&aba=jornais|radio|tv|videos|veiculos) | jogo (fim de partida) | coletiva (convite) | sala (coletiva aberta) | boatos | tv | ficha | tudo
+     &quadro=vitoria|derrota|crise|classico|calmo|estreia  &coletiva=pre|pos  &boatos=1  &tv=1  &silencio=N  &extra=1 (campos que o contrato ainda não tem: st.by, st.views, outlet.program)
+     &divisao=0..5  &rodadas=N  &caixa=N  &cor=hex &cor2=hex  &fonte=aparelho (letras que o Android tem, no lugar das do computador)
+     &sim=falsa (padrão) | real (a simulação de verdade; se o index.js ainda não exporta a imprensa, junta os módulos js/sim/press*.js pedidos em &modulos=press; &jogos=N rodadas, &ate=coletiva|boato|tv) | antiga (sem nada da v1.6) -->
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<link rel="stylesheet" href="../css/glass.css"><link rel="stylesheet" href="../css/shell.css"><link rel="stylesheet" href="../css/club.css"><link rel="stylesheet" href="../css/screens.css">
+<link rel="stylesheet" href="../css/gestao.css"><link rel="stylesheet" href="../css/comercial.css"><link rel="stylesheet" href="../css/mundo.css"><link rel="stylesheet" href="../css/imprensa.css">
+<style>
+  body { background: linear-gradient(#8fc7e8, #7fae74 34%, #4c8a4a 60%, #2f6b45); }
+  [data-split=folha] .panel[data-pos=half] { height: 52%; } [data-short][data-split=folha] .panel[data-pos=half] { height: 55%; } [data-split=folha] .panel[data-pos=full] { height: calc(100% - 24px); }
+  [data-split=pilha] .panel[data-pos=half] { height: 52%; } [data-split=pilha] .panel[data-pos=full] { height: 68%; }
+  /* o que um Android tem: Roboto estreita e Noto Serif (aqui, a serifada mais próxima) */
+  .fonte-aparelho { --pr-block: Roboto; --pr-serif: 'Bitstream Charter', serif; --pr-fat: Roboto; --pr-type: 'Liberation Mono', monospace; --font: Roboto; --font-num: Roboto; }
+  .fonte-aparelho :is(.pr-h, .pr-mast__n, .pr-thumb__t, .pr-front__top strong, .pr-splash i) { font-stretch: 75% !important; }
+</style>
+</head>
+<body>
+<div id="ui"><div class="shell is-immersive"><section class="panel glass glass--strong" id="panel"><button class="panel__handle" type="button" aria-label="Painel"><i></i></button><div class="panel__scroll"><div class="panel__root" id="root"></div></div></section></div></div>
+<script type="module">
+import * as base from '../js/sim/index.js';
+import { h, icon, duo, applyClubColors, clubBadge, toast } from '../js/ui/kit.js';
+import { audio } from '../js/audio/index.js';
+import * as press from '../js/ui/screens/press.js';
+import { fakePress } from './imprensa-falsa.js';
+const q = new URLSearchParams(location.search), num = (k, d) => (q.has(k) ? Number(q.get(k)) : d), $ = (id) => document.getElementById(id);
+const colors = { primary: '#' + (q.get('cor') || '0b7a80'), secondary: '#' + (q.get('cor2') || 'f2c14e') };
+const mode = q.get('sim') || 'falsa', ver = q.get('ver') || 'clube', quadro = q.get('quadro') || 'vitoria';
+if (q.get('fonte') === 'aparelho') document.documentElement.classList.add('fonte-aparelho');
+const state = base.newGame({ clubName: 'Legacy FC', shortName: 'LEG', colors, seed: num('seed', 7) });
+applyClubColors(colors);
+const play = (n) => { for (let i = 0; i < n; i++) { while (state.pendingEvent) if (!base.resolveEvent(state, 0).ok) break; if (base.lineupIssues(state).length) base.autoLineup(state); if (!base.quickSim(state).ok) break; } };
+for (let d = 0; d < num('divisao', 0); d++) { play(1); state.season.over = true; state.season.summary = { prize: 0, promoted: true, relegated: false }; base.startNextSeason(state); }
+play(num('rodadas', 5));
+state.pendingEvent = null;
+if (base.lineupIssues(state).length) base.autoLineup(state);
+state.club.money = num('caixa', 24000);
+let sim = base;
+if (mode === 'falsa') sim = fakePress(base, state, quadro, { coletiva: q.get('coletiva') || (ver === 'coletiva' || ver === 'sala' || ver === 'tudo' ? (quadro === 'crise' || quadro === 'derrota' ? 'pos' : 'pre') : null), boatos: q.has('boatos') || ver === 'boatos' || ver === 'tudo', tv: q.has('tv') || ver === 'tv' || ver === 'tudo', silencio: q.get('silencio'), extra: q.has('extra') });
+if (mode === 'antiga') { sim = { ...base }; for (const k of ['pressInfo', 'pressFeed', 'matchPress', 'conferenceInfo', 'rumorMill', 'tvOffer', 'pressActions']) delete sim[k]; delete state.press; }
+if (mode === 'real' && typeof base.pressInfo !== 'function') {
+  for (const m of (q.get('modulos') || 'press').split(',')) { try { sim = { ...(await import(`../js/sim/${m}.js`)), ...sim }; } catch (err) { console.info('Sem o módulo', m, err.message); } }
+  if (typeof sim.initPress === 'function' && !state.press) sim.initPress(state);
+  // sem a ligação no index.js, quem joga as rodadas é o arnês dos testes; &ate=coletiva|boato|tv para quando aparecer um
+  const { playRound } = await import('../tests/press-harness.mjs');
+  const stop = { coletiva: () => state.press.conference, boato: () => state.press.rumors.length, tv: () => sim.tvOffer(state) }[q.get('ate')] || (() => false);
+  window.playRound = () => playRound(state);
+  for (let i = 0; i < num('jogos', 4) && !state.season.over; i++) { playRound(state); if (stop()) break; }
+}
+const heard = [], cue = audio.cue;
+audio.cue = (c) => { heard.push(c); cue.call(audio, c); };
+let redraw = () => {};
+const ctx = { state, sim, commits: 0, commit() { JSON.stringify(state); ctx.commits++; redraw(); }, setPanel(p) { $('panel').dataset.pos = p; }, go(id) { toast('Iria para a aba ' + id); } };
+Object.assign(window, { ctx, press, heard, audio });
+const none = (name) => h('p', { class: 'muted small' }, name + ': null');
+const put = (...nodes) => $('root').replaceChildren(h('div', { class: 'scr stack' }, ...nodes));
+const next = () => { const o = sim.nextFixture(state)?.opponent; return o && h('section', { class: 'card card--tint next' }, h('div', { class: 'next__teams' }, clubBadge(o, 46), h('div', { class: 'row__main' }, h('p', { class: 'next__when' }, 'Próximo jogo'), h('h3', { class: 'next__name' }, o.name))), h('button', { class: 'btn btn--primary btn--block', type: 'button' }, icon('play', 18), 'Preparar a partida')); };
+const squad = () => { const ids = [...new Set([...(sim.pressFeed?.(state) || []).map((x) => x.about?.playerId).filter(Boolean), ...state.lineup.starters])].slice(0, 6); return ids.map((id) => press.playerPressLine(ctx, id) || none('playerPressLine')); };
+const VIEWS = {
+  clube: () => duo([press.pressCard(ctx) || none('pressCard'), next()], [press.conferenceCard(ctx), press.tvOfferCard(ctx)]),
+  jogo: () => duo([press.matchPressCard(ctx) || none('matchPressCard')], [press.conferenceCard(ctx)]),
+  coletiva: () => duo([press.conferenceCard(ctx) || none('conferenceCard')], []),
+  boatos: () => duo([press.rumorsCard(ctx) || none('rumorsCard')], []),
+  tv: () => duo([press.tvOfferCard(ctx) || none('tvOfferCard')], []),
+  ficha: () => duo([squad()], []),
+  tudo: () => duo([press.pressCard(ctx), press.conferenceCard(ctx), press.tvOfferCard(ctx), squad()], [press.matchPressCard(ctx), press.rumorsCard(ctx)]),
+};
+ctx.setPanel(ver === 'banca' || ver === 'sala' ? 'half' : 'full');
+redraw = () => put((VIEWS[ver] || VIEWS.clube)());
+redraw();
+if (ver === 'banca') window.sheet = press.openPress(ctx, q.get('aba') || 'jornais');
+if (ver === 'sala') window.sheet = press.openConference(ctx);
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>
