@@ -18,6 +18,7 @@ import { homeEdge } from './stands.js';
 import { matchBranding } from './commercial-branding.js';
 import { autoSubs, autoSwap } from './swaps.js';
 import { openHistory } from './history.js';
+import { openSky } from './weather.js';
 
 let lastKind = null; // tipo de jogada do último modelo de narração sorteado; emit() consome
 
@@ -96,6 +97,7 @@ export function startMatch(state) {
     },
   };
   state.match.branding = matchBranding(state);
+  openSky(state);          // horário e tempo do jogo (docs/CLIMA.md): só sabor, gerador próprio
   delete state.sim.preTalk;
   openMatch(state);
   openPress(state);

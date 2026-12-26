@@ -208,6 +208,10 @@ export function createLife({ world, mats, rig, emit, reduced, renderer, getState
       owed += dt; if (focus || owed > 0.03) { actors.update(owed); things.update(owed, !!focus || rig.cur.d < 126, skip); for (const sc of scenes.values()) if (sc.press) press(() => { if (sc.id === 'street') sc.press.k.mesh.scale.setScalar(focus ? 0 : 1); sc.press.update(owed); }); owed = 0; } if (dog.group.visible) dog.update(dt); camera(dt); if (wantShadow) { wantShadow = false; if (renderer) renderer.shadowMap.needsUpdate = true; }
     },
     focus: setFocus, info,
+    /** Chuva na maquete (sky.js): roupa e cabelo molhados em quem está no treino, de 0 a 1. */
+    setWet(v) { try { actors.setWet?.(v); } catch { /* sem roupa molhada */ } },
+    /** Direção e força da sombra de quem treina, conforme a hora (sky.js): deslocamento por unidade de altura e opacidade. */
+    setSun(dx, dz, alpha) { try { actors.setSun?.(dx, dz, alpha); } catch { /* sombra como estava */ } },
     /** Diagnóstico para dev/cotidiano.html. */
     debug: () => ({ focus, cut: cut?.u, active: actors.a.filter((a) => a.active).length, used: stage.used.filter(Boolean).length, scenes: [...scenes.keys()], cam: { ...rig.des, who: cam.who?.name } }), scenes, stage, rig, shoot: (near) => (near ? shootNear() : shootWide(9)),
     dispose() { if (dead) return; dead = true; delete rig.limit; sunOn(null); for (const k of [...scenes.keys()]) wipe(k); if (sunk) { sunk.scale.y = 1; sunk.visible = true; } closeCut(true); disposeGroup(flowers); actors.dispose(); balls.dispose(); things.dispose(); dog.dispose(); ct.dispose(); lit.matte.dispose(); lit.flat.dispose(); root.removeFromParent(); },

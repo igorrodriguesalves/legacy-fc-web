@@ -16,9 +16,11 @@ export const ICONS = {
   office: ['1111110', '1111110', '1111110', '1000000', '1000000', '1000000', '1000000'],
   stadium: ['0011100', '0100010', '1010101', '1001001', '1010101', '0100010', '0011100'],
 }
+/** Anota onde fica a luz (0 poste, 1 refletor), no espaço do construtor: de noite sky-lamps.js acende o halo e a poça de luz ali. */
+function note(b, x, y, z, kind) { const e = b.m.elements; (b.lights ||= []).push([e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14], kind]); }
 export function lamp(b, x, z, h = 3.6, ry = 0) {
   b.push(x, 0, z, ry); b.cyl(0, 0, 0, 0.2, 0.12, 0.3, INK, { seg: 6 }); b.limb([0, 0, 0], [0, h, 0], 0.07, 0.05, INK, 4); b.limb([0, h, 0], [0.7, h + 0.25, 0], 0.05, 0.05, INK, 4);
-  b.box(0.8, h + 0.12, 0, 0.7, 0.12, 0.3, INK, { r: 0 }); b.box(0.8, h + 0.05, 0, 0.55, 0.08, 0.22, '#ffe9b0', { r: 0, mat: 'glow' }); b.pop();
+  b.box(0.8, h + 0.12, 0, 0.7, 0.12, 0.3, INK, { r: 0 }); b.box(0.8, h + 0.05, 0, 0.55, 0.08, 0.22, '#ffe9b0', { r: 0, mat: 'glow' }); note(b, 0.8, h, 0, 0); b.pop();
 }
 export function bench(b, x, z, ry = 0) { b.at(x, 0, z, ry, () => { for (const i of [0, 1, 2]) b.box(0, 0.42, -0.18 + i * 0.2, 1.7, 0.08, 0.16, '#a8703f', { r: 0 }); b.box(0, 0.7, -0.32, 1.7, 0.32, 0.08, '#a8703f', { r: 0 }); for (const s of [-0.65, 0.65]) b.box(s, 0, 0, 0.1, 0.42, 0.5, INK, { r: 0 }); }); }
 
@@ -59,7 +61,7 @@ export function flood(b, x, z, h, ry, n = 4, m = 3) {
   const N = Math.round(h / 1.4); for (let k = 0; k < N; k++) { const f = (q) => s * (1 - 0.5 * q / N), y0 = k / N * h, y1 = (k + 1) / N * h, p = f(k), q = f(k + 1), sg = k % 2 ? 1 : -1; b.limb([-p * sg, y0, p], [q * sg, y1, q], 0.035, 0.035, STEEL, 3); b.limb([p, y0, -p * sg], [q, y1, q * sg], 0.035, 0.035, STEEL, 3); }
   b.push(0, h, 0.2, 0, 0.32); const w = n * 0.62, H = m * 0.62; b.box(0, -0.1, 0, w + 0.2, H + 0.2, 0.18, INK, { r: 0 });
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { b.push((i + 0.5) * 0.62 - w / 2, (j + 0.5) * 0.62, 0.09, 0, Math.PI / 2); b.cyl(0, 0, 0, 0.2, 0.26, 0.1, '#ffffff', { seg: 8, mat: 'glow', top: '#fff6d6' }); b.pop(); }
-  b.pop(); b.pop();
+  note(b, 0, H * 0.5, 0.3, 1); b.pop(); b.pop();
 }
 /** Boneco esculpido (estátua, manequim, barreira). */
 export function figure(b, col, pose = 'stand') {

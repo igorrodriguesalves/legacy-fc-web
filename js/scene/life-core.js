@@ -83,7 +83,7 @@ export class Balls {
       if (b.mode === 1) { b.t += dt; const u = Math.min(1, b.t / b.T), e = 1 - Math.pow(1 - u, b.ease); b.x = b.x0 + (b.x1 - b.x0) * e; b.z = b.z0 + (b.z1 - b.z0) * e; b.y = b.y0 + (b.y1 - b.y0) * u + b.h * 4 * u * (1 - u); if (u >= 1) b.mode = b.y > R * 1.5 ? 3 : 0; b.vy = 0; }
       else if (b.mode === 2 && b.who) { b.hand ? this.actors.handPoint(b.who.i, P) : this.actors.footPoint(b.who.i, P); const k = Math.min(1, dt * 16); b.x += (P.x - b.x) * k; b.z += (P.z - b.z) * k; b.y += ((b.hand || b.who.st === 'juggle' ? P.y : R) - b.y) * (b.who.st === 'juggle' ? 1 : k); }
       else if (b.mode === 3) { b.vy -= 11 * dt; b.y += b.vy * dt; if (b.y < R) { b.y = R; b.vy *= -0.45; if (Math.abs(b.vy) < 0.7) b.mode = 0; } }
-      const dx = b.x - b.px, dz = b.z - b.pz, d = Math.hypot(dx, dz); if (d > 1e-4 && d < 3) { AX.set(dz / d, 0, -dx / d); b.q.premultiply(DQ.setFromAxisAngle(AX, d / R)); } b.px = b.x; b.pz = b.z;
+      const dx = b.x - b.px, dz = b.z - b.pz, d = Math.hypot(dx, dz); if (d > 1e-4 && d < 3 && !(b.mode === 2 && b.hand)) { /* na mão a bola não rola */ AX.set(dz / d, 0, -dx / d); b.q.premultiply(DQ.setFromAxisAngle(AX, d / R)); } b.px = b.x; b.pz = b.z;
       O.position.set(b.x, b.y, b.z); O.quaternion.copy(b.q); O.scale.setScalar(R); O.updateMatrix(); this.mesh.setMatrixAt(n, O.matrix); const s = R * 3.2 / (1 + b.y * 0.5); O.position.set(b.x + 0.04, 0.034, b.z - 0.04); O.quaternion.identity(); O.scale.set(s, 1, s); O.updateMatrix(); this.shade.setMatrixAt(n, O.matrix); n++;
     }
     this.mesh.count = this.shade.count = n; this.mesh.visible = this.shade.visible = n > 0; if (n) this.mesh.instanceMatrix.needsUpdate = this.shade.instanceMatrix.needsUpdate = true;

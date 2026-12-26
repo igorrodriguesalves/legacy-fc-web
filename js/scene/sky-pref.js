@@ -5,7 +5,7 @@ export const SKY_MODES = ['auto', 'manha', 'tarde', 'noite'];
 const FIXED = { manha: 8.4, tarde: 15, noite: 21 };
 const listeners = new Set();
 
-export const skyPref = { mode: 'auto' };
+export const skyPref = { mode: 'tarde' };      // padrão: clube sempre legível; quem quiser o relógio do aparelho escolhe Automática em Ajustes → Tela
 /** Escolha do jogador. Avisa a cena na hora. */
 export function setSkyMode(mode) {
   if (!SKY_MODES.includes(mode)) return;
@@ -18,4 +18,4 @@ export function onSkyMode(fn) { listeners.add(fn); return () => listeners.delete
 /** Hora da maquete agora (0 a 24): a do relógio de quem joga, ou a fixa escolhida. */
 export function clubHour(now = new Date()) { return FIXED[skyPref.mode] ?? now.getHours() + now.getMinutes() / 60; }
 
-try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && SKY_MODES.includes(s.mode)) skyPref.mode = s.mode; } catch { /* sem armazenamento: automática */ }
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && SKY_MODES.includes(s.mode)) skyPref.mode = s.mode; } catch { /* sem armazenamento: fica o padrão */ }

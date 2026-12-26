@@ -186,6 +186,10 @@
 .score--big { font-size: 38px; }
 .board__clock { display: flex; gap: 6px; font-size: 13px; line-height: 1.2; color: var(--text-2); }
 .board__clock strong { color: var(--text); }
+.board__sky { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.board__sky[hidden] { display: none; }
+[data-short][data-split='folha'] .prematch .skyline { display: none; }   /* tela baixa: o horário vai no meio do confronto */
+.face__k svg { vertical-align: -2px; }
 .board__add { padding: 0 6px; border-radius: 6px; background: #1b0f0e; color: #ff5a4c; box-shadow: inset 0 0 0 1px rgba(255, 90, 76, .5); text-shadow: 0 0 8px rgba(255, 90, 76, .7); }
 .board__bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(0, 0, 0, .3); }
 .board__bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--club-ink), var(--club-2)); }
@@ -325,6 +329,12 @@
 .finale--champ { background: radial-gradient(100% 90% at 50% 0%, rgba(255, 196, 46, .62), rgba(255, 176, 32, .12) 80%); }
 .finale--up { background: radial-gradient(100% 90% at 50% 0%, rgba(48, 209, 88, .55), rgba(48, 209, 88, .1) 80%); }
 .finale--down { background: radial-gradient(100% 90% at 50% 0%, rgba(255, 69, 58, .45), rgba(255, 69, 58, .08) 80%); }
+/* tela baixa (dobrável fechado): o cartão deita, e o título com a colocação cabem acima do botão preso */
+[data-short] .finale { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3px 13px; padding: 12px 14px; text-align: left; }
+[data-short] .finale__i { grid-row: 1 / 3; width: 58px; height: 58px; margin: 0; border-radius: 19px; }
+[data-short] .finale__i .icon { width: 30px; height: 30px; }
+[data-short] .finale h2 { align-self: end; font-size: 23px; }
+[data-short] .finale p { align-self: start; font-size: 14px; line-height: 1.25; }
 .confetti { position: absolute; inset: 0; pointer-events: none; }
 .confetti i { position: absolute; top: -14px; width: 7px; height: 12px; border-radius: 2px; opacity: 0; animation: fall 3s linear 2; }
 @keyframes fall { 0% { transform: translateY(0) rotate(0); opacity: 1; } 85% { opacity: 1; } 100% { transform: translateY(330px) rotate(620deg) rotateX(400deg); opacity: 0; } }

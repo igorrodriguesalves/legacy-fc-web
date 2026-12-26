@@ -264,7 +264,7 @@ export class Builder {
       if (name === 'net') m.renderOrder = 2;
       g.add(m);
     }
-    g.userData.maxY = this.maxY; this.buckets = {};
+    g.userData.maxY = this.maxY; this.buckets = {}; if (this.lights?.length) g.userData.lights = this.lights;   // postes e refletores anotados por props.js, para a noite (sky-lamps.js)
     return g;
   }
 }
@@ -321,5 +321,6 @@ export function makeMaterials() {
     net: new THREE.MeshBasicMaterial({ ...S, map: tex, transparent: true, opacity: 0.75, depthWrite: false }),
     flag,
   };
-  return { ...M, time, near, lawn, dispose() { tex.dispose(); Object.values(M).forEach((m) => m.dispose()); } };
+  const sky = { night: { value: 0 }, glow: { value: 0 }, wet: { value: 0 } };   // hora e tempo (sky.js): noite de 0 a 1, janelas e postes acesos, chão molhado
+  return { ...M, time, near, sky, lawn, dispose() { tex.dispose(); Object.values(M).forEach((m) => m.dispose()); } };
 }

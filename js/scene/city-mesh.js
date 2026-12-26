@@ -125,7 +125,7 @@ export class Mesher {
 
 const FRAG = `
 varying vec4 vC; varying vec2 vU; varying vec3 vW; varying vec3 vNw;
-uniform sampler2D uShade; uniform sampler2D uSigns; uniform sampler2D uSun; uniform float uSpan; uniform float uNear; uniform float uTime; uniform float uFade;
+uniform sampler2D uShade; uniform sampler2D uSigns; uniform sampler2D uSun; uniform float uSpan; uniform float uNear; uniform float uTime; uniform float uFade; uniform float uGlow;
 uniform float uMsaa;
 /** Sem suavização de tela (qualidade baixa ao abrir), a cobertura parcial vira pontilhado. */
 float cityCut(){ return uMsaa > .5 ? .04 : fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715)))); }
@@ -148,13 +148,14 @@ vec3 citySurface(){
     if (t == 1.) { fr = bx(p.x,.2,.8,w.x)*bx(p.y,.26,.82,w.y); gl = bx(p.x,.26,.74,w.x)*bx(p.y,.33,.77,w.y); c = mix(c, min(c*1.35+.05, vec3(.86)), fr); c = mix(c, k, gl); c *= 1.-.1*bx(p.y,.0,.05,w.y); }
     else { gl = bx(p.x,.1,.9,w.x)*bx(p.y,.34,.9,w.y); float sl = bx(p.y,-.1,.3,w.y)*bx(p.x,.06,.94,w.x); c = mix(c, k*.85, gl); c = mix(c, min(c*1.22+.03, vec3(.9)), sl); c *= 1.-.28*bx(p.y,.86,1.02,w.y); }
     if (near) cityGlow += citySky(.5)*gl*uNear;
+    if (uGlow > .003) cityGlow += (h21(id+vec2(1.,5.)) > .45 ? vec3(1.,.72,.34)*(.42+.5*r) : vec3(.05,.07,.12))*gl*uGlow;      // noite: janela acesa em parte das casas (sky.js)
   } else if (t == 2.) {
-    float r = h21(id+7.), m = bx(p.x,.05,.95,w.x)*bx(p.y,.1,.95,w.y); vec3 k = mix(c*.55, c*1.25+vec3(.03,.05,.06), clamp(vW.y/62.,0.,1.))*(.82+.34*r); k += vec3(.16,.13,.08)*smoothstep(.55,1.,vn(vec2(vU.x*.22+vW.y*.05, vU.y*.09))); c = mix(c*.42+.05, k, m); if (near) cityGlow += citySky(.30)*m*uNear*(.6+.8*r);
+    float r = h21(id+7.), m = bx(p.x,.05,.95,w.x)*bx(p.y,.1,.95,w.y); vec3 k = mix(c*.55, c*1.25+vec3(.03,.05,.06), clamp(vW.y/62.,0.,1.))*(.82+.34*r); k += vec3(.16,.13,.08)*smoothstep(.55,1.,vn(vec2(vU.x*.22+vW.y*.05, vU.y*.09))); c = mix(c*.42+.05, k, m); if (near) cityGlow += citySky(.30)*m*uNear*(.6+.8*r); if (uGlow > .003) cityGlow += (h21(floor(vU*vec2(.5,1.))+3.) > .55 ? vec3(.95,.8,.5)*.5 : vec3(.04,.06,.1))*m*uGlow;
   } else if (t == 3.) { float a = texture2D(uSigns, vU).r; vec3 k = dot(c, vec3(.3,.59,.11)) > .34 ? vec3(.05,.07,.10) : vec3(.92,.90,.84); c = mix(c, k, a); }
   else if (t == 5.) { float q = bx(p.y,.0,.28,w.y); vec3 k = c*(1.06-.24*q*(1.-w.y)); k *= .92+.16*h21(vec2(floor(vU.x*.7),id.y));
     if (near) { vec2 tg = normalize(vec2(vNw.z,-vNw.x)+1e-4); float u = dot(vW.xz,tg)*4.3, fu = 1.-smoothstep(.28,.62,fwidth(u)), h = h21(vec2(floor(u),id.y+floor(vNw.x*9.)*31.)), ro = .5+.5*cos(fract(u)*6.2832); vec3 n = c*(.70+.40*ro)*(.88+.24*h)*(1.-.30*smoothstep(.72,1.,p.y))*(.94+.12*vn(vW.xz*.6)); n = mix(n, n*vec3(.66,.72,.6), smoothstep(.62,.8,vn(vW.xz*.9+3.))*.55); k = mix(k, n*1.05, fu*uNear); } c = k; }
   else if (t == 6.) { vec2 b = vec2(vU.x*4.+floor(vU.y*9.)*.5, vU.y*9.), bw = min(fwidth(vec2(vU.x*4., vU.y*9.)), vec2(.5)), q = fract(b); float m = bx(q.y,.1,.95,bw.y); if (near) m *= mix(1., bx(q.x,.03,.97,bw.x), 1.-bw.x); c = mix(c*1.45, c*(.8+.4*h21(floor(b))), mix(1., m, 1.-bw.y)); float gl = bx(p.x,.28,.72,w.x)*bx(p.y,.34,.76,w.y); c = mix(c, vec3(.05,.08,.1), gl); }
-  else if (t == 7.) { float r = h21(id+5.), m = bx(p.x,.08,.92,w.x)*bx(p.y,.0,.74,w.y); vec3 k = r < .4 ? vec3(.33,.36,.38)*(.8+.3*step(.5,fract(p.y*9.))) : mix(vec3(.05,.08,.09), vec3(.42,.36,.24), p.y*.9); c = mix(c, k, m); }
+  else if (t == 7.) { float r = h21(id+5.), m = bx(p.x,.08,.92,w.x)*bx(p.y,.0,.74,w.y); vec3 k = r < .4 ? vec3(.33,.36,.38)*(.8+.3*step(.5,fract(p.y*9.))) : mix(vec3(.05,.08,.09), vec3(.42,.36,.24), p.y*.9); c = mix(c, k, m); cityGlow += vec3(1.,.78,.46)*m*uGlow*.3*step(.35,r); }
   else if (t == 9.) { c *= .86+.2*vn(vW.xz*.045)+.12*vn(vW.xz*.21)+.05*h21(floor(vW.xz*1.5)); if (near) { float gr = smoothstep(.0,.05,c.g-c.r), a = vn(vW.xz*1.9), b = vn(vW.xz*7.), l = vn(vec2(vW.x*19.+vW.z*6., vW.z*6.-vW.x*2.)); vec3 k = mix(c*(.94+.12*a)*(.92+.14*b*fine+.02), c*(.86+.26*a)*(1.+(l-.5)*.55*fine)*(1.+(b-.5)*.24*fine), gr); { vec2 pc = floor(vW.xz*5.3), pf = fract(vW.xz*5.3)-.5-(vec2(h21(pc+2.),h21(pc+5.))-.5)*.6; float ps = (1.-gr)*step(.80,h21(pc))*(1.-smoothstep(.10,.16,length(pf*vec2(1.,1.5)))); k *= 1.-.20*ps*fine; } k = mix(k, k*vec3(1.22,1.06,.66), gr*smoothstep(.60,.84,vn(vW.xz*.27+19.))*.5); c = mix(c, k, uNear); } }
   else if (t == 10.) { vec2 b = vec2(vU.x*1.3+floor(vU.y*1.7)*.5, vU.y*1.7), q = fract(b), bw = min(fwidth(vU*1.6), vec2(.5)); float m = bx(q.x,.07,.93,bw.x)*bx(q.y,.07,.93,bw.y); c *= mix(.72, .9+.24*h21(floor(b)), mix(m, .8, max(bw.x,bw.y)*2.)); c *= .9+.16*vn(vW.xz*.08); if (near) { float d = smoothstep(.5,.1,abs(q.x-.42))*smoothstep(.55,.1,abs(q.y-.6)); c *= 1.+(d*.16-.05+(vn(g*9.)-.5)*.14)*m*fine; c = mix(c, vec3(.16,.19,.07), (1.-m)*smoothstep(.5,.75,vn(vW.xz*.5))*.65*fine); } }
   else if (t == 11.) { float q = fract(vU.x*.55), bw = min(fwidth(vU.x*.55), .5); vec3 k = c*(.8+.5*vn(vU*vec2(.55,1.3))); c = mix(vec3(.25,.14,.07), k, mix(bx(q,.2,.86,bw), .66, bw*2.)); }
@@ -162,7 +163,7 @@ vec3 citySurface(){
   else if (t >= 13. && t <= 15.) { if (near) { vec3 k = c; if (t == 13.) { vec2 b = vU/1.05, q = fract(b), bw = max(fwidth(b), vec2(.004)); float m = bx(q.x,.02,.98,bw.x)*bx(q.y,.02,.98,bw.y); k = c*(.93+.13*h21(floor(b)))*mix(.70,1.,m)*(1.+(vn(g*6.)-.5)*.13*fine); k *= 1.-.14*smoothstep(.6,.78,vn(vW.xz*.7+2.)); }
       else { vec2 st = floor(vW.xz*6.5+vec2(vn(vW.xz*2.)*.8,0.)); float pat = t == 14. ? smoothstep(-.10,.10,sin((vU.x+vU.y)*3.0+1.1*sin((vU.x-vU.y)*2.4))) : step(abs(fract(vU.x*.8)-.5)+abs(fract(vU.y*.8)-.5), .33); vec3 a = mix(vec3(.60,.57,.49), t == 14. ? vec3(.085,.085,.09) : vec3(.36,.16,.12), pat*.92); float h = h21(st); k = a*(.82+.34*h); vec2 q = fract(vW.xz*6.5+vec2(vn(vW.xz*2.)*.8,0.)); k *= mix(1., .72+.28*bx(q.x,.1,.95,.08)*bx(q.y,.1,.95,.08), fine); k = mix(c*.9, k, 1.-smoothstep(.10,.30,px)); } c = mix(c, k, uNear); } }
   #ifdef CLOSE
-  else if (t == 18.) { float r = h21(id+vec2(3.,9.)); vec3 k = mix(vec3(.02,.045,.06), vec3(.10,.17,.20), p.y); float cu = step(.45,r)*(1.-bx(p.x,.24,.76,w.x+.01)); k = mix(k, vec3(.55,.50,.42)*(.8+.2*sin(p.x*70.)), cu*.85); if (r > .86) k = mix(k, vec3(.50,.44,.34), .8*step(p.y,.92)); c = k; cityGlow += citySky(.70)*(1.-.6*cu); }
+  else if (t == 18.) { float r = h21(id+vec2(3.,9.)); vec3 k = mix(vec3(.02,.045,.06), vec3(.10,.17,.20), p.y); float cu = step(.45,r)*(1.-bx(p.x,.24,.76,w.x+.01)); k = mix(k, vec3(.55,.50,.42)*(.8+.2*sin(p.x*70.)), cu*.85); if (r > .86) k = mix(k, vec3(.50,.44,.34), .8*step(p.y,.92)); c = k; cityGlow += citySky(.70)*(1.-.6*cu); cityGlow += (r > .4 ? vec3(1.,.72,.34)*.7 : vec3(.04,.06,.1))*uGlow; }
   else if (t == 19.) { float q = fract(vU.x); c = mix(c, vec3(.86,.82,.72), smoothstep(.5-w.x,.5+w.x,q)*(1.-smoothstep(1.-w.x,1.,q))); }
   else if (t == 22.) { float b = step(.5, fract(uTime*.7+vU.x)); cityGlow += c*(.25+1.6*b); }
   else if (t == 23.) { float q = fract(vU.y); c *= mix(.80, .62+.5*smoothstep(.0,.55,q)*(1.-smoothstep(.82,1.,q)), 1.-w.y*2.); }
@@ -180,6 +181,9 @@ vec3 citySurface(){
   else if (t == 20.) c = vTint*(.55+.6*c.r);
   else if (t == 33.) { float h = fract(vSkin*3.71); c *= h < .3 ? vec3(.10,.14,.22) : h < .5 ? vec3(.20,.17,.13) : h < .7 ? vec3(.05,.06,.07) : h < .85 ? vec3(.30,.26,.19) : vec3(.12,.20,.30); }
   else if (t == 21.) c = mix(vec3(.12,.06,.035), vec3(.62,.36,.22), fract(vSkin));
+  #endif
+  #ifdef MOVE
+  if (t == 0. && uGlow > .003) { if (c.r > .8 && c.g > .7 && c.b > .4 && c.b < .62) cityGlow += vec3(1.,.93,.7)*uGlow*1.5; else if (c.r > .4 && c.g < .07) cityGlow += vec3(1.,.1,.05)*uGlow*.9; }      // noite: farol e lanterna, pelas duas cores de city-move.js
   #endif
   if (t != 4. && t != 20. && t != 33.) c = mix(c, vec3(dot(c, vec3(.3,.59,.11))), .14);
   float in1 = near ? uNear*smoothstep(0.,5.,min(96.-abs(vW.x), 112.-abs(vW.z))) : 0.;

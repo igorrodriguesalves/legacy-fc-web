@@ -23,7 +23,7 @@ const TABLE = [
 ];
 /** O ano do Sudeste, de janeiro a dezembro: chance de chuva, parte da chuva que é temporal, de céu fechado, de neblina (de manhã) e de calorão (no meio do dia). */
 const YEAR = {
-  rain: [0.34, 0.32, 0.28, 0.16, 0.1, 0.05, 0.04, 0.05, 0.12, 0.22, 0.3, 0.36],
+  rain: [0.4, 0.38, 0.33, 0.2, 0.13, 0.07, 0.05, 0.07, 0.16, 0.27, 0.36, 0.42],
   storm: [0.3, 0.3, 0.25, 0.15, 0.1, 0.05, 0.05, 0.05, 0.15, 0.25, 0.3, 0.3],
   cloud: [0.2, 0.2, 0.2, 0.22, 0.22, 0.16, 0.14, 0.14, 0.18, 0.2, 0.22, 0.2],
   fog: [0.03, 0.03, 0.06, 0.14, 0.3, 0.45, 0.45, 0.35, 0.15, 0.05, 0.03, 0.03],

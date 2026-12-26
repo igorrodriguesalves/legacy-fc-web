@@ -3,8 +3,8 @@
 import { h, icon, toast, openSheet } from './ui/kit.js';
 
 // tools/pack.mjs grava as duas; o VERSION daqui e o do sw.js saem sempre iguais no mesmo pacote
-const VERSION = "005ffcfc42";
-const BUILT = "25/12/2026, 23:23";
+const VERSION = "4a7a9efa7d";
+const BUILT = "26/12/2026, 02:07";
 
 const ROOT = new URL('../', import.meta.url);      // a pasta do jogo: raiz do domínio, /legacyfc/ ou onde for
 const THEME = '#17333a';

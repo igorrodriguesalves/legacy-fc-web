@@ -25,7 +25,7 @@ export const BUILDINGS = {
     division: [0, 0, 1, 2, 3, 4, 5],
     capacity: [80, 500, 5000, 12000, 40000, 70000, 100000],
     draw: [1, 1, 1, 1, 1, 1, 1.3],      // procura por ingresso: o Templo vira passeio, e gente de fora quer conhecer
-    open: 5,                            // maior nível oferecido ao jogador. O 6 espera o modelo 3D: troque para 6 quando ele entrar
+    open: 6,                            // maior nível oferecido ao jogador. O 6 (100 mil) foi liberado em 26/12/2026, com o modelo 3D conferido; 5 tranca de novo
     effect: (level) => `Capacidade: ${thousands(BUILDINGS.stadium.capacity[level])}`,
   },
   pitch: {

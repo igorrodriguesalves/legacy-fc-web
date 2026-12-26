@@ -19,6 +19,7 @@ export function agenda(state, healed = null) {
     birthday: born[0]?.id || null, back: back && !(back.injuredWeeks > 0) ? back.id : null, signed: signed?.id || null, debt: (state?.club?.money ?? 0) < 0,
     mentor: old && kid && old.age >= 31 && kid.age <= 20 && week % 3 !== 1 ? [old.id, kid.id] : null, eve: week % 2 === 0,
     visit: week % 5 === 2 && (state?.buildings?.academy?.level | 0) > 0 ? 'school' : week % 4 === 1 && (state?.members?.count | 0) > 0 ? 'members' : null, trial: week % 4 === 3, brand: offer?.brand || (week % 6 === 4 ? deals[0]?.brand : null) || null,
+    tribute: (state?.legacy?.plaza?.flowers | 0) > 0 ? 'title' : state?.legacy?.plaza?.banner ? 'birthday' : null,      // memória do clube (docs/LEGADO.md): semanas de taça ou de aniversário do clube, com flores no pé da estátua
   };
 }
 /** Cenas da semana, da mais marcante para a mais comum. */

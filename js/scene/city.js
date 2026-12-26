@@ -18,7 +18,7 @@ const homeNext = (s) => { const q = s.season, me = s.teams?.find((t) => t.isPlay
 const hex = (c) => `#${new THREE.Color(...solid(c)).getHexString()}`;
 
 export function createCity({ world, mats, rig, reduced, renderer, getState, getMode, getVenueLevel, wake }) {
-  const kit = new Kit(), U = { uTime: mats.time, uShade: { value: kit.sh.tex }, uSigns: { value: kit.signs.tex }, uSpan: { value: SPAN } };
+  const kit = new Kit(), U = { uTime: mats.time, uShade: { value: kit.sh.tex }, uSigns: { value: kit.signs.tex }, uSpan: { value: SPAN }, uGlow: mats.sky?.glow || { value: 0 } };
   const group = new THREE.Group(); group.name = 'city'; world.add(group); const near = new Near({ group, U, signs: kit.signs, time: mats.time, renderer, reduced }), still = cityMaterial(U, false), moving = cityMaterial(U, true), movers = new Movers(moving); const dome = makeDome(HAZE); group.add(dome); let mesh = null, key = '', still0 = '', plan = null, hot = null, dead = false, stats = { ms: 0, level: -1 };
   // A névoa acompanha o recorte da câmera do quadro: tudo some na cor do horizonte antes de chegar ao fim do mundo, em qualquer zoom.
   const before = world.fog, fog = new THREE.Fog(HAZE, 200, 500); world.fog = fog;

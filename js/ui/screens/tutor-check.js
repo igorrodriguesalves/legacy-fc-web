@@ -36,17 +36,18 @@ function purse(c, cost, extra, act) {
 function selling(c, p, act) {
   if (!p) return [];
   const out = [], ready = c.squad.filter((x) => x !== p && x.pos === p.pos && fit(x)).length, need = c.need(p.pos), plays = c.starters.includes(p.id), [one, many] = POS[p.pos];
-  if (ready < need) out.push(warn('perigo', `Falta ${one} sem ele`, `Sem ${nick(p)}, ${ready ? `sobra${ready > 1 ? 'm' : ''} ${count(ready, one, many)}` : `não sobra nenhum ${one}`} para ${count(need, 'vaga', 'vagas')} no time.`, 'Contrate alguém da posição antes de vender.', act, { label: 'Ver o mercado', go: 'market' }));
-  else if (plays && ready === need) out.push(warn('atencao', 'Ele é titular e não tem reserva', `Sem ${nick(p)}, ${ready > 1 ? 'ficam' : 'fica'} ${count(ready, one, many)} para ${count(need, 'vaga', 'vagas')}: uma lesão e alguém joga improvisado.`, 'Traga um reserva primeiro. Venda depois.', act, { label: 'Ver o mercado', go: 'market' }));
-  else if (p.pos === 'GK' && ready === need) out.push(warn('atencao', 'Fica sem goleiro reserva', `Sem ${nick(p)}, sobra um goleiro só. Se ele se machucar ou for suspenso, alguém da linha vai para o gol.`, 'Contrate outro goleiro antes de vender este.', act, { label: 'Ver mercado', go: 'market' }));
+  const free = /^Dispensar/.test(act), sell = free ? 'dispensar' : 'vender';      // quem chegou sem clube sai por zero: o conselho fala em dispensa, não em venda
+  if (ready < need) out.push(warn('perigo', `Falta ${one} sem ele`, `Sem ${nick(p)}, ${ready ? `sobra${ready > 1 ? 'm' : ''} ${count(ready, one, many)}` : `não sobra nenhum ${one}`} para ${count(need, 'vaga', 'vagas')} no time.`, `Contrate alguém da posição antes de ${sell}.`, act, { label: 'Ver o mercado', go: 'market' }));
+  else if (plays && ready === need) out.push(warn('atencao', 'Ele é titular e não tem reserva', `Sem ${nick(p)}, ${ready > 1 ? 'ficam' : 'fica'} ${count(ready, one, many)} para ${count(need, 'vaga', 'vagas')}: uma lesão e alguém joga improvisado.`, `Traga um reserva primeiro. ${free ? 'Dispense' : 'Venda'} depois.`, act, { label: 'Ver o mercado', go: 'market' }));
+  else if (p.pos === 'GK' && ready === need) out.push(warn('atencao', 'Fica sem goleiro reserva', `Sem ${nick(p)}, sobra um goleiro só. Se ele se machucar ou for suspenso, alguém da linha vai para o gol.`, `Contrate outro goleiro antes de ${sell} este.`, act, { label: 'Ver mercado', go: 'market' }));
   const pals = (c.ask('playerSocial', p.id)?.friends || []).map((x) => c.byId(x.id)).filter((x) => x && c.starters.includes(x.id));
-  if (pals.length) out.push(warn('atencao', 'Mexe com o vestiário', `${both(pals.map(nick))} ${pals.length > 1 ? 'são amigos' : 'é amigo'} dele e ${pals.length > 1 ? 'vão' : 'vai'} sentir a saída por semanas.`, 'Se vender, use uma conversa da semana com quem fica.', act));
+  if (pals.length) out.push(warn('atencao', 'Mexe com o vestiário', `${both(pals.map(nick))} ${pals.length > 1 ? 'são amigos' : 'é amigo'} dele e ${pals.length > 1 ? 'vão' : 'vai'} sentir a saída por semanas.`, `Se ${sell}, use uma conversa da semana com quem fica.`, act));
   if (c.state.lineup.captainId === p.id) out.push(warn('atencao', 'É o seu capitão', `${nick(p)} usa a braçadeira. O elenco inteiro perde moral quando o capitão sai.`, 'Passe a braçadeira antes, com o time ganhando.', act, { label: 'Ver o vestiário', go: 'squad:locker' }));
   return out;
 }
 
 const RULES = {
-  sell: (c, d) => selling(c, c.byId(d.playerId), 'Vender mesmo assim'),
+  sell: (c, d) => selling(c, c.byId(d.playerId), c.ask('sellPrice', d.playerId) === 0 ? 'Dispensar mesmo assim' : 'Vender mesmo assim'),      // quem chegou sem clube sai por zero: é dispensa
   'accept-bid': (c, d) => { const o = (c.state.offers || []).find((x) => x.id === d.offerId); return selling(c, o && c.byId(o.playerId), 'Aceitar mesmo assim'); },
   'refuse-bid': (c, d) => {
     const o = (c.state.offers || []).find((x) => x.id === d.offerId), p = o && c.byId(o.playerId);

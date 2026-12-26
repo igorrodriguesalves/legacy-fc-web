@@ -18,15 +18,16 @@ export class Ball {
   constructor({ radius = 0.2 } = {}) {
     this.radius = radius; this.group = new THREE.Group(); this.group.name = 'bola'; this.geo = ballGeo(radius); this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); this.mesh = new THREE.Mesh(this.geo, this.mat); this.mesh.frustumCulled = false;
     this.tex = [soft(0.3), soft(0.7)]; this.plane = new THREE.PlaneGeometry(1, 1); this.plane.rotateX(-Math.PI / 2); const M = (map, opacity) => new THREE.MeshBasicMaterial({ map, transparent: true, opacity, depthWrite: false, toneMapped: false }); this.mats = [M(this.tex[0], 0.6), M(this.tex[1], 0.3)]; [this.contact, this.sun] = this.mats.map((m) => { const q = new THREE.Mesh(this.plane, m); q.renderOrder = 1; q.frustumCulled = false; return q; });
-    this.sunDir = [0.81, -0.88]; this.group.add(this.mesh, this.contact, this.sun); this.d = new THREE.Vector3(); this.spin = new THREE.Vector3(); this.first = true; this.dead = false; this.set(0, radius, 0);
+    this.sunDir = [0.81, -0.88]; this.group.add(this.mesh, this.contact, this.sun); this.d = new THREE.Vector3(); this.spin = new THREE.Vector3(); this.first = true; this.held = false; this.dead = false; this.set(0, radius, 0);
   }
   /** y é a altura do centro da bola (em repouso: y = radius). */
   set(x, y, z) {
     if (this.dead || !isFinite(x + y + z)) return; const p = this.mesh.position; if (!this.first && Math.hypot(x - p.x, z - p.z) < 3) { this.d.x += x - p.x; this.d.z += z - p.z; } this.first = false; p.set(x, y, z);
     const h = Math.max(0, y - this.radius), k = 1 / (1 + h * 0.55), s = this.radius * (2.9 * (0.35 + 0.65 * k)); this.contact.position.set(x, 0.045, z); this.contact.scale.set(s, 1, s); this.mats[0].opacity = 0.62 * k * k; const q = this.radius * 2.15; this.sun.position.set(x + this.sunDir[0] * h, 0.04, z + this.sunDir[1] * h); this.sun.scale.set(q * 1.15, 1, q * 1.15); this.mats[1].opacity = 0.3 * cl(h * 3);
   }
+  /** held: a bola está na mão, no braço ou parada na marca (quem posiciona avisa). Aí ela não rola: nem gira nem herda o giro de antes. */
   update(dt) {
-    if (this.dead || !(dt > 0)) return; const l = this.d.length(), air = this.mesh.position.y > this.radius * 1.6; if (l > 1e-5) { ax.set(this.d.z, 0, -this.d.x).multiplyScalar(1 / this.radius / dt); if (air && this.side) { ax.multiplyScalar(0.45); ax.y = this.side; } /* chute com efeito: gira de lado */ this.spin.lerp(ax, air ? (this.side ? 0.3 : 0.08) : 0.75); } else this.spin.multiplyScalar(air ? 0.99 : Math.exp(-dt * 12)); this.d.set(0, 0, 0);
+    if (this.dead || !(dt > 0)) return; if (this.held) { this.d.set(0, 0, 0); this.spin.set(0, 0, 0); return; } const l = this.d.length(), air = this.mesh.position.y > this.radius * 1.6; if (l > 1e-5) { ax.set(this.d.z, 0, -this.d.x).multiplyScalar(1 / this.radius / dt); if (air && this.side) { ax.multiplyScalar(0.45); ax.y = this.side; } /* chute com efeito: gira de lado */ this.spin.lerp(ax, air ? (this.side ? 0.3 : 0.08) : 0.75); } else this.spin.multiplyScalar(air ? 0.99 : Math.exp(-dt * 12)); this.d.set(0, 0, 0);
     const w = Math.min(26, this.spin.length()); if (w > 0.01) { dq.setFromAxisAngle(ax.copy(this.spin).normalize(), w * dt); this.mesh.quaternion.premultiply(dq).normalize(); }
   }
   setVisible(v) { this.group.visible = !!v; }

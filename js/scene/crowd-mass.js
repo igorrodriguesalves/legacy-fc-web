@@ -209,3 +209,5 @@ export class Mass {
   dispose() { this.far.dispose(); this.near.dispose(); this.walk.dispose(); this.bodyNear.dispose(); this.bodyFar.dispose(); this.bodyLite.dispose(); this.bodyFull.dispose(); this.mat.dispose(); releaseClips(); this.mesh.removeFromParent(); }
 }
 export { ID, CLIPS };
+// Para o retrato da torcida de longe (crowd-atlas.js): o mesmo corpo e as mesmas poses.
+export { HEAD, BODY, Layer, nearGeo };

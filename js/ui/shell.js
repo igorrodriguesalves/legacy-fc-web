@@ -15,6 +15,7 @@ import { guardSaves } from './screens/saves.js';
 import { installCard } from '../pwa.js';
 import { audio } from '../audio/index.js';
 import { bindFaces } from './portrait.js';      // retratos: ao carregar, o desenho se apresenta a face.js (docs/ROSTOS.md)
+import { newPageMoment } from './screens/legacy.js';      // caderno do pai: a página nova espera a tela ficar livre (docs/LEGADO.md)
 
 const TABS = [
   { id: 'club', label: 'Clube', icon: 'stadium' },
@@ -28,7 +29,7 @@ const SAVE_TEXT = {
   syncing: ['cloud-upload', 'Enviando para a nuvem', '#0a84ff'],
   cloud: ['cloud', 'Salvo na nuvem', '#1fae4b'],
   conflict: ['cloud-alert', 'Salvo só neste aparelho', '#d7791e', 'A nuvem guarda outro jogo. Toque para escolher qual vale.'],
-  memory: ['triangle-alert', 'Este jogo não está sendo salvo', '#d8453b', 'Exporte o progresso antes de fechar a página.'],
+  memory: ['triangle-alert', 'Este navegador não está salvando', '#d8453b', 'Exporte o progresso antes de fechar a página.'],
 };
 const HEADER = 76; // quanto do conteúdo aparece no peek
 /** Fração da altura em cada posição do painel. Em pé e aberto (pilha), a cena nunca some. */
@@ -76,6 +77,7 @@ export function createShell({ ui, sim, scene, save, onNewGame, onImport }) {
       safe(() => scene.sync(ctx.state));
       if (current && current.view && current.view.update) safe(() => current.view.update());
       queueEvent();
+      safe(() => newPageMoment(ctx));      // depois do dilema, do relatório e do tutorial: só abre com a tela livre
     },
     go,
     setPanel(pos) { panelPos = pos; layout(); },
@@ -143,6 +145,8 @@ export function createShell({ ui, sim, scene, save, onNewGame, onImport }) {
   /** Quanto da janela a interface cobre em cada lado. A cena enquadra o lote ou o campo no que sobra. */
   function freeArea(m) {
     const bar = frame.classList.contains('is-cut') ? 34 : 0;      // tarja de baixo da cena de corte, quando o painel não recolhe
+    const solo = frame.classList.contains('is-solo') && frame.querySelector('.solobar');      // só o jogo (screens/solo.js): o painel saiu, a cena fica com a tela toda menos a barra mínima
+    if (solo) return { top: m.top, right: 0, bottom: view.split === 'lado' ? bar : Math.max(bar, ui.clientHeight - solo.offsetTop + 6), left: 0 };      // na tela larga a barra fica no canto, fora do campo
     if (view.split === 'lado') return { top: m.top, right: ui.clientWidth - panel.offsetLeft, bottom: bar, left: immersive ? 0 : view.rail };
     if (view.split === 'mesa') return { top: m.top, right: 0, bottom: ui.clientHeight - panel.offsetTop + bar, left: 0 };
     // na folha em full a cena está coberta: mantém o enquadramento do half para não mexer a câmera à toa
@@ -301,14 +305,14 @@ export function createShell({ ui, sim, scene, save, onNewGame, onImport }) {
     const [ic, text, color, hint] = SAVE_TEXT[saveStatus] || SAVE_TEXT.local;
     settingsRow.replaceChildren(h('span', { class: 'tile', style: { '--tile': color } }, icon(ic)),
       h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, text),
-        h('span', { class: 'row__sub' }, hint || 'O jogo salva sozinho a cada decisão.')));
-    settingsRow.disabled = saveStatus !== 'conflict';
+        h('span', { class: 'row__sub' }, hint || 'O jogo salva sozinho a cada decisão.')), saveStatus === 'memory' ? h('span', { class: 'btn btn--sm btn--primary' }, 'Exportar') : '');
+    settingsRow.disabled = saveStatus !== 'conflict' && saveStatus !== 'memory';
   }
   save.onStatus((st) => { saveStatus = st; renderSaveRow(); });
   const guard = guardSaves({ sim, save, running: () => running, free: () => !immersive && !asking && !ctx.state?.pendingEvent, getState: () => ctx.state, onOpen: (st) => onImport(st) });
 
   function openSettings() {
-    settingsRow = h('button', { class: 'row row--tap', type: 'button', id: 'save-status', onClick: () => { if (saveStatus === 'conflict') { sheet.close(); guard.ask(); } } });
+    settingsRow = h('button', { class: 'row row--tap', type: 'button', id: 'save-status', onClick: () => { if (saveStatus === 'conflict') { sheet.close(); guard.ask(); } else if (saveStatus === 'memory') guard.exportNow(); } });
     renderSaveRow();
     const sheet = openSheet({
       title: 'Ajustes',
@@ -356,7 +360,7 @@ export function createShell({ ui, sim, scene, save, onNewGame, onImport }) {
       safe(() => scene.sync(state));
       layout();
       mountAssistant(ctx);
-      go(state.match ? 'match' : 'club').then(() => { if (running && ctx.state === state) safe(() => autoTutor(ctx)); });      // clube novo: o auxiliar conduz a primeira semana
+      go(state.match ? 'match' : 'club').then(() => { if (running && ctx.state === state) { safe(() => autoTutor(ctx)); safe(() => newPageMoment(ctx)); } });      // clube novo: o auxiliar conduz a primeira semana; página do caderno que ficou por ler volta a pedir a vez
       setTimeout(() => { for (const t of TABS) import(`./screens/${t.id}.js`).catch(() => {}); }, 1200);      // as outras abas abrem na hora
     },
     stop() {

@@ -247,6 +247,8 @@ EVENTS.emergencyLoan = {
   apply: [
     (state, d) => {
       const p = d.player;
+      // Entre a oferta e a resposta o elenco pode ter enchido: aí não há vaga para registrar o emprestado.
+      if (realSquad(state).length >= SQUAD_MAX) return `Elenco cheio: sem vaga para registrar ${p.nick}, o empréstimo não saiu.`;
       state.squad.push(p);
       meetSquad(state, p.id);
       p.role = naturalRole(state, p);

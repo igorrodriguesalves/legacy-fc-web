@@ -187,6 +187,8 @@ export class Director {
 
   // ---- Quadro ----
   place(p, x, z, f = 0) { this.actors.place(p.i, x, z, f); p.x = x; p.z = z; p.vx = p.vz = p.speed = 0; p.facing = f; p.task = null; p.lock = 0; p.dt = 0; }
+  /** A bola está presa: na mão de alguém (juiz, goleiro, gandula, lateral) ou morta na marca. Matada, chapéu e embaixada usam a altura da mão, mas ali ela está solta. */
+  get ballHeld() { const B = this.ball; return B.owner ? B.hold === 'hand' && this.brain.G?.up !== B.owner : B.dead && !B.fl; }
   update(dt) { if (dt <= 0) return; const n = Math.max(1, Math.ceil(dt / STEP - 1e-6)); for (let k = 0; k < n; k++) this.step(dt / n); }
   read() { for (const p of this.P) { if (p.out && !p.leaving) continue; const g = this.actors.get(p.i); p.x = g.x; p.z = g.z; p.vx = g.vx; p.vz = g.vz; p.facing = g.facing; p.speed = g.speed; p.busy = g.busy; } }
   step(dt) {

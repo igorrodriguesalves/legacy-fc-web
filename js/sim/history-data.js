@@ -10,6 +10,7 @@ export const LIMITS = {
   idols: 14,
   notes: 14,          // recados de quem conheceu o pai
   retired: 5,         // camisas aposentadas
+  casts: 5,           // temporadas encerradas que guardam o álbum de figurinhas (quem entrou em campo); as mais antigas ficam só com a linha
   games: { title: 8, promotion: 6, relegation: 4, 'first-win': 1, opening: 6, derby: 4, comeback: 4, rout: 3, heartbreak: 3 },
 };
 
@@ -31,6 +32,8 @@ export const SHIRT_MOOD = 3;                   // humor da torcida ao aposentar 
 export const TEN_MEMO = { gain: 4, gainWeeks: 8, loss: -3, lossWeeks: 5 };
 export const FATHER_SHIRT = 10;
 export const DRY_RUN = 5;                      // jogos sem vencer que abrem a página da fase ruim
+/** Marcas redondas de quem veste a camisa: a cada 100 jogos; aos 50 gols e a cada 100. Viram notícia e linha no relatório. */
+export const MARKS = { apps: 100, goals: 50 };
 export const BIG_STADIUM = 4;                  // nível do estádio que abre a página do estádio grande
 export const TEMPLE = 6;                       // o de cem mil lugares
 
@@ -65,7 +68,7 @@ export const FATHER = {
     'Começou no {c}, ainda garoto: {n} temporadas, {j} jogos e {g} gols.',
     'Vendido ao {c}, jogou na Série C o melhor futebol da vida: {j} jogos e {g} gols.',
     'Chegou à Série B com o {c}. Foi o mais alto que subiu: {j} jogos e {g} gols.',
-    'Voltou ao {c} para encerrar a carreira. Caiu com o clube e subiu no ano seguinte.',
+    'Voltou ao {c} para encerrar a carreira. Caiu com o clube e subiu na temporada seguinte.',
   ],
   land: 'Comprou o terreno atrás da linha do trem com o que guardou de cada contrato.',
 };
@@ -184,7 +187,7 @@ export const PAGES = [
         'Fase ruim é chuva em jogo fora: molha todo mundo e uma hora para.',
         'Enquanto não para, faça o simples. Veja quem está sem perna e troque. Veja quem está de cara fechada e converse. E dê uma semana de treino leve, antes que o corpo cobre o que a cabeça está devendo.'],
       ['A bola não está entrando. Acontece com todo mundo que entra em campo, e com quem não entra não acontece nada.',
-        'Fiquei onze jogos sem marcar uma vez. O treinador não me tirou: só mudou quem jogava do meu lado, e a bola voltou a chegar.',
+        'Fiquei dez jogos sem marcar uma vez. O treinador não me tirou: só mudou quem jogava do meu lado, e a bola voltou a chegar.',
         'Antes de trocar meio time, troque uma peça e olhe o entrosamento. Às vezes o problema não é quem joga, é quem ainda não se conhece.'],
       ['Não ganhar cansa mais do que correr. O grupo sente, a arquibancada sente, e a imprensa adora.',
         'Nessas horas o treinador que grita perde o vestiário, e o que some perde o respeito. Fique no meio: cobre o que é de cobrar e proteja o resto em público.',
@@ -198,7 +201,7 @@ export const PAGES = [
         'Comemore direito, porque acesso é o título de quem não tem vitrine. No meu primeiro, voltei no ônibus tocando cavaquinho, mal, e ninguém reclamou.',
         'Agora escute: a divisão de cima paga melhor e bate mais forte. Os salários sobem, os rivais são maiores, e o time que subiu não se segura sozinho. Reforce a espinha, do goleiro ao centroavante, sem desmanchar o grupo que trouxe você até aqui.'],
       ['Acesso garantido. Hoje ninguém dorme no bairro, e amanhã ninguém trabalha direito. Está certo assim.',
-        'Subir é como trocar de chuteira: a nova aperta no começo. No primeiro ano lá em cima, ficar já é vitória, e a diretoria sabe disso.',
+        'Subir é como trocar de chuteira: a nova aperta no começo. Na primeira temporada lá em cima, ficar já é vitória, e a diretoria sabe disso.',
         'Então não gaste o que ainda não entrou. Renove com quem carregou o piano e traga dois ou três do tamanho da liga nova.'],
       ['Você subiu de divisão com um clube que há pouco era mato. Leia essa frase de novo, devagar.',
         'Eu subi três vezes na vida e nas três aprendi a mesma coisa: lá em cima ninguém espera você se acostumar.',
@@ -210,7 +213,7 @@ export const PAGES = [
     texts: [
       ['Caiu. Eu também caí, com o {quedaClube}, num domingo em que nem o cachorro do roupeiro olhou para mim.',
         'Na semana seguinte o treino estava marcado para as oito, e eu fui, porque rebaixamento não desmarca treino.',
-        'Voltamos no ano seguinte. Quem cai chega lá embaixo com camisa de time grande: segure a espinha do elenco, corte o luxo e suba de novo.',
+        'Voltamos na temporada seguinte. Quem cai chega lá embaixo com camisa de time grande: segure a espinha do elenco, corte o luxo e suba de novo.',
         'Não largue o clube agora. Foi para este dia que eu deixei o terreno com você.'],
       ['Se você abriu esta página, o pior já aconteceu. O resto é futebol.',
         'Eu caí uma vez e achei que tinha acabado. Clube não morre de rebaixamento, morre de abandono.',
@@ -284,7 +287,7 @@ export const PAGES = [
     texts: [
       ['Série A. Precisei sentar para escrever esta página, e olhe que eu nem acreditava que alguém fosse ler.',
         'Aquele chão de terra atrás da linha do trem vai receber os maiores clubes do país. Varra a calçada.',
-        'Aqui ninguém sobe mais: ou fica, ou cai, ou ganha. No primeiro ano, ficar é o título. Não troque o time inteiro por nome de vitrine, mantenha quem sabe o caminho e compre só o que falta.'],
+        'Aqui ninguém sobe mais: ou fica, ou cai, ou ganha. Na primeira temporada, ficar é o título. Não troque o time inteiro por nome de vitrine, mantenha quem sabe o caminho e compre só o que falta.'],
       ['Chegou aonde eu nunca joguei. Tudo o que eu sei termina mais ou menos aqui, então o resto do caderno é palpite de torcedor.',
         'Na Série A o dinheiro é grande, e o buraco também. Folha salarial cresce sozinha se ninguém olhar.',
         'Faça a conta toda semana. Clube grande não quebra de uma vez, quebra de renovação em renovação. E não esqueça a base, porque é dali que sai quem joga por este lugar, e não só neste lugar.'],
@@ -360,12 +363,12 @@ export const PAGES = [
     id: 'campeao', title: 'A última página', seal: 'Abra quando for campeão da Série A', icon: 'award', tip: 'rodízio',
     texts: [
       ['Campeão do Brasil. Escrevi esta página sem acreditar muito, e escrevi assim mesmo, porque pai é isso.',
-        'Você foi mais longe do que eu fui, e eu fui longe. O único aviso que sobra é o de sempre: no ano que vem todos vêm atrás de você com o dobro de fome, então não repita o time por gratidão.',
+        'Você foi mais longe do que eu fui, e eu fui longe. O único aviso que sobra é o de sempre: na temporada que vem todos vêm atrás de você com o dobro de fome, então não repita o time por gratidão.',
         'Um pedido: volte ao terreno num dia sem jogo, sente na arquibancada vazia e escute a bola batendo na terra. Era eu, treinando falta.',
         'O caderno acaba aqui, e o clube, não.'],
       ['Esta é a última folha. Guardei para o dia em que o chão de terra virasse a casa do melhor time do país.',
         'Eu queria estar na arquibancada, de rádio no ouvido, reclamando do juiz com o placar a favor.',
-        'Ser campeão é fácil de explicar e difícil de repetir, porque no ano que vem todos vêm atrás de você com o dobro de fome. Rode o elenco, renove com quem importa e não acredite em manchete, nem nas boas.',
+        'Ser campeão é fácil de explicar e difícil de repetir, porque na temporada que vem todos vêm atrás de você com o dobro de fome. Rode o elenco, renove com quem importa e não acredite em manchete, nem nas boas.',
         'O resto do caderno está em branco. Escreva você.'],
     ],
   },
