@@ -22,7 +22,8 @@ const TICK = 60;             // ms entre conferências da agenda; a hora exata v
 const TAPES = new URL('../../assets/audio/', import.meta.url);      // gravações e manifesto; relativo: serve em subpasta
 // o que toda partida usa: fica pronto enquanto o jogador ainda está no clube, do mais ouvido para o mais raro
 const COMMON = ['burburinho-perto', 'apito-longo', 'surdo1', 'surdo-abafado', 'toque', 'chute', 'burburinho', 'gol-pouca', 'aplauso-pouca', 'uuh-pouca', 'rede', 'luva', 'apito-curto', 'apito-medio',
-  'vaia-pouca', 'assobios-pouca', 'gol-coro', 'uuh', 'aplauso', 'vaia', 'assobios', 'rojao-1', 'rojao-2', 'rojao-3', 'rojao-sobe-1', 'rojao-sobe-2', 'bomba-1', 'surdo2', 'surdo3'];
+  'vaia-pouca', 'assobios-pouca', 'gol-coro', 'uuh', 'aplauso', 'vaia', 'assobios', 'rojao-1', 'rojao-2', 'rojao-3', 'rojao-sobe-1', 'rojao-sobe-2', 'bomba-1', 'surdo2', 'surdo3',
+  'placa-acesa', 'aperto-mao', 'reforco', 'foto-1', 'foto-2', 'foto-3'];
 
 const prefs = loadPrefs();
 const remember = () => savePrefs(prefs);
@@ -118,6 +119,7 @@ function build() {
 function warm() {
   if (!engine || engine.warming) return;
   engine.warming = true;
+  safe(() => world.warm());
   Promise.race([engine.tapes.load('jogo'), new Promise((r) => setTimeout(r, 2500))]).then(() => { engine.loaded = true; settle(); });
 }
 
@@ -246,7 +248,7 @@ export const audio = {
     if (cue.type === 'sky' || cue.type === 'weather' || cue.type === 'day' || cue.type === 'radio') { safe(() => { world.cue(cue); if (cue.win && cue.on !== false && match) match.choir.want(cue.win === 'title' ? 'titulo' : 'acesso', 2, 0.85); }); return; }      // volta olímpica: win 'title' | 'promotion'
     if (cue.type === 'legacy') { this.ui(LEGACY[cue.what] || 'page'); return; }
     if (cue.type === 'press') { safe(() => newsroom.cue(cue)); return; }
-    if (cue.type === 'cutscene' && cue.on === false) safe(() => newsroom.quiet());
+    if (cue.type === 'cutscene' && cue.on === false) { safe(() => newsroom.quiet()); safe(() => world.cue(cue)); }
     if (match) safe(() => match.cue(cue)); else if (club) safe(() => club.cue(cue));
   },
   /** Gol em outro jogo da rodada. good: true ajuda você, false atrapalha; sem ele, só chama a atenção. */

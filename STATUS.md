@@ -5,7 +5,7 @@ Atualizado em 26/12/2026, 09h. **No ar: versão 2, terceira volta** (`34c65f1`, 
 ## Onde jogar
 
 - **Site**: https://legacyfc.rodriguesengsoftware.com (ramo `gh-pages`, GitHub Pages). Instalável no celular, abre sem internet, progresso no aparelho.
-- **Artefato privado do Igor no Claude**: https://claude.ai/artifact/N1bEaaAEWZ9N8EUUk1Y2NJ (slug `aa250267-03a5-4954-a3ec-ca54d01979ef`). Progresso no aparelho e na nuvem. Republica-se o pacote sem domínio (`node tools/pack.mjs --sem-dominio`) no mesmo artefato.
+- **Artefato privado do Igor no Claude**: acesso pelo painel de artefatos do proprietário. Progresso no aparelho e na nuvem. Republica-se o pacote sem domínio (`node tools/pack.mjs --sem-dominio`) no mesmo artefato.
 
 Levar o progresso de um para o outro: Ajustes, Exportar e Importar progresso (`docs/HOSPEDAGEM.md`).
 
@@ -15,7 +15,7 @@ Levar o progresso de um para o outro: Ajustes, Exportar e Importar progresso (`d
 - **Simulação** (`js/sim/`): partida por lances com narração e arbitragem; escalação, tática, trocas e auxiliar que troca sozinho; contratos, humor, entrosamento, conversa com jogador e com o grupo, rodízio e comissão técnica; finanças com extrato semanal; 7 obras com níveis; mercado e propostas; patrocínios, sócios e negócios do clube; mundo vivo (dilemas, organizada, tribunal, rodada ao vivo); imprensa (veículos, coletiva, transmissão de TV).
 - **Cena 3D** (`js/scene/`): maquete do clube e da cidade, estádios por nível e estilo, torcida, jogadores articulados, diretor de jogo com câmera de transmissão, lances decisivos vistos de dentro do campo e cenas de corte (entrada, gol, substituição, cartão, atendimento, intervalo, apito final, festa).
 - **Interface** (`js/ui/`, `css/`): Liquid Glass; celular em pé, dobrável aberto e fechado, e computador com teclado e mouse; tutorial do auxiliar e manual; rostos dos jogadores.
-- **Som** (`js/audio/`, `assets/audio/`): torcida gravada, bola, vinhetas e narração de rádio.
+- **Som** (`js/audio/`, `assets/audio/`): torcida gravada, bola, vinhetas e narração de rádio. A proposta de som das cenas novas liga os ritos, a rua, os anúncios, as assinaturas e a confusão em campo. A bancada tem 26 sequências de verificação. A escuta em aparelho físico continua pendente.
 - **Save e site** (`js/save.js`, `js/pwa.js`, `sw.js`): cópias de segurança, exportar e importar, recuperação de save que não abre, aplicativo instalável com atualização avisada.
 
 ### Quarta volta, em andamento (só na `main`, não está no ar)
