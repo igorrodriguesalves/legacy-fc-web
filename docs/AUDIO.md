@@ -379,3 +379,29 @@ Em `dev/som.html`, nesta ordem.
 - Se os toques cansam depois de uma hora, e se a roda de samba merece vir ligada.
 - O equilíbrio no alto-falante do Z Fold8 de verdade; o modelo usado aqui é genérico.
 - A voz do aparelho na narração e a vibração.
+
+## 11. Sons de dia de jogo e assinaturas
+
+Na bancada, o grupo **Dia de jogo e assinaturas** toca 26 sequências. Para repetir as medidas use `await measureAll(/^novo-/)`. Para simular qualidade baixa sem gravações, use `await measureAll(/^novo-/, { light: true, files: false })`. A bancada encaminha os mesmos avisos do jogo. O botão inclui a caneta da assinatura que na partida vem de `rewards.js`.
+
+| Aviso | Ação |
+| --- | --- |
+| `day` com `tunnel` | Dois pares de chuteiras com reflexões curtas, vozes abafadas e arquibancada distante. A cena existente emite o aviso na entrada. |
+| `ceremony` | Na conquista há chamada, medalhas, coração, festa e fotos. No acesso há alambrado e travessão. Na queda ficam respiração, lamento e consolo. Cada etapa acompanha o aviso do diretor. |
+| `verdict`, `boo`, `defeat` | Festa, palmas ou vaia conforme o resultado. Assobios em ondas na derrota pesada. Respiro e silêncio na despedida. |
+| `huddle`, `coin`, `photo`, `blessing`, `bath`, `thanks`, `shirts`, `handshake` | Gestos com voz próxima, contato, tecido ou metal. A água, o grito de roda e o disparo da foto ainda acompanham os contatos da animação. |
+| `street`, `horns`, `gates` | A bateria recua atrás da parede na rua. A chegada tem pregão, freio de ônibus e duas voltas da catraca. A saída tem passos distantes ou buzinaço. O aviso de ônibus inclui o mando, o de festa não. |
+| `incident` com `fight:*` | Gritos de perto, travas dos dois lados, banco e apitos. O juiz chega depois na confusão final. O som de arquibancada continua reservado a incidentes na arquibancada. |
+| `press` com `sponsor` e `signing` | Relé e placa acesa no patrocínio. Aperto de mão, flashes e uma frase de cavaquinho com tamborim na chegada do reforço. |
+
+As vozes e o som da rua seguem os canais de campo e torcida. Os anúncios de contratação e patrocínio seguem a interface. Qualidade baixa ou movimento reduzido cortam detalhes secundários. O fim da cena solta o abaixamento e interrompe sons agendados do ritual. O trabalho novo acontece nos avisos e na fila de áudio já existente. Todas as receitas novas são síntese local. Nenhuma gravação foi adicionada.
+
+### Retorno de escuta da seção 9
+
+Ouvi trechos das dez cenas renderizadas em Web Audio, com redução para mono para a escuta. A arena tem resposta de vários setores. Na terra o pulso fica mais exposto. As vogais longas dos 100 mil ainda soam sintetizadas, sobretudo em uníssono. A letra não se entende inteira sem a legenda. O quase gol sobe e cede às palmas. O chute e a arrancada se destacam entre os chamados curtos do campo. A chuva na cobertura continua audível sem apagar a torcida. A vinheta da casa tem ataque de teclado no final. Mantive a melodia e a dinâmica desses trechos.
+
+O radinho tinha sílabas rápidas com a mesma cadência. Baixei a voz de repouso, variei o acento e alonguei as pausas. O timbre continua estilizado e a fala não forma palavras. A bateria mascarava a diferença entre a rua cheia e a dispersão. Depois do ajuste, o pregão e a catraca aparecem no primeiro plano.
+
+Na amostra de referência, o gol atingiu −12,4 LUFS no bloco de 400 ms mais forte e −4,0 dBTP. Entre os 26 trechos novos, a confusão final teve o bloco mais forte, −15,7 LUFS e pico de −6,9 dBTP. Com síntese e qualidade baixa houve no máximo 24 vozes. Valores variam com os lances de fundo e as amostras sorteadas.
+
+Ainda faltam sessões de uma hora, uma temporada para avaliar repetição, a emenda da bateria em várias velocidades, narração e vibração do aparelho e o equilíbrio estéreo no Fold. A escuta parcial não permite garantir a ausência de falas incidentais em todas as gravações antigas.
