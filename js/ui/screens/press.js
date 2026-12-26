@@ -281,7 +281,7 @@ export function thermometer(kind, value, label, trend = 0) {
 const thermos = (i) => h('span', { class: 'pr-thermos' }, thermometer('pressure', i.pressure, i.pressureLabel, i.pressureTrend), thermometer('hype', i.hype, i.hypeLabel, i.hypeTrend));
 
 /** A matéria que melhor resume o momento: a manchete quente mais nova, depois qualquer manchete, depois a mais nova. */
-const topStory = (feed) => { const last = feed.filter((x) => x.round === feed[0]?.round && x.season === feed[0]?.season); return last.find((x) => x.hot && x.kind === 'manchete') || last.find((x) => x.kind === 'manchete') || last.find((x) => x.hot) || feed[0] || null; };
+const topStory = (feed) => { const last = feed.filter((x) => x.round === feed[0]?.round && x.season === feed[0]?.season); return last.find((x) => x.about?.topic === 'storm' && x.kind === 'cronica') || last.find((x) => x.hot && x.kind === 'manchete') || last.find((x) => x.kind === 'manchete') || last.find((x) => x.hot) || feed[0] || null; };
 
 /** Cartão do clube: a manchete do momento e os dois termômetros. Toque abre a banca. */
 export function pressCard(ctx) {

@@ -453,7 +453,7 @@
 [data-short] .pr-q > p { font-size: 16px; }
 [data-short] .pr-tv__screen { aspect-ratio: 16 / 8; }
 [data-short] .pr-tv button.pr-tv__cap { min-height: 98px; padding: 8px 12px 9px; }
-[data-short] .pr-cover .pr-photo { aspect-ratio: 16 / 8.4; }
+[data-short] .pr-cover .pr-photo { aspect-ratio: 16 / 8.4; max-height: clamp(110px, 100dvh - 407px, 158px); }
 .pr-steps { position: absolute; top: 10px; left: 12px; display: flex; gap: 5px; }
 .pr-steps i { width: 24px; height: 6px; border-radius: 9px; background: rgba(255, 255, 255, .32); }
 .pr-steps i.on { background: #fff; } .pr-steps i.done { background: #4bd76f; }

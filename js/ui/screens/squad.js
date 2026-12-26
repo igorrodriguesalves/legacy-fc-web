@@ -235,7 +235,7 @@ const onEdge = (ctx, p) => !!fitness(ctx, p).oneFromBan;
 const BAND_LOOK = { spent: ['bad', 'battery-low', 'no bagaço'], tired: ['warn', 'battery-low', 'sem pernas'] };
 const unhappy = (p) => p.morale < 42;
 const tired = (p, ctx) => (fitness(ctx, p).energyBand || 'fresh') !== 'fresh';
-const lastSeason = (p) => p.contract && p.contract.seasons <= 1;
+const lastSeason = (p) => !p.loan && p.contract && p.contract.seasons <= 1;
 
 /** Avisos do jogador, do mais grave ao mais leve: [gravidade, ícone, texto]. 'card-*' vira cartão desenhado. */
 function signs(ctx, p) {
@@ -467,6 +467,7 @@ function statusPills(ctx, p) {
   if (state.lineup.starters.includes(p.id)) out.push(h('span', { class: 'pill pill--good' }, p.role ? 'Escalado' : 'Titular'));
   if (state.lineup.captainId === p.id) out.push(h('span', { class: 'pill' }, icon('crown', 13), 'Capitão'));
   if (p.youth) out.push(h('span', { class: 'pill pill--info' }, icon('sprout', 13), 'Base'));
+  if (p.loan) out.push(h('span', { class: 'pill pill--info' }, icon('calendar-clock', 13), 'Emprestado'));
   if (p.temp) out.push(h('span', { class: 'pill' }, icon('heart-handshake', 13), 'Comunidade'));
   return out;
 }
@@ -499,7 +500,7 @@ function playerDetails(ctx, p, me) {
       !deep || p.temp ? oldCard(ctx, p) : me.seg === 'body' ? bodyCard(ctx, p) : me.seg === 'deal' ? dealCard(ctx, p) : bondCard(ctx, p, me));
   const free = noResale(ctx, p.id);
   const sellBtn = { label: free ? 'Dispensar' : 'Vender', kind: 'danger', icon: free ? 'user-minus' : 'handshake', onClick: () => { sell(ctx, p.id, me.sheet); return false; } };
-  return { title: nickOf(p), content, actions: p.temp || (deep && me.seg !== 'deal') ? [] : [sellBtn] };
+  return { title: nickOf(p), content, actions: p.temp || p.loan || (deep && me.seg !== 'deal') ? [] : [sellBtn] };
 }
 
 /** Primeiro clique escolhe o jogador. O segundo troca com um dos reservas da vaga. */
@@ -557,6 +558,7 @@ function bondCard(ctx, p, me) {
   return duo([
     mood && h('div', { class: 'card stack' },
       h('div', { class: 'mood' }, moodFace(mood.morale, 44), h('div', null, h('strong', null, mood.label || m.label), h('span', { class: 'muted small' }, `Moral ${Math.round(mood.morale)} de 100`)), meter(mood.morale, 100, m.kind || 'warn')),
+      mood.talkEffect && h('p', { class: 'tk-lift' }, icon('message-circle', 16), mood.talkEffect),
       mood.reasons && mood.reasons.length > 0 && h('ul', { class: 'why-list' }, mood.reasons.map((r) => h('li', { class: r.delta > 0 ? 'up' : r.delta < 0 ? 'down' : '' },
         icon(r.delta > 0 ? 'plus' : r.delta < 0 ? 'minus' : 'dot', 14), h('span', null, r.text), h('strong', { class: 'num' }, r.delta ? delta(Math.round(r.delta)) : '')))),
       mood.wants && h('p', { class: 'wants' }, icon('quote', 16), h('span', null, h('b', null, 'O que ele quer: '), mood.wants))),
@@ -607,6 +609,11 @@ function bodyCard(ctx, p) {
 
 function dealCard(ctx, p) {
   const c = ask(ctx, 'contractInfo', p.id);
+  if (c?.loan) return [
+    h('div', { class: 'card stack' }, h('strong', null, 'Empréstimo'), h('p', null, c.text),
+      h('p', { class: 'muted small' }, 'Você não pode vender o jogador nem renovar o contrato.')),
+    h('div', { class: 'card grid-2' }, stat('banknote', 'Salário por semana', money(c.wage)), stat('tag', 'Valor de mercado', money(p.value))),
+  ];
   const d = c && (c.willing || c.seasons < 3) && c.demand;   // contrato longo não se renova: nada a pedir
   return [
     c && h('div', { class: 'card stack' },
@@ -670,7 +677,7 @@ function listView(ctx, refresh, _goTab, detail) {
     const drag = view.desk && !state.match && (slot >= 0 ? 'slot:' + slot : fitToPlay(p) && 'bench:' + p.id);
     const sub = deep && !p.temp
       ? h('span', { class: 'row__sub meta' }, h('span', null, years(p.age)), p.role && h('span', null, icon(roleInfo(ctx, p.role).icon, 12), roleInfo(ctx, p.role).label),
-        p.contract && h('span', { class: p.contract.seasons <= 1 && 'is-warn' }, icon('file-pen', 12), p.contract.seasons <= 1 ? 'No fim' : `${p.contract.seasons} temp.`))
+        !p.loan && p.contract && h('span', { class: p.contract.seasons <= 1 && 'is-warn' }, icon('file-pen', 12), p.contract.seasons <= 1 ? 'No fim' : `${p.contract.seasons} temp.`))
       : h('span', { class: 'row__sub' }, p.nick ? `${p.name}, ${years(p.age)}` : years(p.age));
     return h('button', { type: 'button', class: 'row row--tap prow', dataset: { player: p.id, ...(drag && { drag, drop: drag }) },
       'aria-pressed': view.desk ? String(selected === p) : null, onClick: () => view.desk ? detail.pick(p.id) : openPlayer(ctx, p.id) },

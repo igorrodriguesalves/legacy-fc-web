@@ -3,7 +3,7 @@ import { chance, weighted } from './rng.js';
 import { hasLine, pickOutlet, publish, say, studio } from './press-core.js';
 import { goalsText } from './press-facts.js';
 import { outletDef, FLOW } from './press-data.js';
-import { CHRON_TITLES, CLOSERS, COLOR, DECKS, GRADE_NOTES, HEADS, NEXT, NOTES_STORY, OPENERS, RANT_FACTS, RANTS, TABLE, VIDEOS } from './press-text.js';
+import { CHRON_TITLES, CLOSERS, COLOR, DECKS, GRADE_NOTES, HEADS, NEXT, NOTES_STORY, OPENERS, RANT_FACTS, RANTS, STORM_DETAIL, TABLE, VIDEOS } from './press-text.js';
 
 // Blocos sem tom próprio, na forma que line() lê.
 const flat = (blocks) => Object.fromEntries(Object.entries(blocks).map(([k, any]) => [k, { any }]));
@@ -153,11 +153,12 @@ export function matchStories(state, f, rng) {
   if (second && second !== cover) queue.push(() => front(second));
   if (writer && !signed.includes(writer.id)) {
     queue.push(() => {
-      const head = line(state, rng, 'cronica', CHRON_HEADS, f, writer);
+      const head = line(state, rng, 'cronica', f.storm ? { storm: CHRON_HEADS.storm } : CHRON_HEADS, f, writer);
       const open = line(state, rng, 'abre', OPENERS, f, writer, [], 0.55);
-      const text = paragraph(open.text, open.tag === 'W:late' && f.goals.length === 1 ? '' : goalsText(f, rng), say(state, rng, 'tempero', COLOR, f), chance(rng, 0.5) ? tableLine(state, rng, f) : say(state, rng, `fecha:${f.result}`, CLOSERS[f.result], f), chance(rng, 0.6) ? nextLine(state, rng, f) : '');
+      const detail = f.storm ? (open.tag === 'storm' ? 'placar' : 'apito') : 'tempero';
+      const text = paragraph(open.text, open.tag === 'W:late' && f.goals.length === 1 ? '' : goalsText(f, rng), say(state, rng, detail, STORM_DETAIL[detail] || COLOR, f), chance(rng, 0.5) ? tableLine(state, rng, f) : say(state, rng, `fecha:${f.result}`, CLOSERS[f.result], f), chance(rng, 0.6) ? nextLine(state, rng, f) : '');
       const lines = writer.kind === 'radio' ? studio(state, rng, writer, open.text, moodOf(f, open.tag, writer.stance), f) : null;
-      return post(writer, { kind: 'cronica', title: head.text, text, lines, mood: moodOf(f, open.tag, writer.stance), about: aboutOf(f, open.tag) });
+      return post(writer, { kind: 'cronica', title: head.text, text, lines, mood: moodOf(f, open.tag, writer.stance), about: aboutOf(f, f.storm ? head.tag : open.tag) });
     });
   }
   let headline = '';
