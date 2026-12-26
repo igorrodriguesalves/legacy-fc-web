@@ -23,7 +23,7 @@ Levar o progresso de um para o outro: Ajustes, Exportar e Importar progresso (`d
 Base de trabalho das tarefas de `docs/tarefas/`. Nada disto passou pela validação completa.
 
 - **Rua em dia de jogo** (`js/scene/street*.js`): chegada da torcida, ônibus, catraca e saída; cena da queda. Ligada na partida.
-- **Mascote e beira do campo viva** (`js/scene/mascot*.js`, `js/scene/sideline*.js`): 14 atores na beira, treinadores que reagem ao placar, parada para hidratação. Ligados na partida.
+- **Mascote e beira do campo viva** (`js/scene/mascot*.js`, `js/scene/sideline*.js`): 14 atores na beira, treinadores que reagem ao placar, parada para hidratação. Ligados na partida. No CT, o mascote treina a dança e posa com a criançada. A ficha fica em Memória, na aba História. A TV reserva os lances decisivos e acompanha o tropeço. Consulte docs/BEIRA.md.
 - **Medidor de desempenho** (`js/ui/medidor.js`): `?medidor=1` no endereço ou toque longo na engrenagem; `tools/medir.py` mede daqui.
 - **Clima na proporção real, discos na câmera tática e replay de beira de campo** (`js/scene/sky*.js`, `director/tv*.js`): prontos.
 - **Leitura do jogo** no relatório da rodada (`gameReading`), adversário machucado que sai de verdade, `matchFate` (o que a última rodada decidiu) e uma passada nos textos.
