@@ -1,6 +1,6 @@
 # Legacy FC Web — status
 
-Atualizado em 26/12/2026, 02h. **Versão 2, segunda volta**: segunda foto da pasta de trabalho (00h30 de 26/12), validada numa pasta separada antes de ir ao ar. A primeira volta foi publicada às 23h35 de 25/12.
+Atualizado em 26/12/2026, 08h30. **Versão 2, terceira volta**: terceira foto da pasta de trabalho (07h39 de 26/12), validada numa pasta separada antes de ir ao ar. A segunda volta (`97a68c9`) foi publicada às 06h25 de 26/12.
 
 ## Onde jogar
 
@@ -18,6 +18,16 @@ Levar o progresso de um para o outro: Ajustes, Exportar e Importar progresso (`d
 - **Som** (`js/audio/`, `assets/audio/`): torcida gravada, bola, vinhetas e narração de rádio.
 - **Save e site** (`js/save.js`, `js/pwa.js`, `sw.js`): cópias de segurança, exportar e importar, recuperação de save que não abre, aplicativo instalável com atualização avisada.
 
+### Novo na terceira volta
+
+- **Partida em proporção real** (`js/scene/scale.js`, `docs/ESCALA.md`): campo de 105 × 68 m, estádios dos sete portes em metros, torcida em massa. É o padrão. Em Ajustes → Tela → Proporção do campo dá para voltar à Clássica; a troca recarrega o jogo e não mexe no save. A maquete do clube continua a mesma.
+- **Placar só nos lances** (`js/ui/screens/scorebug.js`): entra no começo, no gol, na expulsão, no intervalo e no fim, e some; um toque no campo chama. Ajustes → Tela tem "Sempre visível".
+- **Intervalo e apito final** (`js/scene/matchday*.js`, `docs/DIA-DE-JOGO.md`): os times descem o túnel, o campo fica vazio com o painel aberto e eles voltam para o 2º tempo; cerimônia de título e de acesso.
+- **Relatório da rodada em sequência**, **contratação como cena**, **letra do canto** (`roundup.js`, `signing.js`, `chant.js`) e rosto de quem fez o gol na lista de lances.
+- **Vitrine de patrocínio** (`js/ui/screens/vitrine.js`, `js/scene/showcase.js`, `docs/VITRINE.md`): a câmera voa até a placa ou a camisa, com a marca aplicada. Sem a cena 3D, valem os cartões de sempre.
+- **Briga entre jogadores e confusão no apito final** (`js/sim/fights.js`, `js/sim/bans.js`): expulsões, suspensão com motivo, decisão, tribunal e imprensa. Os ganchos da confusão não deixam o elenco com menos de 13 em condições de jogo (11 na briga de dois); o que passar disso cumpre depois. Briga de torcida em cerca de um clássico em cada cinco.
+- **Nitidez** da cena (`js/scene/quality.js`, `docs/DEFINICAO.md`): usa a densidade cheia da tela e baixa sozinha se ficar lento.
+
 ### Novo na segunda volta
 
 - **Hora e clima do jogo** (`js/sim/weather.js`, `js/scene/sky*.js`, `docs/CLIMA.md`): cada partida tem horário e tempo (sol, nublado, chuva fina, chuva forte, temporal, neblina, calorão); a cena acompanha com céu, refletores, chuva e torcida de capa; o pré-jogo, o placar e o relatório dizem a hora. É só sabor: não muda resultado, público nem dinheiro. A maquete do clube nasce de tarde; em Ajustes → Tela dá para pedir manhã, noite ou o relógio do aparelho.
@@ -30,37 +40,40 @@ Levar o progresso de um para o outro: Ajustes, Exportar e Importar progresso (`d
 
 ## Testado nesta versão
 
-Na candidata congelada, na madrugada de 26/12/2026 (WebGL por software, Chrome sem janela):
+Na candidata congelada, na manhã de 26/12/2026 (WebGL por software, Chrome sem janela):
 
-- `node tools/check-imports.mjs`: 309 arquivos, 0 erro. `tools/check-syntax.mjs` (lê como módulo, igual ao navegador): 309 arquivos, 0 erro.
-- `node --test tests/`: 205 de 205.
-- `node tools/check-saves.mjs`: 36 de 36 saves das versões antigas abrem, jogam uma rodada e viram a temporada.
-- `node tools/camera-check.mjs`: 5.640 conferências da câmera, nenhuma reprovada, com o mesmo enquadramento da primeira volta. `node tools/prova-jogo.mjs`: nenhum erro de desfecho.
-- Jogo de verdade com a cena 3D em 416×537 (dobrável fechado): título, carta, fundar o clube, cinco abas, Ajustes, partida inteira, fechar a rodada e relatório, sem erro de console e com o placar do cartão final igual ao da simulação; a página do caderno do pai abriu sozinha depois da primeira vitória; a folha Memória abre, troca as cinco abas e fecha.
-- Abertura até as cinco abas, com a cena, em 390×844 e 932×640: sem erro de console.
-- Partida em casa à noite, no temporal (Série C, estádio nível 4), com a cena: entrada, lances e sete gols até o intervalo, sem erro de console. O segundo tempo dessa partida não foi jogado.
-- "Só o jogo" com a cena, numa partida inteira: recolhe o menu e a cena reenquadra no espaço que abriu; a barra pausa e solta o jogo; o intervalo e o apito final trazem o menu de volta, e o segundo tempo recolhe de novo sozinho; a sugestão do auxiliar também traz o menu.
-- Estádio nível 6: a ficha da obra oferece o Templo com nome, descrição, custo e prazo, e debita certo; maquete e partida inteira em casa, à noite, no nível 6, com a cena e sem erro.
-- "Dispensar" conferido em imagem na ficha e na pergunta do auxiliar; o jogador sai e o caixa não muda.
-- Bola na mão: na bancada das cenas de corte, com a cena (entrada dos times, com o árbitro andando com a bola; cartão; apito final), a bola segura não girou em nenhum passo, e nas partidas jogadas toda leitura com a bola segura deu o mesmo giro. Antes do conserto ela girava em todos os quadros. Na cena do intervalo ninguém segura a bola.
-- "Simular" medido dentro da página, do toque ao relatório: de 0,5 a 0,7 s sem a cena; com a cena por software, três quadros (1,3 s de dia, de 2 a 3 s de noite e no temporal, porque o quadro da noite custa o dobro nesta máquina).
-- Pacote (`node tools/pack.mjs`): 357 arquivos, 7,9 MB; `CNAME`, `versao.json` e lista para uso sem internet conferidos; servido em `http://localhost` com o service worker ligado (348 arquivos guardados): fundar, simular duas rodadas e jogar uma partida inteira em 416×537, sem erro.
-- Ponta a ponta pela interface (`tools/e2e.py`, 416×537, sem WebGL): 22 cenários; jogo novo, partida, temporada inteira, save, só o jogo, memória e aviso de save passam.
+- `node --test tests/`: **331 de 331**. O "205 de 205" das duas primeiras voltas não era a bateria inteira: `tests/index.js` tinha uma lista à mão com 14 das 24 suítes. Agora ele carrega todas.
+- `check-imports` e `check-syntax`: 326 arquivos, 0 erro.
+- **Saves da versão que estava no ar** (`97a68c9`): 60 gerados com o código dela, em meio de temporada, 1º tempo, intervalo, 2º tempo e apito, da Várzea à Série D. Todos abrem, jogam a rodada e viram a temporada. Cinco ficaram em `tools/fixtures/saves/v2.0--*` e foram jogados até o fim da rodada pela interface. `check-saves` completo: 41 de 41.
+- `camera-check`: proporção clássica, 5.660 conferências, 0 reprovada; real, 5.625, com 53 desvios conhecidos (ver Pendências).
+- `prova-jogo` nas duas proporções, nenhum erro de desfecho; `prova-confusao` nas duas, 1.584 cenas cada, 0 erro; `prova-escala`, certo (medidos na pasta de trabalho, antes da foto).
+- Com a cena 3D, partidas inteiras em 2×, com intervalo, volta e fechamento da rodada:
+  - 416×537, chuva forte, "só o jogo", caderno do pai, Memória e Simular: 6 a 1;
+  - 932×640 com briga e confusão de 9 expulsos forçadas: 3 a 1;
+  - 416×537 à noite, no temporal, Série C, estádio nível 4: 5 a 0;
+  - um save da versão no ar, aberto aos 69 minutos e jogado até fechar a rodada: 0 a 0.
+  - Em todas, sem erro de console e com o placar do cartão final igual ao da simulação. Nas duas últimas, medida quadro a quadro, a bola segura não girou.
+- Vitrine de patrocínio, contratação e troca de proporção (Real, Clássica e de volta, com o save intacto), com a cena em 416×537.
+- Pela interface, sem a cena, em 416×537 (`tools/e2e.py`): save, briga e confusão (até 20 expulsos: onze para escalar na rodada seguinte e todos os ganchos cumpridos), placar nos lances, só o jogo e mercado.
+- Pacote (`node tools/pack.mjs`): 374 arquivos, 8,2 MB; `CNAME`, `versao.json` e lista para uso sem internet conferidos.
 
 ## Ainda não testado
 
-- **Aparelho de verdade**: fluidez da cena (de noite e na chuva ela desenha mais), toques e arrastes, vinco do dobrável, Safari do iPhone, teclado do celular.
-- **Save na nuvem** em uso real (só com `window.claude` simulado) e a narração pela voz do Claude.
-- Som de verdade no alto-falante: o teste confere que toca, não se soa bem.
-- Os lances decisivos e as vinte cenas de corte foram conferidos na bancada com o código da primeira volta (inclusive no nível 6); nesta volta só dentro das partidas jogadas.
+- **Aparelho de verdade**: fluidez da partida em proporção real e da nitidez cheia, calor, bateria, toques e arrastes, vinco do dobrável, Safari do iPhone.
+- **Save na nuvem** em uso real e a narração pela voz do Claude.
+- Som no alto-falante: o teste confere que toca, não se soa bem.
+- Cerimônias de título e de acesso dentro de uma partida jogada no navegador com a cena.
+- Na candidata desta volta ainda não rodaram: estádio nível 6, várzea à noite, 390×844 e 1280×800 com a cena, partida em proporção clássica no navegador e os demais cenários do `tools/e2e.py`. Na pasta de trabalho, antes da foto, passaram 390×844 inteira com briga e a maior parte desses cenários em 416×537.
 
 ## Pendências conhecidas
 
-- Dois avisos ao mesmo tempo: o mais velho sobe para fora da tela e o "Desfazer" dele fica cortado (`css/glass.css`, `.toasts`).
-- No dobrável fechado, o cartão do pré-jogo mostra só o ícone e a hora do jogo ("Em casa · 9h30"), em três linhas; o tempo por extenso aparece nas telas mais altas.
+- **`camera-check` na proporção real acusa 53 desvios aceitos nesta volta**, e os limites da prova ficaram como estavam: 42 de `1c` (boneco maior em tela estreita, então cabe menos campo), 10 de `2f` (boneco a 0,88 a 0,90 do nível 1 com a bola na ponta de lá, para o gol caber no quadro) e 1 de `7b` (0,1 ponto de céu a mais num plano de gol). Número acima desses é regressão.
+- Dois avisos ao mesmo tempo: `css/polimento.css` passou a dar altura para os dois, para o "Desfazer" do mais velho não ficar cortado. Falta conferir em imagem.
 - Na Imprensa, em 416×537, a capa de jornal fica 4 px mais alta que a folha.
+- No dobrável fechado, o cartão do pré-jogo mostra só o ícone e a hora do jogo; o tempo por extenso aparece nas telas mais altas e no placar do pontapé inicial.
 - Com a temporada encerrada, a proposta de patrocínio aparece com "Assinar" liberado e o comando recusa ("A temporada acabou").
-- Vão no pacote, sem estarem ligados ao jogo: a proporção real do campo atrás de chave (`js/scene/scale.js`, `stadium-real-*`), o dia de jogo (`matchday-*`), a torcida de longe e os espetáculos (`crowd-far`, `crowd-show-*`), o mascote, a vitrine de patrocínio e o placar que aparece só nos gols. São da próxima volta.
+- Depois de uma confusão, a crônica do jornal ainda pode sair com título genérico de empate ou derrota; a notícia da confusão vem em outro veículo.
+- Arquivos no pacote sem uso no jogo: `crowd-show-night.js`, `crowd-show-seats.js`.
 
 ## Como rodar, testar e publicar
 

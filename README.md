@@ -26,7 +26,7 @@ Precisa de internet na primeira carga, porque o Three.js e os ícones vêm da CD
 
 | Pasta | O que tem |
 | --- | --- |
-| `js/sim/` | Regras: ligas, partida por lances, finanças, obras, mercado, gestão do elenco, comercial, mundo vivo, imprensa, hora e clima do jogo, memória do clube |
+| `js/sim/` | Regras: ligas, partida por lances, finanças, obras, mercado, gestão do elenco, brigas e suspensões, comercial, mundo vivo, imprensa, hora e clima do jogo, memória do clube |
 | `js/scene/` | Maquete 3D: clube, cidade, estádios, torcida, jogadores, lances e cenas de corte |
 | `js/ui/` | Interface Liquid Glass: abas, telas, folhas, tutorial e componentes |
 | `js/audio/` | Som: torcida, bola, vinhetas e narração de rádio |
@@ -46,7 +46,7 @@ Do mais rápido ao mais lento:
 ```bash
 node tools/check-imports.mjs    # ligação entre os módulos: arquivo ou nome importado que não existe
 node --experimental-vm-modules --no-warnings tools/check-syntax.mjs js sw.js   # sintaxe, lida como o navegador lê
-node --test tests/              # regras da simulação
+node --test tests/              # regras da simulação (tests/index.js carrega todas as suítes da pasta)
 node tools/check-saves.mjs      # saves das versões antigas abrem e jogam na versão atual
 node tests/batch.mjs            # balanceamento em lote
 cd tools && npm install && cd ..

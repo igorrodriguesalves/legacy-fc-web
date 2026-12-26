@@ -180,6 +180,7 @@ def main():
 
         def clicar(loc, ms):
             """Numa máquina cheia o toque pode estourar o tempo depois de entrar: aí vale como feito."""
+            js("() => { window.__toque = false; }")      # a marca do toque anterior não pode valer por este
             try:
                 loc.evaluate("(el) => { window.__toque = false; el.addEventListener('click', () => { window.__toque = true; }, { capture: true, once: true }); }", timeout=ms)
                 (loc.tap if mobile else loc.click)(timeout=ms)      # no celular, toque de dedo: sem as dicas do mouse
@@ -504,7 +505,7 @@ def main():
                 js("""async (tam) => { const m = await import(new URL('js/sim/fight-data.js', location.href).href); m.FIGHT.base = 30; m.FIGHT.cap = 1; m.STORM.base = 1000; m.STORM.cap = 1;
                   for (const k of Object.keys(m.STORM.sizes)) m.STORM.sizes[k][0] = k === tam ? 1 : 0; }""", a.confusao)
             shot(page, "pre-jogo")
-            if not tap('[data-act="play"]', "Jogar"):
+            if not tap('[data-act="play"], [data-act="resume"]', "Jogar ou voltar para o jogo"):
                 fim()
         if not wait("() => document.querySelector('.board') && document.querySelector('.livebar')", 60, "a partida não abriu"):
             fim()
@@ -537,14 +538,10 @@ def main():
                 sinal, desde = agora, time.time()
             mnt = int(re.match(r"(\d+)", v["relogio"]).group(1)) if v["relogio"] and re.match(r"\d+", v["relogio"]) else -1
             if not a.nomods:
-                b = js(BOLA)
-                if b and b["held"]:
-                    bola["segura"] += 1
-                    if bola["antes"] and bola["antes"] != b["q"]:
-                        bola["girou"] += 1
-                    bola["antes"] = b["q"]
-                else:
-                    bola["antes"] = None
+                b = js("""() => { const E = __e2e; if (!E.vigia) {      /* quadro a quadro, dentro da página: entre duas leituras de fora a bola pode ter sido solta e pega de novo */
+                  E.vigia = { segura: 0, girou: 0 }; let antes = null; const passo = () => { const m = E.ctx?.scene?.match?.ballMesh; if (m && m.held && m.mesh) { const q = m.mesh.quaternion, k = [q.x, q.y, q.z, q.w].map((v) => v.toFixed(5)).join(); E.vigia.segura++; if (antes && antes !== k) E.vigia.girou++; antes = k; } else antes = null; requestAnimationFrame(passo); }; requestAnimationFrame(passo); }
+                  return E.vigia; }""")
+                bola["segura"], bola["girou"] = b["segura"], b["girou"]
             if v["fim"]:
                 break
             if v["corte"]:
@@ -654,9 +651,9 @@ def main():
             page.wait_for_timeout(250)
 
         v = js(LIVE)
-        say("BOLA na mão:", json.dumps(bola["segura"]), "leituras; girou em", bola["girou"])
+        say("BOLA na mão:", json.dumps(bola["segura"]), "quadros; girou em", bola["girou"])
         if bola["girou"]:
-            errors.append(f"a bola girou na mão em {bola['girou']} de {bola['segura']} leituras")
+            errors.append(f"a bola girou na mão em {bola['girou']} de {bola['segura']} quadros")
         if a.solo and v["fim"]:
             fimsolo = js(SOLO); fimsolo["fechar"] = has('[data-act="close"]')
             say("SOLO no apito final:", json.dumps(fimsolo))

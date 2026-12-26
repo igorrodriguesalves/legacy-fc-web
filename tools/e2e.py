@@ -3904,7 +3904,7 @@ class Run:
         d = os.path.join(self.dir, "tools/fixtures/saves")
         nomes = sorted(f[:-5] for f in os.listdir(d) if f.endswith(".json"))
         if self.a.saves == "poucos":   # um de cada situação difícil, cobrindo todas as versões
-            quer = ("v1.0--partida", "v1.0--acesso", "v1.1-ligas--meio", "v1.1-ligas--fim")
+            quer = ("v1.0--partida", "v1.0--acesso", "v1.1-ligas--meio", "v1.1-ligas--fim", "v2.0--meio", "v2.0--primeiro-tempo", "v2.0--intervalo", "v2.0--segundo-tempo", "v2.0--apito")
             nomes = [n for n in nomes if n in quer]
         for n in nomes:
             yield n, open(os.path.join(d, n + ".json"), encoding="utf8").read().strip()
