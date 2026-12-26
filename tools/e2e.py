@@ -1791,8 +1791,8 @@ const KINDS = {
   imprensa: () => hunt('imprensa', (seed) => { const s = start(seed); for (let i = 0; i < 12 && !s.season.over; i++) { week(s); answer(s); if (!s.pendingEvent && sim.tvOffer(s) && sim.conferenceInfo(s)?.remaining > 0 && sim.pressActions(s)?.exclusive?.ok) { s.club.money = Math.max(s.club.money, 60000); return s; } } return null; }, 120),
   // multa do tribunal no extrato da última semana
   multa: () => hunt('multa', (seed) => { const s = start(seed); for (let i = 0; i < 13 && !s.season.over; i++) { week(s, 0); answer(s, 0); if (s.finance.history[0]?.expense?.fines > 0 && !s.pendingEvent) return s; } return null; }, 150),
-  // portões fechados em vigor
-  portoes: () => hunt('portoes', (seed) => { const s = start(seed); for (let i = 0; i < 13 && !s.season.over; i++) { week(s, 0); answer(s, 0); if (sim.disciplineInfo(s)?.closedDoors > 0 && !s.pendingEvent && !s.season.over) return s; } return null; }, 150),
+  // A segunda resposta aceita a pena sem recorrer. Exigimos o próximo jogo em casa.
+  portoes: () => hunt('portoes', (seed) => { const s = start(seed); for (let i = 0; i < 13 && !s.season.over; i++) { week(s, 1); answer(s, 1); if (sim.disciplineInfo(s)?.closedDoors > 0 && !s.pendingEvent && !s.season.over && sim.nextFixture(s)?.isHome) return s; } return null; }, 150),
   // decisão do mundo (torcida, juiz, tribunal, política) esperando resposta
   mundo: () => hunt('mundo', (seed) => { const s = start(seed); for (let i = 0; i < 13 && !s.season.over; i++) { week(s); if (s.pendingEvent && String(s.pendingEvent.id).includes(':')) return s; answer(s); } return null; }, 120),
   // time muito forte na estreia: a primeira vitória (e a página do caderno do pai) vem no primeiro jogo
@@ -2593,10 +2593,8 @@ def c_imprensa(j):
         j.livre()
     for tipo, que in (("multa", "multa do tribunal no extrato"), ("portoes", "portões fechados")):
         with j.passo(que):
-            try:
-                j.abrir(tipo)
-            except Falha as e:
-                j.nota(f"NÃO TESTADO: {que}: nenhuma semente chegou lá ({str(e)[:120]})"); continue
+            # Prepare antes de fechar a página anterior. A falta do estado falha no próprio passo.
+            j.abrir(j.run.estado(tipo))
             j.livre()
             d = j.S("sim.disciplineInfo(s)")
             if tipo == "multa":
@@ -2638,11 +2636,9 @@ def c_imprensa(j):
                         casa = j.S("s.finance.history[0]")
                         break
                     j.simular()
-                if casa is None:
-                    j.nota("NÃO TESTADO: não houve jogo em casa com portões fechados dentro de quatro rodadas")
-                else:
-                    j.igual(casa["income"]["tickets"], 0, "bilheteria com portões fechados")
-                    j.nota(f"portões fechados: bilheteria {casa['income']['tickets']} na rodada em casa")
+                j.confere(casa is not None, "não houve jogo em casa com portões fechados dentro de quatro rodadas")
+                j.igual(casa["income"]["tickets"], 0, "bilheteria com portões fechados")
+                j.nota(f"portões fechados: bilheteria {casa['income']['tickets']} na rodada em casa")
 
 
 @cenario("lances", "lances decisivos com a cena 3D (só com --gl): bancada dev/lances.html com pênalti, falta e cruzamento de escanteio, em casa e fora, sem erro de console e sem tela preta")

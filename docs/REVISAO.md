@@ -180,6 +180,35 @@ Na bancada de áudio do jogo, antes e depois da mudança, renderizei oito trecho
 
 Os três lances leves chegaram a −4,3, −4,3 e −4,0 dBTP. O ensaio do radinho cobre o áudio do jogo. Faltam ouvir a voz do sistema Android e conferir o equilíbrio nos alto-falantes do aparelho, com fone e em mono. Três testes em `tests/som-campo.test.mjs` protegem os disparos, a câmera e o piso.
 
-## Em andamento
+## Do primeiro toque à terceira temporada
 
-A campanha de três temporadas e a bateria de interface começaram em 416 × 537. Ainda faltam a conferência visual e as seis partidas com o conjunto das mudanças.
+No Chromium, em 416 × 537, rodei `python3 tools/e2e.py preso --size 416x537 --temporadas 3 --passos --sem-repetir` na primeira onda. Passei pelas três temporadas até virar a terceira, incluindo decisões, escalações, coletiva, jogos e renovação. Os 46 passos terminaram em 1.223 s, com 134 avisos de campos opcionais nulos e sem travamento. Esse roteiro usa a interface sem a cena 3D.
+
+O cenário da imprensa mostrou outro problema. Ao buscar uma pena de portões fechados, o teste escolhia entregar os responsáveis e recorrer. Esgotou 150 sementes e tentou usar a aba anterior já fechada. Reproduzi o problema na base. Em `tools/e2e.py`, a preparação agora usa a opção de cumprir a pena e exige mando de campo em seguida. A falta do estado ou do jogo em casa reprova o teste. Na semente `e2e-portoes-6`, a bilheteria da rodada 13 foi zero e a suspensão terminou. Os sete passos da imprensa passaram em 134 s, com 14 avisos de campos nulos. A regra do tribunal ficou intacta.
+
+## Seis jogos completos com cena, áudio e qualidade Ultra
+
+As provas passaram pelo Clube, escalação, apito inicial, intervalo, fim e relatório. Para alcançar os estádios maiores usei campanhas preparadas localmente com orçamento para as obras. A partida, a previsão e o resultado vêm da simulação. A velocidade escolhida foi 4×. Em WebGL por software, o ensaio avança o relógio do jogo e desenha uma amostra dos quadros. Registrei a ordem de todos os eventos, sinal de áudio, placar da simulação e do relatório, dimensões do desenho e erros de contexto. O tamanho de cada PNG coincide com o tamanho em pixels da janela.
+
+| Estádio | Tela | Horário e céu | Placar | Lances |
+| --- | --- | --- | --- | ---: |
+| 1 | 416 × 537 | Domingo, 15h30, calorão | 0 × 1 | 21 |
+| 2 | 932 × 640 | Sábado, 16h, nublado | 5 × 0 | 19 |
+| 3 | 1280 × 800 | Domingo, 16h, chuva fina | 3 × 2 | 20 |
+| 4 | 416 × 537 | Quarta, 19h30, noite limpa | 6 × 0 | 20 |
+| 5 | 932 × 640 | Quarta, 19h, chuva forte | 2 × 2 | 20 |
+| 6 | 1280 × 800 | Domingo, 18h30, entardecer | 4 × 0 | 16 |
+
+Foram 116 lances, sem lacunas, divergência de placar, perda de contexto ou erro no navegador. As capturas tiveram avisos do renderizador por software. São seis provas distribuídas pelas ondas, com mudanças posteriores de ambiente, gestos e som conferidas também em bancadas específicas. As primeiras tentativas de iniciar os jogos com elenco cansado voltavam à escalação. Corrigi o roteiro externo para reconhecer o aviso e tocar em Jogar mesmo assim.
+
+![Estádio 1, calor](evidencias/6-jogo1.webp)
+
+![Estádio 2, nublado](evidencias/6-jogo2.webp)
+
+![Estádio 3, garoa](evidencias/6-jogo3.webp)
+
+![Estádio 4, noite](evidencias/6-jogo4.webp)
+
+![Estádio 5, chuva](evidencias/6-jogo5.webp)
+
+![Estádio 6, entardecer](evidencias/6-jogo6.webp)
