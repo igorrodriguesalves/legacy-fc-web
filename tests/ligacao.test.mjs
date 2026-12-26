@@ -166,7 +166,9 @@ test('migrate: save de qualquer divisão ganha comercial e marcas sem perder nad
 test('dilemas comerciais: entram na fila comum, com três semanas de respiro', () => {
   let found = 0;
   const kinds = new Set();
-  for (let i = 0; i < 12; i++) {
+  // 24 sementes: com 12 a contagem ia de 7 a 23 conforme a semente (média 15), e o piso de 12 quebrava a cada
+  // mudança de balanceamento que mexesse nos placares. Com 24 a média é 30 e o piso fica longe do acaso.
+  for (let i = 0; i < 24; i++) {
     const s = start(`fila${i}`);
     let last = -3;
     for (let n = 0; n < 30; n++) {
