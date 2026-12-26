@@ -132,9 +132,18 @@ export async function createScene(canvas, opts = {}) {
 
   // Nitidez (quality.js, docs/DEFINICAO.md): começa na densidade da tela quando o aparelho aguenta, desce e volta a subir pela medida dos quadros. Nos prints automáticos fica parada.
   const crisp = createSharpness({ renderer, canvas, on: opts.autoResolution ?? !navigator.webdriver, redraw: () => { wake(); if (inited && !paused) draw(0); } });
+  let lastDetail = quality.level;
   const offQuality = onQuality(() => {
     if (disposed) return;
-    if (sc.mapSize.x !== quality.shadows) { sc.mapSize.set(quality.shadows, quality.shadows); sc.map?.dispose(); sc.map = null; } renderer.shadowMap.needsUpdate = true; if (mode === 'match' && quality.pref !== 'auto') { crowdKey = ''; fillCrowd(); } wake(); if (inited && !paused) draw(0);
+    if (lastDetail !== quality.level) {
+      lastDetail = quality.level;
+      if (sc.mapSize.x !== quality.shadows) { sc.mapSize.set(quality.shadows, quality.shadows); sc.map?.dispose(); sc.map = null; }
+      renderer.shadowMap.needsUpdate = true;
+      if (mode === 'match' && quality.pref !== 'auto') { crowdKey = ''; fillCrowd(); }
+    }
+    // A troca Alta ↔ Ultra muda só materiais e adereços. Desenhar depois de todos os ouvintes.
+    wake();
+    if (manual) queueMicrotask(() => { if (!disposed && inited && !paused && manual) draw(0); });
   });
   // Redimensionar: o primeiro aviso vale na hora; numa sequência (aparelho abrindo, janela arrastada), um a cada 120 ms, e o último sempre vale. `settle`: quadros em que a câmera vai direto para o lugar.
   let sized = -1e4, later = 0, settle = 0; const refit = () => { clearTimeout(later); const wait = sized + 120 - performance.now(); if (wait > 0) later = setTimeout(resize, wait); else resize(); };

@@ -83,6 +83,26 @@ Em 15.750 atualizações nos três raios do jogo, trocando entre cinco níveis, 
 
 ![Bola de perto na versão anterior e no Ultra](evidencias/6-bola.webp)
 
+### Estádio no Ultra
+
+A escolha Ultra, inclusive por `?qualidade=ultra`, ativa o acabamento em tempo real. Os encostos ganham curvatura, pega e abas. O concreto tem juntas, furos de fôrma e marcas de chuva. Os corredores têm marcação e placa de saída. As muretas usam as cores da casa. Nos camarotes há caixilhos e reflexos, na cobertura há terças e treliças, e o estádio de lona ganhou tirantes. O acabamento preserva o material flat do piso e as cores e medidas dos setores. As traves têm esmalte e a rede apresenta fios trançados com nós. A animação continua a ler a mesma bola.
+
+#### Conferência visual e custos
+
+Usei a bancada dev/estadio-escala.html em Chromium com WebGL por software e imagens de base5 e onda, com o público principal oculto para conferir a estrutura. Nas pranchas abaixo a base aparece à esquerda e o Ultra à direita. A bancada usa manequins de referência. A troca do terreno 0, sem redes, para o estádio 1 foi verificada após corrigir a rotina de descarte.
+
+* Na mesma cena de setor em 416 × 537, o modo Alta teve 24 chamadas e 53.951 triângulos, o Ultra 26 e 61.271 e a volta a Média 24 e 53.951. A estrutura do porte 5 soma duas chamadas e 7.320 triângulos, sem uma malha por cadeira. No porte 6 os dois lotes somam 2.216 triângulos. Os 254 setores e 34.316 lugares do porte 5 ficaram iguais.
+* A imagem JPEG do setor em Alta e Média coincidiu byte por byte com a base. A imagem em Ultra coincidiu ao abrir o jogo e ao trocar de opção no mesmo estádio. A câmera do lado sul confirmou a reposição das malhas que a lente de perto copia sob demanda.
+* Na prova da rede animada com KeyFx em 932 × 640, um chute de 23 m/s deu o mesmo deslocamento máximo de 0,58414 m em 112 ms nas duas versões. Depois de três segundos os dois retornaram a 0,03002 m, a folga do pano. A troca de qualidade também devolveu o material das traves e a textura da rede originais.
+
+![Setores, camarotes, cobertura e gol, 932 × 640](evidencias/6-estadio.webp)
+
+![Túnel e gol, 416 × 537](evidencias/6-estadio-movel.webp)
+
+![Computador, 1280 × 800](evidencias/6-estadio-pc.webp)
+
+![Rede durante o impacto, nos dois materiais](evidencias/6-rede.webp)
+
 ## Em andamento
 
 A campanha de três temporadas e a bateria de interface começaram em 416 × 537. Ainda faltam a conferência visual e as seis partidas com o conjunto das mudanças.

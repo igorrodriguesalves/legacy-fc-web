@@ -10,12 +10,12 @@ import { Ads } from './stadium-ads.js';
 import { finishPitch } from './stadium-surface.js';
 import { turfNoise } from './stadium-turf.js';
 import { pitchField } from './stadium-field.js';
-import { farFrame, farNet } from './stadium-goal.js';
+import { farFrame, farNet, finishNet } from './stadium-goal.js';
 import { NoteBuilder, Lens } from './stadium-near.js';
 import { StadiumLight, ceremony } from './stadium-light.js';
 import { raiseTent } from './stadium-tent.js';
-import { Slabs, slabs } from './stadium-real-mat.js';
-import { shelter } from './stadium-real-kit.js';
+import { Slabs, slabs, finishStands } from './stadium-real-mat.js';
+import { shelter, standExtras } from './stadium-real-kit.js';
 import { realSteps } from './stadium-real-near.js';
 import { lot, varzea, municipal } from './stadium-real-low.js';
 import { interior, giant, arena } from './stadium-real-high.js';
@@ -72,10 +72,12 @@ export function makeRealStadium(mats, level, look, opts = {}, help = {}) {
   { const same = lv === 1 ? { ipeP: 'ipeY', bush: 'tuft' } : lv === 2 ? { ipeP: 'ipeY', ...(style === 1 ? { oak: 'ipeY' } : { cypress: 'oak' }) } : {}; for (const L of [K.nat, K.trees || []]) for (const q of L) q[0] = same[q[0]] || q[0]; } // cada espécie é uma chamada de desenho: nos portes pequenos, menos espécies
   lens.tick = () => screen?.tick(mats.time.value); group.add(lens); group.children.unshift(group.children.pop()); if ((K.nat.length || K.trees) && help.plant) group.add(help.plant(K.nat, K.trees, mats));
   const setScreen = (home, away, score) => screen?.set(home, away, score); setScreen(); spots.booth = ads.booth || null; const press = help.addPress?.(group, { level: Math.min(lv, 5), style, spots, hint, time: mats.time, c1, c2, reduced }, opts.press, pressReal(lv)) || null; spots.hint = hint;
+  const releaseNet = finishNet(nets.map(n => n.getObjectByName('net')));
+  const releaseStands = finishStands(shell, near, lens, () => standExtras(K, group, near, mats));
   return { real: true, group, near, spots, nets, height, outer: Math.max(LOTE[lv][0], LOTE[lv][1]), press, setScreen, setSponsors: (br) => ads.set(br), setPress(p) { try { return !!(p && press?.set(p)); } catch (e) { console.warn('Imprensa:', e?.message || e); return false; } },
     flash(kind, colors, s = 6) { if (screen && kind === 'goal') screen.shout(colors, mats.time.value, s); else if (screen && kind === 'off') screen.tick(Infinity); tent?.flash(kind, colors, s); return ads.flash(kind, colors, s); },
     setLight(o) { const q = light.set(o), p = light.made?.pool; if (p && p.scale.x === 1) p.scale.set(REAL.kx, 1, REAL.kz); return q; }, warm: () => lens.warm(), setNear: (v) => lens.set(v), setFar: (f, colors) => lens.fill(f, colors), lens,
-    dispose() { releasePitch(); lens.dispose(); light.dispose(); tent?.dispose(); screen?.dispose(); ads.dispose(); slab.dispose(); press?.dispose(); } };
+    dispose() { releaseNet(); releaseStands(); releasePitch(); lens.dispose(); light.dispose(); tent?.dispose(); screen?.dispose(); ads.dispose(); slab.dispose(); press?.dispose(); } };
 }
 /** Traves de pau do terreno herdado, vistas de cima, no vão do gol real. */
 function logs(b, s) { const g = REAL.goal, x = s * A; for (const q of [-1, 1]) b.limb([x, 0, q * g.a], [x + s * 0.12 * q, g.h, q * (g.a - 0.06)], 0.11, 0.09, '#8a6038', 6); b.limb([x - 0.1, g.h, -g.a - 0.3], [x + 0.08, g.h - 0.1, g.a + 0.3], 0.09, 0.08, '#94693f', 6); }

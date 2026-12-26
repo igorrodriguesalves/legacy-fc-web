@@ -1,7 +1,7 @@
 // Peças do estádio da partida em metros (docs/ESCALA.md): traçados, lances com setores de torcida, cobertura, fachada, placas, bancos, túnel, torres e bairro.
 // O que é do tamanho de gente vem de GENTE e não estica; o que é do tamanho do campo vem de REAL e RECUO. Coordenadas locais: origem no centro do gramado.
 import * as THREE from './three.js';
-import { C, shade, mix } from './geo.js';
+import { C, shade, mix, Builder } from './geo.js';
 import { INK, CREAM, CONC, STEEL, WHITE } from './props.js';
 import { P, side, round, lerpP, loft, beam, grad } from './stadium-kit.js';
 import { REAL, GENTE, RECUO } from './scale.js';
@@ -60,7 +60,7 @@ export function terrace(K, secs, o) {
       if (door(k)) gateway(b, s, u, { off: off0, step, rise, y0, r0: M.r0, r1: M.r1, col: K.floor });
     }
   }
-  const T = { off: offE, y: yE, off0, y0, yb, rows, step, rise, secs, sectors: out, tier, near };
+  const T = { off: offE, y: yE, off0, y0, yb, rows, step, rise, secs, sectors: out, tier, near, parapet, block };
   if (caps) for (const s of secs) for (const e of caps === true ? [0, 1] : caps.ends || [0, 1]) { const p = unit(e ? s.pts.at(-1) : s.pts[0]), col2 = caps === true ? shade(K.floor, 0.9) : caps.col || shade(K.floor, 0.9); b.quad(P(p, off0 - 0.14, yb), P(p, offE, yb), P(p, offE, yE + 0.75), P(p, off0 - 0.14, y0 + 0.75), shade(col2, 0.8), 'matte', col2); }
   if (back) loft(b, lite(secs), [[offE, yE - 0.4], [offE, yE + back], [offE + 0.22, yE + back]], (k) => (k ? shade(CONC, 1.1) : backCol || shade(K.floor, 0.92)));
   K.tiers.push(T); return T;
@@ -68,6 +68,7 @@ export function terrace(K, secs, o) {
 /** Boca de acesso no corredor: piso, paredes em rampa com guarda, verga e o escuro lá dentro com a luz do saguão. */
 function gateway(b, s, u, { off, step, rise, y0, r0, r1, col }) {
   const q = spot(s, u), tx = -q.nz, tz = q.nx, W = MOUTH / 2, at = (h, r, y) => { const p = spot(s, u, off + r * step); return [p.x + tx * h, y, p.z + tz * h]; }, f = y0 + r0 * rise, t = y0 + r1 * rise, dk = shade(col, 0.72), lt = shade(col, 1.08);
+  (b.exits ||= []).push({ ...spot(s, u, off + r1 * step), y: t });
   b.quad(at(-W, r0, f), at(W, r0, f), at(W, r1, f), at(-W, r1, f), shade(col, 0.6)); b.quad(at(-W, r1, f), at(W, r1, f), at(W, r1, t + 0.05), at(-W, r1, t + 0.05), '#12181c', 'matte', '#3b464c'); b.quad(at(-W * 0.55, r1 - 0.03, f + 0.1), at(W * 0.55, r1 - 0.03, f + 0.1), at(W * 0.55, r1 - 0.03, f + 1.7), at(-W * 0.55, r1 - 0.03, f + 1.7), '#a8743a', 'glow', '#e9c078');
   for (const e of [-1, 1]) { b.quad(at(e * W, r0, f - 0.1), at(e * W, r1, f - 0.1), at(e * W, r1, t + 0.9), at(e * W, r0, f + 0.9), dk, 'matte', lt); b.quad(at(e * W, r0, f + 0.9), at(e * (W + 0.18), r0, f + 0.9), at(e * (W + 0.18), r1, t + 0.9), at(e * W, r1, t + 0.9), lt); }
   b.quad(at(-W, r1, t), at(W, r1, t), at(W, r1, t + 0.95), at(-W, r1, t + 0.95), lt); b.quad(at(-W, r1, t + 0.95), at(W, r1, t + 0.95), at(W, r1 + 0.25, t + 0.95), at(-W, r1 + 0.25, t + 0.95), shade(lt, 1.05));
@@ -88,6 +89,7 @@ export function band(K, secs, off, y, h, near = false, led = K.ads.led) {
 /** Cobertura: laje ou telha com testeira, forro, tesouras por baixo e a calha de luz na borda de dentro. o: { oIn, oOut, yIn, yOut, th, main, under, c1, c2, glass (faixa de vidro na borda), ribs (a cada quantos pontos), deep (altura da tesoura), light, ends } */
 export function cover(b, secs, o) {
   const { oIn, oOut, yIn, yOut, th = 0.9, main = '#eceae2', under = '#7d8890', c1 = WHITE, c2 = c1, glass = 0, ribs = 1, deep = 1.4, light = true, ends = false, arch = 0.3, stripe = true } = o, W = oOut - oIn, cut = oIn + glass, y = (f) => yIn + (yOut - yIn) * f, yc = y(glass / W);
+  (b.trusses ||= []).push({ secs, oIn, oOut, yIn, yOut, deep, ribs, ends });
   if (glass) loft(b, secs, [[oIn, yIn + th], [cut, yc + th]], (k, g) => grad(shade('#7fb9ca', 0.95 + g % 2 * 0.1), '#dcf2f6', 'glass'));
   loft(b, secs, [[cut, yc + th], [(cut + oOut) / 2, (yc + yOut) / 2 + th + arch], [oOut, yOut + th]], (k, g) => shade(main, stripe && g % 2 ? 1.03 : 0.94)); loft(b, lite(secs), [[cut, yc], [oOut, yOut]], () => grad(under, shade(under, 0.55), 'glow'));
   loft(b, lite(secs), [[oIn, yIn - 0.35], [oIn, yIn + th + 0.25], [oIn + 0.7, yIn + th + 0.25]], () => c1); loft(b, lite(secs), [[oOut, yOut - 0.3], [oOut, yOut + th + 0.25], [oOut - 0.6, yOut + th + 0.25]], () => c2); if (light) loft(b, lite(secs), [[oIn + 0.5, yIn - 0.12], [oIn + 1.5, yIn - 0.1]], () => grad('#fff2c8', '#fff2c8', 'glow'));
@@ -170,3 +172,69 @@ export function house(b, x, z, ry, { y = 0, w = 7, d = 7, fl = 1, i = 0 } = {}) 
 export function brickWall(b, x0, z0, x1, z1, h, c1, col = '#e9e1cf') { const L = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(-(z1 - z0), x1 - x0); b.at((x0 + x1) / 2, 0, (z0 + z1) / 2, ry, () => { b.box(0, 0, 0, L, h, 0.22, col, { r: 0 }); b.box(0, h, 0, L + 0.1, 0.12, 0.34, c1, { r: 0 }); }); return ry; }
 /** Mastro com bandeira de torcida ou do clube. */
 export function banner(b, x, y, z, h, cols, ry = 0.3, w = 3, fh = 1.9) { b.limb([x, y, z], [x, y + h, z], 0.12, 0.07, '#eef0f2', 5); b.flag(x + 0.1, y + h - fh - 0.15, z, w, fh, cols, ry); }
+
+// Tesouras da cobertura. As diagonais partem dos banzos já existentes.
+// Terças e contraventamentos ficam abaixo da telha para dar profundidade ao forro.
+function truss(b, { secs, oIn, oOut, yIn, yOut, deep, ribs, ends }) {
+  if (!ribs) return;
+  const point = (p, r, h) => P(p, oIn + (oOut - oIn) * r, yIn + (yOut - yIn) * r - h);
+  const bay = Math.max(4, Math.min(12, 2 * Math.round((oOut - oIn) / 8)));
+  for (const s of secs) {
+    const pts = s.pts;
+    for (let j = 0; j < pts.length; j += ribs) {
+      const p = pts[j], q = pts[j + ribs];
+      if (q) {
+        beam(b, point(p, .05, .55), point(q, .05, .55), .22, .28, '#465561');
+        for (let k = 2; k < bay; k += 2) {
+          const r = k / bay;
+          beam(b, point(p, r, .19), point(q, r, .19), .18, .28, '#617281');
+        }
+        if (s.straight) for (const [a, c] of [[p, q], [q, p]]) beam(b, point(a, .1, .3), point(c, .89, deep), .11, .11, '#a5b6bc');
+      }
+      if (!ends && j === pts.length - 1) continue;
+      let a = point(p, .05, .53);
+      for (let k = 1; k <= bay; k++) {
+        const r = .05 + .93 * k / bay, c = point(p, r, k % 2 ? .08 : .1 + deep * r);
+        beam(b, a, c, .16, .18, '#e5e8e6'); a = c;
+      }
+    }
+  }
+}
+
+function exitSign(b, p) {
+  // Seta de saída em esmalte verde e pingadeira sobre a boca do túnel.
+  b.push(p.x, p.y, p.z, p.ry);
+  const plate = (x, y, w, h, z, color) => b.quad([x-w,y,z], [x+w,y,z], [x+w,y+h,z], [x-w,y+h,z], color);
+  plate(0, .75, 1.5, .15, .05, '#4b5a63');
+  plate(0, .03, .64, .62, .08, '#f7f8ed');
+  plate(0, .06, .61, .56, .10, '#007955');
+  plate(0, .21, .046, .33, .12, WHITE);
+  for (const e of [-1,1]) b.quad([0,.11,.13],[.24*e,.35,.13],[.18*e,.41,.13],[0,.23,.13], WHITE);
+  b.pop();
+}
+
+/** Um lote por lado, oculto junto com o anel que sustenta a cobertura. */
+export function standExtras(K, group, near, mats) {
+  const out = [];
+  for (const [q, target] of [[K.b, group], [K.nb, near]]) {
+    const b = new Builder(74);
+    for (const roof of q.trusses || []) truss(b, roof);
+    for (const [a, m, c] of q.stays || []) {
+      const below = p => [p[0], p[1] - 1.5, p[2]];
+      for (const u of [a, c]) {
+        beam(b, below(m[3]), below(u[0]), .19, .19, STEEL);
+        beam(b, below(m[3]), below(u.at(-1)), .19, .19, STEEL);
+      }
+      for (let i = 1; i < a.length; i++) beam(b, below(a[i - 1]), below(a[i]), .32, .32, WHITE);
+    }
+    for (const p of q.exits || []) exitSign(b, p);
+    for (const t of K.tiers) {
+      if (t.near !== (target === near) || t.parapet === null || t.parapet < .4 || t.yb > t.y0) continue;
+      const h = t.y0 + t.parapet, x = t.off0 - .18;
+      loft(b, facets(t.secs,t.off0,t.block), [[x,h-.29],[x,h-.16],[x,h-.05],[x-.03,h]], k => [shade(K.c1,.56),K.c2,'#e7e3d9'][k]);
+    }
+    const lot = b.build(mats, { cast: false });
+    if (lot.children.length) { lot.name = 'estrutura-ultra'; target.add(lot); out.push(lot); }
+  }
+  return out;
+}
