@@ -1,6 +1,6 @@
 # Hora e tempo (frente CLIMA)
 
-O jogo deixou de acontecer sempre ao meio-dia de um dia de sol. Cada partida tem **horário** e **tempo**, a maquete do clube segue o **relógio de quem joga**, e a cena inteira (sol, céu, refletores, janelas, postes, chuva) acompanha. É só sabor: nada aqui muda resultado, público ou dinheiro.
+O jogo deixou de acontecer sempre ao meio-dia de um dia de sol. Cada partida tem **horário** e **tempo**, a maquete do clube nasce **de tarde** e pode seguir o **relógio de quem joga** (Ajustes → Tela), e a cena inteira (sol, céu, refletores, janelas, postes, chuva) acompanha. É só sabor: nada aqui muda resultado, público ou dinheiro.
 
 ## 1. Simulação: `js/sim/weather.js`
 
@@ -67,7 +67,7 @@ Um aviso só, pela saída única de cues da cena (`scene.onCue`): no começo da 
 
 - Pré-jogo e relatório: uma linha com ícone, "Quarta, 21h45 · chuva forte" (`skyLine` em `js/ui/screens/match.js`). Em tela baixa (o celular fechado, 416×537) a linha some e o horário vai no meio do confronto, junto de "Em casa": "Em casa · 16h" com o ícone do tempo. No relatório, a frase do clima entra nos Destaques.
 - Placar: ícone do tempo e a hora do jogo; o texto inteiro fica na dica e no leitor de tela, e muda se o tempo virar.
-- Ajustes → Tela → "Hora do dia no clube": Automática (relógio do aparelho), Manhã, Tarde, Noite.
+- Ajustes → Tela → "Hora do dia no clube": Automática (relógio do aparelho), Manhã, Tarde, Noite. O padrão é **Tarde** (decisão de 26/12/2026: de madrugada a maquete ficava escura demais para ser o que todo mundo vê); na partida vale sempre o horário do jogo.
 
 ## 5. Encaixes em arquivos de outras frentes
 
