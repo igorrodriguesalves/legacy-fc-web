@@ -1,7 +1,8 @@
 // Luz do estádio numa função só: hora do dia e chuva. Mexe no que é do estádio (halos dos refletores, poças de luz no gramado, manto do nível 6, brilho das placas, campo molhado)
 // e devolve a receita do sol e do céu para quem é dono deles (index.js). Nada disso existe até a primeira noite.
 import * as THREE from './three.js';
-import { quality } from './quality.js';
+import { quality, onQuality } from './quality.js';
+import { beamLayout, lampProfile } from './stadium-optics.js';
 
 const cl = (v) => Math.max(0, Math.min(1, v)), sm = (a, b, v) => { v = cl((v - a) / (b - a)); return v * v * (3 - 2 * v); }, mix = (a, b, t) => a + (b - a) * t, blend = (a, b, t) => `#${new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString()}`;
 /** 0 de dia, 1 de noite fechada. */
@@ -14,16 +15,94 @@ export function rigOf(hour, rain, lit = true, inside = false) {
 export class StadiumLight {
   /** o: { group, lamps: [[x, y, z, tamanho]], lens, tent, ads, time, lv, R (a régua; sem ela, a da maquete) } */
   constructor(o) { this.o = o; this.k = 0; this.rain = 0; this.made = null; }
-  set({ hour = 15, rain = 0, inside = !this.o.near.visible } = {}) {
-    const lit = this.o.lamps.length > 0, r = rigOf(hour, cl(rain), lit, inside); this.k = r.night; this.rain = cl(rain); if (this.k > 0.02 && lit && !this.made) this.make(); if (this.made) { this.made.U.uK.value = this.k; this.made.U.uIn.value = inside ? 1 : 0; this.made.halo.visible = this.made.pool.visible = this.k > 0.02; } this.o.tent?.light(this.k); this.o.ads?.dusk?.(this.k); this.o.lens.wet(this.rain, this.k); return { ...r, lit };
+  set({ hour = 15, rain = 0, mist = rain, inside = !this.o.near.visible } = {}) {
+    const lit = this.o.lamps.length > 0, r = rigOf(hour, cl(rain), lit, inside);
+    this.k = r.night;
+    this.rain = cl(rain);
+    if (this.k > 0.02 && lit && !this.made) this.make();
+    if (this.made) {
+      const { U, halo, pool } = this.made;
+      U.uK.value = this.k;
+      U.uIn.value = inside ? 1 : 0;
+      U.uMist.value = cl(mist);
+      halo.visible = pool.visible = this.k > 0.02;
+      this.beams();
+    }
+    this.o.tent?.light(this.k);
+    this.o.ads?.dusk?.(this.k);
+    this.o.lens.wet(this.rain, this.k);
+    return { ...r, lit, profile: this.profile };
+  }
+  beams() {
+    const { U, halo } = this.made;
+    const enabled = quality.ultra && halo.visible && U.uIn.value > 0;
+    if (enabled && !this.shafts) {
+      this.profile = lampProfile(this.o.lamps, this.o.R);
+      this.shafts = makeBeams(this.o.lamps, U);
+      this.o.group.add(this.shafts);
+    }
+    if (this.shafts) this.shafts.visible = enabled;
   }
   make() {
     const { group, lamps, time } = this.o, U = { uK: { value: 0 }, uT: time, uIn: { value: 0 } }, G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(lamps.flatMap((q) => q.slice(0, 3)), 3)); G.setAttribute('aS', new THREE.Float32BufferAttribute(lamps.map((q) => q[3]), 1));
     const halo = new THREE.Points(G, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: U, vertexShader: 'attribute float aS; uniform float uIn; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); p.xyz*=.985; gl_Position=projectionMatrix*p; gl_PointSize=min(256.,aS*projectionMatrix[1][1]*420./-p.z); if(uIn>.5&&position.z>5.) gl_Position=vec4(2.,2.,2.,1.); }', fragmentShader: 'uniform float uK; void main(){ vec2 q=gl_PointCoord*2.-1.; float r=length(q), a=exp(-r*r*5.)*.55+exp(-r*r*40.)*.9+max(0.,1.-abs(q.y)*26.)*max(0.,1.-abs(q.x))*.35; gl_FragColor=vec4(vec3(1.,.95,.82)*a*uK*smoothstep(1.,.7,r),1.);\n#include <colorspace_fragment>\n}' })); halo.name = 'halos'; halo.renderOrder = 5;
     // Poças de luz: um plano só, somando claridade onde os feixes se cruzam.
-    const pg = new THREE.PlaneGeometry(36, 25).rotateX(-Math.PI / 2), pool = new THREE.Mesh(pg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: U, vertexShader: 'varying vec2 vP; void main(){ vP=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 vP; uniform float uK; float el(vec2 c,vec2 r){ vec2 q=(vP-c)/r; return exp(-dot(q,q)*1.6); } void main(){ vec2 q=abs(vP); float a=el(vec2(sign(vP.x)*9.,sign(vP.y)*4.6),vec2(7.5,5.2))+.7*el(vec2(0.),vec2(8.,6.))+.35*el(vec2(sign(vP.x)*15.,0.),vec2(4.,5.)); a*=smoothstep(18.,15.5,q.x)*smoothstep(12.5,10.5,q.y); gl_FragColor=vec4(vec3(.010,.017,.008)*a*uK,1.);\n#include <colorspace_fragment>\n}' })); pool.position.y = 0.165; if (this.o.R?.real) pool.scale.set(this.o.R.kx, 1, this.o.R.kz); /* partida em metros: a conta é feita na grade antiga e o plano cobre o campo de 105 × 68 */ pool.name = 'pocas-de-luz'; pool.renderOrder = 1; group.add(pool, halo); this.made = { U, halo, pool };
+    const pg = new THREE.PlaneGeometry(36, 25).rotateX(-Math.PI / 2), pool = new THREE.Mesh(pg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: U, vertexShader: 'varying vec2 vP; void main(){ vP=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 vP; uniform float uK; float el(vec2 c,vec2 r){ vec2 q=(vP-c)/r; return exp(-dot(q,q)*1.6); } void main(){ vec2 q=abs(vP); float a=el(vec2(sign(vP.x)*9.,sign(vP.y)*4.6),vec2(7.5,5.2))+.7*el(vec2(0.),vec2(8.,6.))+.35*el(vec2(sign(vP.x)*15.,0.),vec2(4.,5.)); a*=smoothstep(18.,15.5,q.x)*smoothstep(12.5,10.5,q.y); gl_FragColor=vec4(vec3(.010,.017,.008)*a*uK,1.);\n#include <colorspace_fragment>\n}' })); pool.position.y = 0.165; if (this.o.R?.real) pool.scale.set(this.o.R.kx, 1, this.o.R.kz); /* partida em metros: a conta é feita na grade antiga e o plano cobre o campo de 105 × 68 */ pool.name = 'pocas-de-luz'; pool.renderOrder = 1; group.add(pool, halo); U.uMist = { value: 0 };
+    this.made = { U, halo, pool };
+    this.off = onQuality(() => this.beams());
   }
-  dispose() { this.made?.halo.material.dispose(); this.made?.pool.material.dispose(); }
+  dispose() {
+    this.off?.();
+    this.made?.halo.material.dispose();
+    this.made?.pool.material.dispose();
+    this.shafts?.material.dispose(); // a geometria sai com o grupo, como a dos halos
+  }
+}
+
+// Véu de gotículas na frente da arquibancada. O eixo vai de cada refletor
+// para o campo. A largura é perpendicular ao eixo e à vista. Não há outra luz,
+// mapa de sombras ou passe de pós-processamento.
+function makeBeams(lamps, uniforms) {
+  const { origin, corners, index } = beamLayout(lamps);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(origin, 3));
+  g.setAttribute('aEdge', new THREE.Float32BufferAttribute(corners, 3));
+  g.setIndex(index);
+  const material = new THREE.ShaderMaterial({
+    uniforms, transparent: true, side: THREE.DoubleSide, forceSinglePass: true,
+    depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute vec3 aEdge;
+      varying vec2 vQ;
+      varying float vGain;
+      void main() {
+        vec3 lamp = (modelViewMatrix*vec4(position,1.)).xyz;
+        vec3 aim = (modelViewMatrix*vec4(position*vec3(.48,.08,.33),1.)).xyz;
+        vec3 axis = aim-lamp, side = cross(axis,lamp);
+        side *= inversesqrt(max(.001,dot(side,side)));
+        float t = aEdge.y;
+        float spread = mix(.4*aEdge.z,.22*length(axis),t);
+        vec3 at = lamp+t*axis+side*(aEdge.x*spread);
+        gl_Position = projectionMatrix*vec4(at,1.);
+        // Quanto mais alta a câmera, menos névoa entre a lente e a luz.
+        vGain = .65+.35*max(0.,dot(normalize(axis),-normalize(lamp)));
+        vQ = aEdge.xy;
+      }`,
+    fragmentShader: `uniform float uK,uMist;
+      varying vec2 vQ;
+      varying float vGain;
+      void main() {
+        float x = abs(vQ.x), t = vQ.y;
+        float penumbra = 1.-smoothstep(.02,1.,x);
+        float haze = (1.-t)*(1.-t)*smoothstep(0.,.035,t);
+        float shaft = .72*penumbra+.28*(1.-smoothstep(.0,.33,x));
+        gl_FragColor = vec4(.77,.88,1.,uK*vGain*shaft*haze*(.09+.26*uMist));
+      }`,
+  });
+  const mesh = new THREE.Mesh(g, material);
+  mesh.name = 'feixes';
+  mesh.frustumCulled = false; // a geometria contém as fontes, o extremo oposto só existe no shader
+  mesh.renderOrder = 4;
+  return mesh;
 }
 
 /** Irrigadores do dia sem jogo: quatro bicos girando, gotas em arco. Só na maquete do clube, de perto. */

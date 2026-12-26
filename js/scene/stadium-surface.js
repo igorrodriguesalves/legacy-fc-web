@@ -1,12 +1,14 @@
 // Acabamento do campo em Ultra. Os dois enquadramentos usam coordenadas em metros,
 // a mesma textura com mipmaps e a mesma direção de corte. Não há malha adicional.
 import { REAL } from './scale.js';
+import { lampUniform, stripeCount } from './stadium-optics.js';
 import { quality, onQuality } from './quality.js';
 
 const GRAIN = `
 uniform sampler2D uFieldGrain;
 uniform float uFieldLevel, uFieldWet, uFieldNight, uBanks;
-uniform float uCloudCover, uDrift, uClock;
+uniform float uCloudCover, uDrift, uClock, uPass;
+uniform vec3 uLamp;
 vec3 finishField(vec3 c, vec2 p, out float sheen) {
   vec2 a = abs(p);
   vec4 grain = texture2D(uFieldGrain, mat2(.72,.48,-.48,.72)*p*.12);
@@ -15,8 +17,22 @@ vec3 finishField(vec3 c, vec2 p, out float sheen) {
   float club = smoothstep(1.,5.,uFieldLevel);
   float green = smoothstep(.012,.072,c.g-c.r);
   float lime = smoothstep(.43,.74,min(c.r,c.b));
-  float cut = smoothstep(.03,.94,fract((p.x+52.5)/5.8333));
-  float fiber = (grain.g-.5)*.28 + (zone.g-.5)*.20 + (tips.b-.5)*.25;
+  // Sobreposição das rodas do rolo, suavizada pelo tamanho do pixel no chão.
+  float pass = (p.x+${REAL.a})*uPass;
+  float aa = max(.002,fwidth(pass));
+  float side = abs(fract(pass)-.5);
+  float wheel = (1.-smoothstep(.009,.025+aa,abs(side-.425)))*(.024/(.024+aa));
+  float cut = smoothstep(.03,.94,fract(pass));
+  float fiber = (grain.g-.5)*.19 + (zone.g-.5)*.16 + (tips.b-.5)*.38 + (grain.r-.5)*.76;
+  float fleck = tips.r-.5;
+  #ifdef FIELD_NEAR
+    // Segunda camada de lâminas na direção do corte. Uma frequência diferente
+    // da primeira quebra a repetição e o mipmap dissolve o detalhe à distância.
+    vec2 root = mat2(.85,.22,-.22,.85)*p*1.34;
+    vec4 fine = texture2D(uFieldGrain, root);
+    fleck += (fine.r-.5)*1.2;
+    fiber += (fine.g-.5)*.26;
+  #endif
   float dry = smoothstep(.51,.88,zone.a*.6 + grain.a*.4);
   float abrasion = (.19+.16*(1.-club))*dry;
   // Poeira de tijolo e cascalho no terrão. O miolo e as bocas de gol são mais batidos.
@@ -29,8 +45,13 @@ vec3 finishField(vec3 c, vec2 p, out float sheen) {
   // atravessam o gramado e deixam uma faixa mais leve perto da bandeirinha.
   float edge = smoothstep(26.,34.,a.y);
   float crossCut = smoothstep(-.04,.04,abs(fract((p.y+34.)/11.33333)-.5)-.25);
-  vec3 leaf = c * mix(vec3(.82,.91,.94),vec3(.62,.80,1.22),club);
-  leaf *= 1. + fiber + (crossCut-.5)*club*.086 + (cut-.5)*.036;
+  vec3 leaf = c * mix(vec3(.85,.89,.94),vec3(.83,.73,.98),club);
+  leaf += vec3(.065,.0,.023) * club*c.g;
+  leaf *= max(.34,1. + fiber + .50*fleck + (cut-.5)*.043);
+  leaf *= 1. + club*((crossCut-.5)*.16-.17*wheel);
+  // As chuteiras abrem falhas pequenas no corredor do goleiro e na saída.
+  float scuff = foot*smoothstep(.63,.92,tips.g*.57+grain.g*.43);
+  leaf = mix(leaf,vec3(.29,.22,.087),scuff*(.72-.34*club));
   leaf = mix(leaf, leaf*vec3(1.65,1.06,.75), abrasion + foot*(.36-.29*club));
   leaf *= 1.-edge*club*.065;
   // Menos luz nos limites do campo junto às paredes. Os refletores dão luz cruzada.
@@ -38,7 +59,9 @@ vec3 finishField(vec3 c, vec2 p, out float sheen) {
   float pool = 1.-smoothstep(.16,1.,length((a-vec2(26.,17.))*vec2(.033,.048)));
   vec3 soil = mix(clay,leaf,green)*(1.-.13*club*rim+.105*club*uFieldNight*pool);
   soil *= 1.-uFieldWet*vec3(.20,.145,.10);
-  sheen = (1.-lime)*uFieldWet*mix(.45,1.,smoothstep(.22,.83,zone.g+grain.g*.3));
+  // Água acumulada entre as folhas: brilho interrompido pelas pontas e pela terra.
+  float beads = smoothstep(.12,.43,fleck+.35*(grain.r-.5));
+  sheen = (1.-lime)*uFieldWet*mix(.32,1.,smoothstep(.32,.95,zone.g+grain.g*.3))*(.82+1.25*beads);
   // Sol entre nuvens. A sombra ocupa vários metros de cada vez, corre na
   // direção do vento e alcança a cal e o gramado no mesmo instante.
   vec3 color = mix(soil,c*(1.+.17*(tips.r-.5)),lime);
@@ -51,9 +74,9 @@ vec3 finishField(vec3 c, vec2 p, out float sheen) {
   }
   // As quatro zonas de luz se encontram no corredor central. A grama
   // recém-cortada devolve mais luz na direção do rolo.
-  float stripe = sin((p.x+52.5)*.53856);
+  float stripe = sin(pass*3.141593);
   float nap = stripe * inversesqrt(.067 + stripe*stripe);
-  color *= 1. + green*club*(1.-lime)*.052*nap;
+  color *= 1. + green*club*(1.-lime)*.023*nap;
   color *= 1. + uBanks*(.16+.09*pool-.11*rim);
   return color;
 }
@@ -66,6 +89,7 @@ export function fieldShader(s, mats, level, texture, count = 0, R = REAL) {
   Object.assign(s.uniforms, {
     uFieldLevel: { value: level }, uFieldGrain: { value: texture() },
     uFieldNight: mats.sky.night, uFieldWet: mats.sky.wet,
+    uPass: { value: stripeCount(level, R) / (2 * REAL.a) }, uLamp: lampUniform(mats.sky),
     uBanks: mats.sky.banks, uCloudCover: mats.sky.cloud, uDrift: mats.sky.drift, uClock: mats.time,
   });
   if (count) {
@@ -77,7 +101,7 @@ export function fieldShader(s, mats, level, texture, count = 0, R = REAL) {
   const pos = count ? 'vField.xy' : 'vP';
   const coord = R.real ? pos : `${pos} * vec2(${REAL.a/R.a}, ${REAL.b/R.b})`;
   const where = count ? 'vField.z > .5' : 'abs(fieldPos.x)<53.6 && abs(fieldPos.y)<35.';
-  s.fragmentShader = (count ? 'varying vec3 vField;\n' : '') + GRAIN + s.fragmentShader
+  s.fragmentShader = (count ? 'varying vec3 vField;\n' : '#define FIELD_NEAR\n') + GRAIN + s.fragmentShader
     .replace('#include <alphatest_fragment>', `float grassLight = 0.;
       vec2 fieldPos = ${coord};
       if (${where}) diffuseColor.rgb = finishField(diffuseColor.rgb, fieldPos, grassLight);
@@ -86,13 +110,16 @@ export function fieldShader(s, mats, level, texture, count = 0, R = REAL) {
       vec3 eye = normalize(vViewPosition);
       float skim = 1. - min(1.,abs(dot(normal,eye)));
       outgoingLight += vec3(.042,.061,.082)*grassLight*skim*skim*(1.-.55*uFieldNight);
-      if (uBanks > .001) {
+      if (uBanks > .001 && uLamp.y > 0.) {
         // Reflexos partidos nas folhas úmidas. A direção muda junto com a câmera.
         vec3 viewDir = inverseTransformDirection(eye,viewMatrix);
-        vec2 fromLamp = abs(fieldPos - 54.*viewDir.xz);
-        vec2 d = (fromLamp-vec2(32.,43.))*vec2(.056,.038);
-        float glint = max(0.,1.-.38*dot(d,d));
-        outgoingLight += vec3(.106,.134,.155)*grassLight*uBanks*glint*glint*(.245+.385*skim);
+        // Encontro da direção refletida com a altura da cobertura. O brilho
+        // se alonga na grama baixa e úmida, sem divisão no horizonte.
+        float elevation = abs(viewDir.y);
+        vec2 bounce = abs(fieldPos*elevation - uLamp.y*viewDir.xz);
+        vec2 d = (bounce-uLamp.xz*elevation)/(vec2(7.,11.)+elevation*vec2(15.,22.));
+        float glint = 1./(1.+dot(d,d));
+        outgoingLight += vec3(.126,.148,.185)*grassLight*uBanks*glint*glint*(.37+.64*skim);
       }
     }
     #include <opaque_fragment>`);

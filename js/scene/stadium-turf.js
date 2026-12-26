@@ -5,6 +5,7 @@ import { quality, onQuality } from './quality.js';
 import * as THREE from './three.js';
 import { C, rng, roundRect } from './geo.js';
 import { MAQUETE } from './scale.js';
+import { stripeCount } from './stadium-optics.js';
 
 const F = (n) => { const s = String(+n.toFixed(4)); return s.includes('.') ? s : s + '.'; };
 export const TURF_Y = 0.1;                         // a mesma altura em que os atores pisam (match.js)
@@ -72,7 +73,7 @@ const vec3 = (c) => new THREE.Vector3(...C(c)), LAWN = '#8fae58';
 
 /** Uniformes do gramado: patches [[x, z, rx, rz]] são as manchas que pitchField() já desenha de cima. */
 function uniforms(lv, around, patches, R) {
-  const L = LOOK[lv], real = R.real, ks = real ? 1.9 : 1, K = real ? [L.k[0] === 8 ? 10 : 18, 0.06, L.k[2], L.k[3]] : L.k, Q = (lv === 0 ? [[6.5, -3.4, 2.9, 1.6], [-9, 5, 1.7, 1.05]] : lv === 1 ? [[14.4, -1.7, 0.95, 0.5]] : []).map(([x, z, rx, rz]) => (real ? [lv ? R.a - 1.6 * ks : x * R.kx, lv ? z * ks : z * R.kz, rx * ks, rz * ks] : [x, z, rx, rz])), pad = (list, n) => Array.from({ length: n }, (_, i) => new THREE.Vector4(...(list[i] || [0, 0, 0, 0]))), soft = around === LAWN || (lv === 4 && around && around !== '#b9b3a4') ? 0 : L.w[3];
+  const L = LOOK[lv], real = R.real, ks = real ? 1.9 : 1, K = real ? [stripeCount(lv, R), 0.06, L.k[2], L.k[3]] : L.k, Q = (lv === 0 ? [[6.5, -3.4, 2.9, 1.6], [-9, 5, 1.7, 1.05]] : lv === 1 ? [[14.4, -1.7, 0.95, 0.5]] : []).map(([x, z, rx, rz]) => (real ? [lv ? R.a - 1.6 * ks : x * R.kx, lv ? z * ks : z * R.kz, rx * ks, rz * ks] : [x, z, rx, rz])), pad = (list, n) => Array.from({ length: n }, (_, i) => new THREE.Vector4(...(list[i] || [0, 0, 0, 0]))), soft = around === LAWN || (lv === 4 && around && around !== '#b9b3a4') ? 0 : L.w[3];
   return { uWet: { value: 0 }, uDim: { value: 1 }, uTx: { value: turfNoise() }, uCa: { value: vec3(L.a) }, uCb: { value: vec3(L.b) }, uDry: { value: vec3(L.dry) }, uSoil: { value: vec3(L.soil) }, uCal: { value: vec3(L.cal) }, uOut: { value: vec3(around && lv > 2 ? around : L.out) }, uK: { value: new THREE.Vector4(...K) }, uW: { value: new THREE.Vector4(L.w[0], L.w[1], L.w[2], soft) }, uE: { value: new THREE.Vector3(...L.e) }, uP: { value: pad(patches, NP) }, uQ: { value: pad(Q, NQ) } };
 }
 /** Sombra nítida da trave e do travessão, casada com a direção do sol: a do mapa geral sai borrada de perto. */
@@ -87,7 +88,10 @@ export function makeTurf(mats, lv, { around = null, patches = [], R = MAQUETE } 
   const geo = new THREE.BufferGeometry(), n = pos.length / 3; geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   const sun = { value: new THREE.Vector2(68 / 84, -74 / 84) }, mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }); let ultra = quality.ultra;
   const offFinish = onQuality(() => {
-    if (ultra !== quality.ultra) { ultra = quality.ultra; mat.needsUpdate = true; }
+    if (ultra !== quality.ultra) {
+      ultra = quality.ultra;
+      mat.needsUpdate = blades.material.needsUpdate = true;
+    }
   });
   mat.customProgramCacheKey = () => 'gramado-perto' + S.key + (ultra ? '-ultra' : ''); mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, { uSun: sun, uT: mats.time }); s.vertexShader = 'varying vec2 vP; varying vec3 vW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=position.xz; vW=(modelMatrix*vec4(position,1.)).xyz;');
@@ -106,19 +110,34 @@ function makeBlades(mats, lv, U, [mw, md], R = MAQUETE) {
   for (let k = 0; k < 4; k++) { const t = k * 2.4 + 0.4, w = 0.0065, x = Math.cos(t) * 0.034, z = Math.sin(t) * 0.034, a = t * 2.3, dx = Math.cos(a) * w, dz = Math.sin(a) * w, L = 0.75 + (k % 3) * 0.22, bx = Math.cos(t + 0.5) * 0.026, bz = Math.sin(t + 0.5) * 0.026; P.push(x - dx, 0, z - dz, x + dx, 0, z + dz, x + bx, L, z + bz); A.push(0, 0, 1); }
   geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); geo.setAttribute('aTip', new THREE.Float32BufferAttribute(A, 1));
   const I = new Float32Array(N * 4); for (let i = 0; i < N; i++) { I[i * 4] = r() * SPAN; I[i * 4 + 1] = r() * SPAN; I[i * 4 + 2] = r(); I[i * 4 + 3] = r(); } geo.setAttribute('aI', new THREE.InstancedBufferAttribute(I, 4)); geo.instanceCount = N;
-  const uC = { value: new THREE.Vector2() }, uH = { value: [0.075, 0.056, 0.044, 0.039, 0.035, 0.032, 0.03][lv] }, mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }); mat.customProgramCacheKey = () => 'folhas-perto' + S.key; mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U, { uC, uH, uT: mats.time }); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aI; attribute float aTip; uniform vec2 uC; uniform float uH,uT; varying vec3 vC;\n#define TEX(a,b) textureLod(a,b,1.)\n${GROUND}`)
-      .replace('#include <begin_vertex>', `const float S=${F(SPAN)}; vec2 o=uC-.5*S+mod(aI.xy-(uC-.5*S),S); vec3 gc; float gg; vec2 gw; ground(o,.02,gc,gg,gw);
+  const uC = { value: new THREE.Vector2() }, uH = { value: [0.075, 0.056, 0.044, 0.039, 0.035, 0.032, 0.03][lv] }, mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }); mat.customProgramCacheKey = () => 'folhas-perto' + S.key + (quality.ultra ? '-ultra' : '');
+  // Mesmos tufos. Em Ultra eles ocupam menos chão. A segunda camada na textura
+  // do gramado assume a distância em que uma folha já é menor que o pixel.
+  const width = () => quality.ultra ? 5.8 : SPAN;
+  mat.onBeforeCompile = (s) => {
+    const fine = quality.ultra;
+    if (fine) s.uniforms.uWindDrift = mats.sky.drift;
+    Object.assign(s.uniforms, U, { uC, uH, uT: mats.time }); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aI; attribute float aTip; uniform vec2 uC; uniform float uH,uT; ${fine ? 'uniform float uWindDrift;' : ''} varying vec3 vC;\n#define TEX(a,b) textureLod(a,b,1.)\n${GROUND}`)
+      .replace('#include <begin_vertex>', `const float S=${F(width())}; vec2 o=uC-.5*S+mod(aI.xy*${F(width()/SPAN)}-(uC-.5*S),S); vec3 gc; float gg; vec2 gw; ground(o,.02,gc,gg,gw);
         float far=length(o-uC)/(.5*S), keep=smoothstep(1.,.72,far)*smoothstep(.25,.6,gg)*step(abs(o.x),${F(mw)})*step(abs(o.y),${F(md)}); vec2 q=abs(o);
         float wild=smoothstep(.0,.9,rct(o,vec2(${F(FA + R.apron.x + 0.1)},${F(FB + R.apron.z + 0.1)})))*(uW.w<.5?1.4:0.)+(1.-smoothstep(.08,.2,length(vec2(q.x-${F(FA)},q.y-${F(R.goal.a)}))))*1.6+uW.z*.8; float cal=1.-smoothstep(uK.y,uK.y+.03,marks(o)), h=uH*(.55+.9*aI.z)*(1.+wild*aI.w)*keep*(1.-.45*cal), tw=aI.w*6.283; mat2 R=mat2(cos(tw),sin(tw),-sin(tw),cos(tw));
-        vec3 transformed=vec3(position.x,position.y*h,position.z); transformed.xz=R*transformed.xz*(.75+keep*.5+wild*.4)*step(.001,keep); transformed.x+=aTip*h*(.25*sin(uT*1.6+o.x*1.7+o.y)+.35*(aI.z-.5)); transformed.xz+=o; vC=gc*mix(mix(.66,1.3+.3*(aI.z-.5),aTip),mix(.93,1.03,aTip),cal);`);
+        vec3 transformed=vec3(position.x,position.y*h,position.z); transformed.xz=R*transformed.xz*(.75+keep*.5+wild*.4)*step(.001,keep); transformed.x+=aTip*h*(.25*sin(uT*${fine ? 'uWindDrift*260.' : '1.6'}+o.x*1.7+o.y)+.35*(aI.z-.5)); transformed.xz+=o; vC=gc*mix(mix(.66,1.3+.3*(aI.z-.5),aTip),mix(.93,1.03,aTip),cal);`);
+    if (fine) s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `
+      // Lâmina fina, penteada no sentido do rolo, com raiz escura e ponta clara.
+      float nap = sign(sin((o.x+${F(FA)})*uK.x*1.570796/${F(FA)}));
+      transformed.xz = o + (transformed.xz-o)*.52;
+      transformed.z += aTip*h*.48*nap;
+      vec3 leaf = gc * vec3(.86,.74,.99) + vec3(.06,0.,.02)*gc.g;
+      leaf *= mix(.39,1.35+.6*aI.w,aTip);
+      vC = mix(leaf, vC, cal);
+      #include <project_vertex>`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vC;').replace('#include <color_fragment>', 'diffuseColor.rgb=vC;').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal=normalize(vNormal);');
   };
   const m = new THREE.Mesh(geo, mat); m.name = 'folhas'; m.position.y = TURF_Y; m.frustumCulled = false; m.receiveShadow = true;
   /** Quantas folhas desenhar, de 0 a 1: o celular fica com menos. */
   m.userData.dense = (k) => { geo.instanceCount = Math.round(N * k); };
   /** Põe o tapete à frente da câmera; cam e dir em coordenadas do campo. */
-  m.userData.follow = (x, z, dx, dz) => { const l = Math.hypot(dx, dz) || 1; uC.value.set(x + dx / l * SPAN * 0.4, z + dz / l * SPAN * 0.4); }; return m;
+  m.userData.follow = (x, z, dx, dz) => { const l = Math.hypot(dx, dz) || 1; uC.value.set(x + dx / l * width() * 0.4, z + dz / l * width() * 0.4); }; return m;
 }
 
 /** Bandeirinhas de escanteio: mastro com mola no construtor de detalhe; os panos saem numa malha só, que mexe com o vento das outras bandeiras. */
