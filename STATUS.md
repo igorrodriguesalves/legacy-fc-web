@@ -1,6 +1,10 @@
 # Legacy FC Web — status
 
-Atualizado em 26/12/2026, 09h. **No ar: versão 2, terceira volta** (`34c65f1`, publicada às 08h32). **Na `main`, ainda não publicado: o começo da quarta volta** (lista abaixo). O que falta está dividido em seis tarefas, em `docs/tarefas/README.md`.
+Atualizado em 26/12/2026. A versão instalada aparece em Ajustes, com a hora de Brasília. O arquivo [versao.json](https://legacyfc.rodriguesengsoftware.com/versao.json) identifica o pacote servido pelo domínio.
+
+## Melhorias para o beta
+
+- **Onda 9**. A maquete abre antes da transmissão. A câmera reaproveita o recorte da cidade e a nitidez automática pode recuperar o último ajuste estável. Consulte as [medições e limites](docs/DESEMPENHO.md).
 
 ## Onde jogar
 
@@ -18,9 +22,9 @@ Levar o progresso de um para o outro: Ajustes, Exportar e Importar progresso (`d
 - **Som** (`js/audio/`, `assets/audio/`): torcida gravada, bola, vinhetas e narração de rádio. A proposta de som das cenas novas liga os ritos, a rua, os anúncios, as assinaturas e a confusão em campo. A bancada tem 26 sequências de verificação. A escuta em aparelho físico continua pendente.
 - **Save e site** (`js/save.js`, `js/pwa.js`, `sw.js`): cópias de segurança, exportar e importar, recuperação de save que não abre, aplicativo instalável com atualização avisada.
 
-### Quarta volta, em andamento (só na `main`, não está no ar)
+### Quarta volta
 
-Base de trabalho das tarefas de `docs/tarefas/`. Nada disto passou pela validação completa.
+As verificações da quarta volta estão em [Revisão](docs/REVISAO.md) e [Estádio vivo](docs/ESTADIO-VIVO.md).
 
 - **Rua em dia de jogo** (`js/scene/street*.js`): chegada da torcida, ônibus, catraca e saída; cena da queda. Ligada na partida. A maquete acompanha a semana do clube. O pós-jogo reserva tempo para a saída e respeita o movimento reduzido. Veja docs/RUA.md.
 - **Mascote e beira do campo viva** (`js/scene/mascot*.js`, `js/scene/sideline*.js`): 14 atores na beira, treinadores que reagem ao placar, parada para hidratação. Ligados na partida. No CT, o mascote treina a dança e posa com a criançada. A ficha fica em Memória, na aba História. A TV reserva os lances decisivos e acompanha o tropeço. Consulte docs/BEIRA.md.
