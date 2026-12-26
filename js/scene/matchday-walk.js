@@ -28,8 +28,10 @@ const show = (D, p, on) => D.actors.setActive(p.i, !!on && !p.out);
 export function hide(D, p) { show(D, p, false); p.leaving = false; p.task = { x: p.x, z: p.z, speed: 0, stop: 9 }; p.ts = 0; }
 /** Guarda onde cada um estava, uma vez só, para quem precisar deles depois (entrevista, coletiva). */
 export function remember(D) { if (!D.dayAt) { D.dayAt = new Map(); for (const i of CAST) { const p = D.P[i]; if (!p.out) D.dayAt.set(i, [p.x, p.z, p.facing]); } } }
+/** Bola morta e sem dono: com dono, o cérebro do time ainda arma dividida no meio da caminhada. */
+function rest(D) { const B = D.ball; if (B.owner) { D.actors.hold?.(B.owner.i, false); B.owner = null; } B.fl = null; B.dead = true; D.noChase = true; D.poss = -1; }
 /** Todo mundo no vestiário: gramado vazio. */
-export function clear(D) { remember(D); const B = D.ball; if (B.owner) { D.actors.hold?.(B.owner.i, false); B.owner = null; } B.dead = true; D.noChase = true; for (const i of CAST) if (!D.P[i].out) hide(D, D.P[i]); }
+export function clear(D) { remember(D); rest(D); for (const i of CAST) if (!D.P[i].out) hide(D, D.P[i]); }
 /** Traz de volta quem tinha descido, no lugar de onde saiu. Quem vai recomeçar o jogo (D.begin) reposiciona por conta própria. */
 export function wake(D, place = true) {
   const W = D.dayAt; D.dayAt = null; for (const i of CAST) { const p = D.P[i]; if (p.out) continue; if (!p.exit) p.leaving = false; p.task = null; p.ts = 0; const a = W?.get(i); if (place && a) { D.place(p, a[0], a[1], a[2]); p.tx = a[0]; p.tz = a[1]; } show(D, p, true); }
@@ -53,7 +55,7 @@ const gait = (S, p, k) => { const sc = S.M.state?.match?.score || [0, 0], low = 
  * trio de arbitragem fechando a fila. Quem chama termina com clear() (intervalo) ou after() (fim de jogo).
  */
 export function* leave(S, X = {}) {
-  const { D, M } = S, U = rule(), K = mouth(M.tunnel, U), v = U.V.walk * 1.12, G = groups(S), all = [...G.flat(), ...TRIO.map((i) => D.P[i]).filter((p) => !p.out)]; remember(D); D.noChase = true; S.benches();
+  const { D, M } = S, U = rule(), K = mouth(M.tunnel, U), v = U.V.walk * 1.12, G = groups(S), all = [...G.flat(), ...TRIO.map((i) => D.P[i]).filter((p) => !p.out)]; remember(D); rest(D); S.benches();
   for (const i of [COACH, COACH2]) if (!D.P[i].out) hide(D, D.P[i]);      // os treinadores já desceram na frente
   const put = (p, k, lat, i, sp = v) => { const q = K.at(k, lat), e = K.at(k - 30, lat); S.put(p, q.x, q.z, K.ry + PI, 'play'); show(D, p, true); gait(S, p, i); p.leaving = true; S.go(p, e.x, e.z, sp, { free: true }); };
   if (S.full && !X.brief) {
@@ -76,7 +78,7 @@ export function after(S, X = {}) {
 }
 /** Sem cena (cenas desligadas, 4×): todos caminham de onde estão até a boca, enquanto o painel do fim já está aberto. */
 export function drift(D, tunnel, my = 0, won = false) {
-  const U = rule(), K = mouth(tunnel, U); remember(D); D.noChase = true; for (const i of CAST) { const p = D.P[i]; if (p.out || p.exit) continue; const wait = p.t === my && won ? 1.5 + (i % 6) * 0.5 : (i % 5) * 0.35, go = () => { if (D.over) enter(D, p, K, U.V.walk * (1.25 + (i % 4) * 0.08), (i % 2 ? 0.8 : -0.8) * K.half, true); }; if (wait) D.at(wait, go); else go(); }
+  const U = rule(), K = mouth(tunnel, U); remember(D); rest(D); for (const i of CAST) { const p = D.P[i]; if (p.out || p.exit) continue; const wait = p.t === my && won ? 1.5 + (i % 6) * 0.5 : (i % 5) * 0.35, go = () => { if (D.over) enter(D, p, K, U.V.walk * (1.25 + (i % 4) * 0.08), (i % 2 ? 0.8 : -0.8) * K.half, true); }; if (wait) D.at(wait, go); else go(); }
 }
 
 // ---------- Volta ----------

@@ -16,11 +16,14 @@ import { interior, giant, arena, rack } from './stadium-big.js';
 import { colossus, raiseTent } from './stadium-tent.js';
 import { StadiumLight, ceremony } from './stadium-light.js';
 
+// O estádio da partida em metros (docs/ESCALA.md) é outro desenho e só é pedido com a chave de escala ligada. Se faltar ou falhar, a cena continua com este.
+const REAL = await import('./stadium-real.js').catch((e) => { console.warn('Estádio em metros não carregou:', e?.message || e); return null; });
+
 // A imprensa é opcional: se o módulo dela falhar, na carga ou na montagem, o estádio sai igual, só sem ela.
 const PRESS = await import('./press-kit.js').catch((e) => { console.warn('Estádio sem imprensa:', e?.message || e); return null; });
 /** O que a imprensa mostra neste estado, para `opts.press` e setPress(). null se o módulo dela não carregou. */
 export function pressNow(state, mode) { try { return PRESS?.pressOf(state, mode) ?? null; } catch (e) { console.warn('Imprensa:', e?.message || e); return null; } }
-function addPress(group, o, press) { if (!PRESS) return null; let q = null; try { q = new PRESS.StadiumPress(o); if (o.level > 3) for (const L of [q.S.photos, q.S.cams]) for (const c of L) { const i = c.length - 2; if (Math.abs(c[i]) > 17.5 && Math.abs(c[i + 1]) < 11) c[i] += Math.sign(c[i]) * 0.75; } /* as placas de fundo dos níveis 4 e 5 recuaram 0,75 para dar passagem: quem trabalha atrás delas foi junto */ q.set(press || PRESS.pressOf(null, 'club', { level: o.level })); group.add(q.group); return q; } catch (e) { console.warn('Estádio sem imprensa:', e?.message || e); try { q?.dispose(); } catch { /* já caiu */ } return null; } }
+function addPress(group, o, press, places = null) { if (!PRESS) return null; let q = null; try { q = new PRESS.StadiumPress(o); if (places) Object.assign(q.S, places); else if (o.level > 3) for (const L of [q.S.photos, q.S.cams]) for (const c of L) { const i = c.length - 2; if (Math.abs(c[i]) > 17.5 && Math.abs(c[i + 1]) < 11) c[i] += Math.sign(c[i]) * 0.75; } /* as placas de fundo dos níveis 4 e 5 recuaram 0,75 para dar passagem: quem trabalha atrás delas foi junto */ q.set(press || PRESS.pressOf(null, 'club', { level: o.level })); group.add(q.group); return q; } catch (e) { console.warn('Estádio sem imprensa:', e?.message || e); try { q?.dispose(); } catch { /* já caiu */ } return null; } }
 const hex = (c) => `#${new THREE.Color(...solid(c)).getHexString()}`;
 const BUILD = [lot, varzea, municipal, interior, giant, arena, colossus];
 const PAVE = '#d3cbbb';
@@ -32,9 +35,11 @@ const SEATS = { '4.0': 1578, 4.2: 1512, '5.0': 1997, 5.1: 1726 };   // teto de v
  * setSponsors(brandingOf()) troca as marcas sem reconstruir nada; flash('goal', { primary, secondary }, s) pisca GOL no LED (níveis 4 e 5) e no placar (3 a 5); flash('off') apaga na hora.
  * De perto (stadium-near.js): warm() adianta, nas folgas, a montagem e os shaders do detalhe (a lente já chama sozinha na primeira imagem da partida vista de cima); setNear(true | false | null) força, proíbe ou devolve ao automático o detalhe da câmera baixa; setFar(lotação de 0 a 1, cores) enche o anel de cima do lado S, que só aparece nela.
  * setLight({ hour: 0 a 24, rain: 0 a 1, inside? }) acende refletores, poças de luz, placas e o manto do nível 6 e devolve a receita { night, sun, hemi, rim, sky } para o dono das luzes da cena (stadium-light.js). `spots.ceremony`: palco, taça, medalhas, foto e caminho do túnel.
+ * `opts.real`: o estádio da partida em metros (stadium-real.js), com `real: true` no que devolve; sem ele, sai este, da maquete.
  * `near` é o que fica do lado da câmera e some na partida. `spots.hint` diz à torcida onde o desenho foge do padrão (ver crowd.js); `spots.tunnel` { x, z, ry, kind, w, len } é por onde os times entram, com ry apontando para o campo.
  */
 export function makeStadium(mats, level, look, opts) {
+  if (opts?.real && REAL) try { return REAL.makeRealStadium(mats, level, look, opts, { addPress, plant }); } catch (e) { console.warn('Estádio em metros falhou, fica o de sempre:', e?.message || e, e?.stack || ''); }
   const lv = Math.max(0, Math.min(6, level | 0)), style = lv && lv < 6 && opts && typeof opts === 'object' ? Math.max(0, Math.min(2, opts.style | 0)) : 0;
   const group = new THREE.Group(), near = new THREE.Group(), spots = [], nat = [], short = (look.short || 'FC').slice(0, 3), c1 = solid(look.colors.primary), c2 = solid(look.colors.secondary); group.position.set(STADIUM.x, 0, STADIUM.z);
   const b = new NoteBuilder(40 + lv + style * 7), nb = new NoteBuilder(50 + lv), ads = new Ads(lv, short, c1, c2, { time: mats.time, reduced: !!opts?.reduced }), hint = {}; let screen = null;

@@ -76,7 +76,9 @@ export function trimConference(state) {
   const room = state.press.conference;
   if (!room || room.answered.length) return;
   const judge = roomFacts(state).juizNaFila;
-  room.questions = room.questions.filter((q) => !judge || !/^juiz/.test(q.topic)).slice(0, state.pendingEvent ? 2 : 3);
+  // Multar ou bancar o brigão já está na sua mesa (briga:punir): a sala não repete a pergunta.
+  const bout = state.pendingEvent?.id === 'briga:punir' || !!state.sim.world?.queue?.some((q) => q.id === 'briga:punir');
+  room.questions = room.questions.filter((q) => (!judge || !/^juiz/.test(q.topic)) && (!bout || q.topic !== 'brigaCampo')).slice(0, state.pendingEvent ? 2 : 3);
   if (!room.questions.length) state.press.conference = null;
 }
 // A coletiva aberta segura os dilemas que podem esperar (events.js).

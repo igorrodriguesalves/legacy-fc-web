@@ -1,6 +1,7 @@
 // Câmera de maquete: enquadramento automático na área livre, arrasto, pinça, roda, inércia e voo suave.
 import * as THREE from './three.js';
 import { LOT } from './layout.js';
+import { ENTORNO } from './scale.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const FOV = 24;
@@ -79,7 +80,7 @@ export class Rig {
   }
   apply(dt = 0) {
     const K = this.cur, c = this.camera, { f } = this.basis(K.yaw, K.pitch); let sx = 0, sy = 0; if (this.shake > 0) { this.shake = Math.max(0, this.shake - dt); const a = this.shake * 0.5; sx = Math.sin(performance.now() * 0.05) * a; sy = Math.cos(performance.now() * 0.043) * a; }
-    c.position.set(K.x - f[0] * K.d + sx, K.y - f[1] * K.d + sy, K.z - f[2] * K.d); c.lookAt(K.x + sx, K.y + sy, K.z); this.mz += ((this.mode === 'match' && this.lens ? this.mzTo : 1) - this.mz) * (this.lens ? 1 - Math.exp(-dt * 8) : 1); if (this.mode !== 'match') this.mzTo = 1; c.fov = Math.min(84, K.fov * this.mz); c.near = this.mode === 'match' ? K.near || clamp(K.d * 0.1, 0.6, 6) : Math.max(4, K.d * 0.2); c.far = K.d + 260;
+    c.position.set(K.x - f[0] * K.d + sx, K.y - f[1] * K.d + sy, K.z - f[2] * K.d); c.lookAt(K.x + sx, K.y + sy, K.z); this.mz += ((this.mode === 'match' && this.lens ? this.mzTo : 1) - this.mz) * (this.lens ? 1 - Math.exp(-dt * 8) : 1); if (this.mode !== 'match') this.mzTo = 1; c.fov = Math.min(84, K.fov * this.mz); c.near = this.mode === 'match' ? K.near || clamp(K.d * 0.1, 0.6, 6) : Math.max(4, K.d * 0.2); c.far = K.d + 260 * (this.mode === 'match' ? ENTORNO : 1);   // na partida de proporção real o lote e a cidade ficam ENTORNO vezes mais longe
     c.setViewOffset(this.w, this.h, K.ox, K.oy, this.w, this.h); c.updateMatrixWorld();
   }
 }

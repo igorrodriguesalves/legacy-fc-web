@@ -2,7 +2,7 @@
 // Cada item de RITES é um roteiro completo de cena de corte (S, X), registrado em SCENES com o próprio nome; as cenas da casa também usam os pedaços soltos.
 // X traz { t } (time em foco, 0 mandante e 1 visitante) e o que cada uma pede no comentário. Módulo puro: sem Three.js e sem DOM.
 import './moves-show.js';
-import { GX, BZ, V, REF, AS1, AS2, COACH, COACH2, DOC, AUX, AUX2, FAN, clamp, hyp } from './director/const.js';
+import { GX, BZ, V, REF, AS1, AS2, COACH, COACH2, DOC, AUX, AUX2, FAN, clamp, hyp, X as FX, Z as FZ } from './director/const.js';
 import { shot, low, close, fans } from './director/shots.js';
 
 const PI = Math.PI, ang = (a, b) => Math.atan2(b.x - a.x, b.z - a.z), cap = (S, t) => S.D.sides[t].find((p) => p.captain && !p.out && !p.leaving) || S.team(t)[0];
@@ -14,7 +14,7 @@ const act = (S, p, n, o = {}) => (p ? S.act(p, n, o, 40) : { contact: 0, duratio
 const go = (S, p, x, z, v, o = {}) => { if (!p) return; p.lock = 0; S.go(p, x, z, v, { stop: 0.08, free: true, ...o }); };
 /** Quem estava com a bola na mão ou no pé a solta: a cena a põe onde precisa. */
 const drop = (S) => { const { D } = S, B = D.ball; if (B.owner) { D.actors.hold?.(B.owner.i, false); B.owner = null; } };
-const freeze = (S) => { const { D } = S, B = D.ball; D.noChase = true; if (B.owner) { const o = B.owner; B.owner = null; B.put(clamp(o.x, -14, 14), clamp(o.z, -9.5, 9.5)); } B.dead = true; for (const p of D.P) if (p.i <= AS2) { p.task = null; p.dt = 0; } };
+const freeze = (S) => { const { D } = S, B = D.ball; D.noChase = true; if (B.owner) { const o = B.owner; B.owner = null; B.put(clamp(o.x, -FX(14), FX(14)), clamp(o.z, -FZ(9.5), FZ(9.5))); } B.dead = true; for (const p of D.P) if (p.i <= AS2) { p.task = null; p.dt = 0; } };
 const thaw = (S) => { const { D } = S; D.noChase = false; for (const p of D.P) { if (p.low) { D.stance(p, p.gk ? 'keeper' : 'play'); p.low = false; } D.actors.setBase?.(p.i, null); D.actors.settle?.(p.i); p.lock = 0; } D.clearTasks(); S.M.thing('cup', null); S.M.thing('bench', null); D.ball.dead = false; };
 
 // ---------- Antes do jogo ----------
@@ -67,7 +67,7 @@ function* parts() { return PARTS; }
 // ---------- Bronca ----------
 /** Cercam o juiz. X: { t: time que reclama, x?, z?, calm?: o capitão tira a turma }. */
 export function* surround(S, X = {}) {
-  const { D } = S, t = X.t ?? S.M.my, ref = D.P[REF], c = { x: clamp(X.x ?? ref.x, -12, 12), z: clamp(X.z ?? ref.z, -7, 7) }, L = S.near(t, c, 5), C = cap(S, t); freeze(S); const crew = L.filter((p) => p !== C).slice(0, 4), A = [0.75, -0.8, 1.9, -1.95]; set(S, ref, c.x, c.z, 0, 'sh-ref-surround'); crew.forEach((p, i) => { const r = 0.95 + (i > 1 ? 0.1 : 0), a = A[i]; set(S, p, c.x + Math.sin(a) * r, c.z + Math.cos(a) * r, a + PI, 'sh-argue', { back: i === 1 ? 1 : 0, heat: 1 }); }); const f = S.near(1 - t, c, 1)[0]; if (f) set(S, f, c.x + 2.1, c.z - 1.3, -0.9, 'cs-hips'); D.warm(0.3); if (crew[2]) act(S, crew[2], 'plead', {}); if (crew[0]) act(S, crew[0], 'ask-card', {});
+  const { D } = S, t = X.t ?? S.M.my, ref = D.P[REF], c = { x: clamp(X.x ?? ref.x, -FX(12), FX(12)), z: clamp(X.z ?? ref.z, -FZ(7), FZ(7)) }, L = S.near(t, c, 5), C = cap(S, t); freeze(S); const crew = L.filter((p) => p !== C).slice(0, 4), A = [0.75, -0.8, 1.9, -1.95]; set(S, ref, c.x, c.z, 0, 'sh-ref-surround'); crew.forEach((p, i) => { const r = 0.95 + (i > 1 ? 0.1 : 0), a = A[i]; set(S, p, c.x + Math.sin(a) * r, c.z + Math.cos(a) * r, a + PI, 'sh-argue', { back: i === 1 ? 1 : 0, heat: 1 }); }); const f = S.near(1 - t, c, 1)[0]; if (f) set(S, f, c.x + 2.1, c.z - 1.3, -0.9, 'cs-hips'); D.warm(0.3); if (crew[2]) act(S, crew[2], 'plead', {}); if (crew[0]) act(S, crew[0], 'ask-card', {});
   S.cut(low(D, c, 0.2, { fix: true, d: 7.5, h: 1.05, w: 1.7, t: 1.5, y: 1.2, lead: 0, skip: [ref, ...crew, f], move: { az: 0.07, d: -0.25 } })); yield S.T(2.1, 1.3); if (!C || C === ref) return;
   crew.slice(0, 2).forEach((p, i) => { set(S, p, c.x + (i ? -1.5 : 1.7), c.z + (i ? 0.7 : -0.2), i ? 1.9 : -1.6, 'play'); go(S, p, p.x + (i ? -1.3 : 1.2), p.z - 0.3, V.walk, { face: ref }); }); set(S, C, c.x + 2.6, c.z + 2.4, -2.3); C.low = false; go(S, C, c.x + 0.2, c.z + 0.95, V.run); D.at(0.75, () => { act(S, C, 'calm-down', { toward: ref }); act(S, ref, 'ref-warn', { toward: C }); }); S.cut(low(D, c, -0.45, { fix: true, d: 8, h: 1.05, w: 1.9, t: 1.5, y: 1.15, lead: 0, skip: [ref, ...crew, C, f] })); yield S.T(2.3, 1.2);
 }
@@ -85,10 +85,10 @@ penMiss.end = thaw;
 // ---------- Beira de campo ----------
 /** O gandula ganha tempo para o time da casa; o adversário corre atrás da bola. */
 export function* gandula(S, X = {}) {
-  const { D } = S, t = X.t ?? 1, k = S.extra(FAN, 'gandula', 0), B = D.ball, x = S.M.level < 2 && Math.abs(B.x) < 5.4 ? (B.x < 0 ? -5.4 : 5.4) : clamp(B.x, -10, 10), z = -BZ - 0.85, p = S.near(t, { x, z: -BZ }, 1)[0]; freeze(S); if (!p) return; set(S, k, x, z, 0); set(S, p, x + 1.5, z + 2.9, ang({ x: x + 1.5, z: z + 2.9 }, k)); p.low = false; go(S, p, x + 0.3, z + 1.5, V.run); D.give(k, 'hand'); D.poss = t; D.warm(0.15); const r = act(S, k, 'boy-stall', {}); D.at(r.contact - 0.02, () => { D.actors.hold?.(k.i, false); B.owner = null; B.roll?.(x + 0.6, z + 3.4, 3.4); });
+  const { D } = S, t = X.t ?? 1, k = S.extra(FAN, 'gandula', 0), B = D.ball, x = S.M.level < 2 && Math.abs(B.x) < 5.4 ? (B.x < 0 ? -5.4 : 5.4) : clamp(B.x, -FX(10), FX(10)), z = -BZ - 0.85, p = S.near(t, { x, z: -BZ }, 1)[0]; freeze(S); if (!p) return; set(S, k, x, z, 0); set(S, p, x + 1.5, z + 2.9, ang({ x: x + 1.5, z: z + 2.9 }, k)); p.low = false; go(S, p, x + 0.3, z + 1.5, V.run); D.give(k, 'hand'); D.poss = t; D.warm(0.15); const r = act(S, k, 'boy-stall', {}); D.at(r.contact - 0.02, () => { D.actors.hold?.(k.i, false); B.owner = null; B.roll?.(x + 0.6, z + 3.4, 3.4); });
   D.at(1.5, () => act(S, p, 'plead', {})); D.at(3.1, () => act(S, p, 'blame', { toward: k })); S.officials(x > 0 ? -12 : 12); PARTS.clearPath(S, { x: x + 4, z: z + 1 }, { x: x - 3, z: z + 1 }, [k, p], 2, 0, true); S.cut(low(D, { x: x + 0.15, z: z + 0.8 }, 1.05, { fix: true, d: 7, h: 0.95, w: 1.7, t: 1.35, y: 0.95, lead: 0, ball: true, skip: [k, p] })); if (S.full) { yield 2.4; S.cut(low(D, { x: x + 0.05, z: z + 0.35 }, -0.8, { fix: true, d: 5, h: 0.9, w: 1.05, t: 1.1, y: 0.95, lead: 0, ball: true, skip: [k, p] })); yield 2.4; } else { yield 1.2; }
 }
-gandula.end = (S) => { const { D } = S, B = D.ball; if (B.owner && B.owner.i >= FAN) { D.actors.hold?.(B.owner.i, false); B.owner = null; B.put(clamp(B.x, -13, 13), -BZ + 0.6); } thaw(S); };
+gandula.end = (S) => { const { D } = S, B = D.ball; if (B.owner && B.owner.i >= FAN) { D.actors.hold?.(B.owner.i, false); B.owner = null; B.put(clamp(B.x, -FX(13), FX(13)), -BZ + 0.6); } thaw(S); };
 /** O caramelo entra em campo; o gandula e um jogador correm atrás. Só onde há cachorro. */
 export function* dogInvasion(S) {
   const { D, M } = S, k = S.extra(FAN, 'gandula', 0), h = S.team(M.my)[4] || S.team(M.my)[0], u = S.team(1 - M.my)[5] || S.team(1 - M.my)[0], ref = D.P[REF]; freeze(S); PARTS.clearPath(S, { x: -8, z: -8.6 }, { x: 6, z: -2 }, [k, ref], 5, 0, true); M.dog({ place: [-5.5, -8.6, 1.4], to: [2.2, -4.2], speed: 4.2 }); set(S, k, -7.6, -9.4, 1.2); k.low = false; go(S, k, 1.4, -4.8, V.run); S.officials(12); set(S, ref, 3.4, -7.4, -1.6, 'cs-hips'); set(S, u, 2.0, -7.9, -1.2, 'sh-laugh'); D.act(ref, 'whistle'); D.warm(0.2);
@@ -115,7 +115,7 @@ lap.end = (S) => { S.M.thing('cup', null); };
 export function* farewell(S, X = {}) {
   const { D, M } = S, t = X.t ?? M.my, L = S.team(t, true), O = S.team(1 - t, true), F = S.front(t), [nx, nz] = F.n, [ux, uz] = F.u, n = Math.min(4, L.length, O.length); L.forEach((p, i) => { const o = O[i], x = -4.2 + (i % 4) * 2.6 + (i >> 2) * 0.8, z = 1.5 - (i >> 2) * 2.6, k = i < n; S.put(p, x, z, PI / 2); if (o) S.put(o, x + 0.86, z, -PI / 2); if (o) { D.at(0.05 + (i % 4) * 0.16, () => { act(S, p, i % 4 === 2 ? 'hug' : 'handshake', { mate: o.i, toward: i % 4 === 2 ? o : undefined }); act(S, o, i % 4 === 2 ? 'hug' : 'handshake', { mate: p.i, toward: i % 4 === 2 ? p : undefined }); }); } return k; });
   D.warm(0.1); S.cut(low(D, { x: -1.4, z: 1.5 }, 0.3, { fix: true, d: 8, h: 1.0, w: 2.3, t: 1.5, y: 1.1, lead: 0, skip: [...L.slice(0, 4), ...O.slice(0, 4)], move: { az: 0.05 } })); yield S.T(2.0, 1.3); if (!S.full) return;
-  L.forEach((p, i) => { const k = (i - (L.length - 1) / 2) * 0.92, q = { x: F.x + nx * (1.7 + (i % 2) * 0.6) + ux * k, z: F.z + nz * (1.7 + (i % 2) * 0.6) + uz * k }; set(S, p, clamp(q.x, -15.4, 15.4), clamp(q.z, -10.8, 10.4), F.a + PI); act(S, p, i % 4 === 3 ? 'wave-fans' : 'applaud-high', {}); }); S.officials(F.x > 6 ? -10 : 13); D.warm(0.2); M.mood(t, 'applause'); S.cut(shot('low', { at: { x: F.x + nx * 1.2, z: F.z + nz * 1.2 }, from: { az: F.a + 0.4, d: 11, h: 1.5 }, w: 3.2, t: 2.1, y: 1.7, clip: 0.3, skip: L, move: { d: -0.4 } })); yield 2.0;
+  L.forEach((p, i) => { const k = (i - (L.length - 1) / 2) * 0.92, q = { x: F.x + nx * (1.7 + (i % 2) * 0.6) + ux * k, z: F.z + nz * (1.7 + (i % 2) * 0.6) + uz * k }; set(S, p, clamp(q.x, -FX(15.4), FX(15.4)), clamp(q.z, -FZ(10.8), FZ(10.4)), F.a + PI); act(S, p, i % 4 === 3 ? 'wave-fans' : 'applaud-high', {}); }); S.officials(F.x > 6 ? -10 : 13); D.warm(0.2); M.mood(t, 'applause'); S.cut(shot('low', { at: { x: F.x + nx * 1.2, z: F.z + nz * 1.2 }, from: { az: F.a + 0.4, d: 11, h: 1.5 }, w: 3.2, t: 2.1, y: 1.7, clip: 0.3, skip: L, move: { d: -0.4 } })); yield 2.0;
 }
 /** Derrota: gente no chão, o consolo e a caminhada para o vestiário. X: { t }. */
 export function* defeat(S, X = {}) {

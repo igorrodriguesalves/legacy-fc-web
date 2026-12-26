@@ -9,6 +9,10 @@ import * as world from './world.js';
 import { conferenceCard, matchPressCard, tvOfferCard } from './press.js';
 import { openSwap, advice, adviceCard, tiredChips, subsText } from './swap.js';
 import { createSolo } from './solo.js';
+import { createScorebug } from './scorebug.js';
+import { chantRibbon } from './chant.js';
+import { roundup } from './roundup.js';
+import { face, rivalFace } from '../portrait.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const RESULT = { W: ['Vitória', 'win'], D: ['Empate', 'draw'], L: ['Derrota', 'loss'] };
@@ -114,6 +118,10 @@ export default {
     const vivid = (name, ...args) => { try { return world[name](ctx, ...args) || null; } catch (err) { console.error(err); return null; } };
     let strip = null;           // faixa da rodada ao vivo
     let solo = null;            // só o jogo: painel recolhido durante a partida (solo.js)
+    let offChant = null;        // letra do canto (chant.js)
+    const tableNow = () => { try { return sim.leagueTable(ctx.state); } catch { return null; } };      // a tabela de antes de fechar a rodada, para ela andar no relatório
+    let bug = null;             // placar que entra no lance e some (scorebug.js)
+    const kickBug = () => { let sky = null; try { sky = sim.matchSky?.(ctx.state) || null; } catch { sky = null; } bug?.start(live.half, { sky }); };
 
     const team = (id) => sim.teamById(ctx.state, id);
     const show = (...nodes) => { box.replaceChildren(...nodes.flat().filter(Boolean)); };
@@ -201,9 +209,9 @@ export default {
       await audio.roll?.(!!(st?.derby || st?.decisive));      // rufo inteiro só em clássico, título, acesso ou queda; sem som, segue na hora
       rolling = false;
       if (!alive || view !== 'idle') return;
-      const r = sim.quickSim(ctx.state);
+      const was = tableNow(), r = sim.quickSim(ctx.state);
       if (!r.ok) { toast(r.reason, 'warn'); audio.ui('error'); update(); return; }
-      openReport(r.report);
+      openReport(r.report, was);
     }
 
     // ---------- ao vivo ----------
@@ -228,12 +236,13 @@ export default {
       buildBoard();
       buildLive();
       solo?.destroy();
-      solo = createSolo(ctx, () => live?.controls);
+      solo = createSolo(ctx, () => live?.controls, () => bug?.toggle());
       seen.forEach(addFeed);
       paint();
       toTop();
       if (live.phase === 'end') showEnd();
       else if (live.phase === 'half') halftimeSheet();
+      else if (resume) bug?.start(live.half, { back: true });
       loop();
     }
 
@@ -251,7 +260,8 @@ export default {
         audio.cue(cue);
         if (cue.type === 'cutscene') cinema(cue);
         else if (cue.type === 'wipe') wipe();
-        else if (cue.type === 'goal' && live?.pending?.type === 'goal') countGoal(live.pending);   // o placar muda quando a bola entra, não depois da festa
+        else if (cue.type === 'whistle' && cue.kind === 'start' && live?.pending?.type === 'kickoff') kickBug();
+        else if (cue.type === 'goal' && live?.pending?.type === 'goal') { if (bug?.picky) caption(''); countGoal(live.pending); }   // o placar muda quando a bola entra, não depois da festa
       };
       if (scene.match) { scene.match.scenes = scenes; scene.match.setPaused?.(false); }
       ctx.scene.setMatchPace?.(speed);
@@ -266,6 +276,10 @@ export default {
       strip = null;
       solo?.destroy();
       solo = null;
+      bug?.destroy();
+      bug = null;
+      offChant?.();
+      offChant = null;
       audio.leaveMatch();
     }
     /** Completa o som de um lance que a cena não sonorizou. */
@@ -330,6 +344,7 @@ export default {
       void board.offsetWidth;            // reinicia a animação do placar
       board.classList.add('is-goal');
       paint();
+      bug?.goal(ev);
     }
     /** Título ou acesso garantido só com o que já se sabe: última rodada e ninguém mais alcança a vaga. */
     function party(m) {
@@ -352,7 +367,7 @@ export default {
         caption: h('div', { class: 'board__cap', 'aria-live': 'polite' }),
       };
       strip?.destroy();
-      strip = vivid('roundStrip', { open: liveSheet });
+      strip = vivid('roundStrip', { open: liveSheet, picky: () => !!bug?.picky, onNews: () => bug?.news(), onPlace: (p) => bug?.place(p) });
       e.root = h('div', { class: 'board' },
         h('div', { class: 'board__main glass glass--strong' },
           h('span', { class: 'board__t' }, clubBadge(a, 34), h('strong', null, a.short)),
@@ -363,6 +378,10 @@ export default {
           h('span', { class: 'board__bar' }, e.bar)),
         strip?.el, e.caption);
       ctx.topSlot.replaceChildren(e.root);
+      bug?.destroy();
+      bug = createScorebug(ctx, { root: e.root, home: a, away: b, isHome: live.isHome, round: strip, pace: () => speed, openRound: () => strip?.open() });
+      offChant?.();
+      offChant = chantRibbon(e.root, { home: a.colors.primary, away: b.colors.primary });
     }
 
     function buildLive() {
@@ -372,7 +391,7 @@ export default {
       // tela baixa: quatro lances à vista e o resto a um toque
       live.more = h('button', { type: 'button', class: 'more live__more', hidden: true, dataset: { act: 'all-events' }, onClick: () => { const all = live.box.classList.toggle('is-all'); live.more.replaceChildren(all ? 'Mostrar menos' : 'Todos os lances', icon(all ? 'chevron-up' : 'chevron-down', 15)); } }, 'Todos os lances', icon('chevron-down', 15));
       live.box = h('div', { class: 'stack live' }, live.controls, live.stats, live.feed, live.more);
-      show(live.box);
+      show(bug?.head, live.box);
     }
 
     function paint() {
@@ -396,6 +415,8 @@ export default {
       e.add.textContent = '+' + live.added;
       e.add.setAttribute('aria-label', `${live.added} minutos de acréscimo`);
       e.bar.style.width = Math.min(100, (live.minute / 90) * 100) + '%';
+      bug?.paint({ score: live.score, clock: e.clock.textContent, half: e.half.textContent, added: live.phase === 'end' ? 0 : live.added, share: Math.min(1, live.minute / 90) });
+      solo?.clock(e.clock.textContent);
       try { strip?.tick(live); } catch (err) { console.error(err); }
     }
 
@@ -472,10 +493,11 @@ export default {
       if (told) { live.feed.prepend(told); return; }
       const t = ev.side && team(ev.side === 'home' ? live.homeId : live.awayId);
       const ic = ev.auto ? 'arrow-left-right' : EVENT_ICON[ev.type] || 'circle';
-      const goal = ev.type === 'goal';
+      const goal = ev.type === 'goal', mine = (ev.side === 'home') === !!live.isHome, who = mine && ev.playerId != null ? sim.playerById(ctx.state, ev.playerId) : null;
+      const mug = goal && t && ev.playerName && (who ? face(who, { size: 30, mood: 'elated' }) : !mine && rivalFace(t, { name: ev.playerName }, { size: 30, mood: 'elated' }));      // rosto de quem fez o gol
       live.feed.prepend(h('div', { class: ['ev ev--' + ev.type], style: t ? { '--team': t.colors.primary } : null },
         h('span', { class: 'ev__m num' }, ev.type === 'fulltime' && live.added ? `90+${live.added}'` : ev.minute + "'"),
-        h('span', { class: 'ev__i' }, ic === 'card' ? h('i', { class: 'cardmark' }) : icon(ic, goal ? 20 : 16)),
+        h('span', { class: 'ev__i' }, mug || (ic === 'card' ? h('i', { class: 'cardmark' }) : icon(ic, goal ? 20 : 16))),
         h('span', { class: 'ev__t' }, h(goal ? 'strong' : 'span', null, ev.auto && ev.outId ? autoLine(ev) : ev.text)),
         goal ? scoreNode(ev.score) : t && clubBadge(t, 20)));
     }
@@ -524,9 +546,10 @@ export default {
         heard = new Set();
         me.pending = ev;
         const whistle = BREAKS.has(ev.type) && ctx.scene.playHighlight(ev);    // a cena apita e senta a torcida
+        if (ev.type === 'halftime') bug?.half(); else if (ev.type === 'fulltime') bug?.end();
         Promise.resolve(whistle).catch(() => {});
         if (HIGHLIGHTS.has(ev.type) && (speed < 4 || ev.type === 'goal')) {
-          if (ev.type !== 'incident') caption(CAPTION[ev.type] || (t ? `Ataque: ${t.name}` : ''), t && t.colors.primary);
+          if (ev.type !== 'incident') caption((ev.incident?.cards && 'O tempo fechou') || CAPTION[ev.type] || (t ? `Ataque: ${t.name}` : ''), t && t.colors.primary);
           else if (!halt(ev)) caption('');
           if (!(await staged(ctx.scene.playHighlight(ev), me, 45000 / speed))) return;
         }
@@ -536,10 +559,12 @@ export default {
           await sleep(1500 / speed);
           if (!(await gate(me))) return;
         }
+        if (ev.type === 'kickoff') kickBug();      // sem a cena, ou em 4×, não houve apito que chamasse o placar
         const counted = me.pending !== ev;
         me.pending = null;
         me.score = [...ev.score];
         addFeed(ev);
+        bug?.red(ev);
         save.write(ctx.state);                       // salva a cada lance: recarregar volta no minuto certo
         if (ev.type === 'goal') {
           caption(`Gol! ${ev.playerName || t.name}`, t.colors.primary, true);
@@ -559,7 +584,7 @@ export default {
         }
         if (ev.type === 'fulltime') {
           const m = ctx.state.match;
-          if (wantScenes() && !(await staged(scene.playCutscene('fulltime', { result: resultFor(m.score, m.isHome), party: party(m) }), me, 20000))) return;
+          if (wantScenes() && !(await staged(scene.playCutscene('fulltime', { result: resultFor(m.score, m.isHome), party: party(m) }), me, ev.incident ? 45000 : 20000))) return;      // com confusão depois do apito, a cena dela vem antes desta
           finishLive();
           break;
         }
@@ -570,6 +595,7 @@ export default {
           continue;
         }
         await sleep(Math.max(320, (ev.type === 'goal' ? 1700 : ev.incident || ev.auto ? 1500 : 650) / speed));
+        if (alive && live === me && me.board.caption.querySelector('.mw-stop')) caption('');      // a bola vai rolar de novo: o aviso de jogo parado sai
       }
     }
 
@@ -579,6 +605,11 @@ export default {
       live.half = 2;
       live.minute = 45;
       paint();
+      kickBug();
+      // a simulação não tem lance de saída no 2º tempo: a cena traz os times de volta do vestiário e põe a bola no meio. O relógio espera; um toque pula
+      const me = live;
+      me.staging = (me.staging || 0) + 1;
+      staged(scene.playHighlight({ type: 'kickoff', kind: null, side: null, minute: 45, text: '' }), me, 9000).catch(() => {}).then(() => { me.staging--; });
     }
 
     function liveSheet(opts) {
@@ -681,13 +712,13 @@ export default {
     }
 
     function closeRound() {
-      const r = sim.finishMatch(ctx.state);
+      const was = tableNow(), r = sim.finishMatch(ctx.state);
       if (!r.ok) { toast(r.reason, 'warn'); audio.ui('error'); return; }
-      openReport(r.report);
+      openReport(r.report, was);
     }
 
     // ---------- relatório ----------
-    function openReport(rep) {
+    function openReport(rep, was) {
       stopSound();
       view = 'report';
       live = null;
@@ -695,11 +726,13 @@ export default {
       ctx.setImmersive(true);
       ctx.commit();
       ctx.setPanel('full');
-      show(reportView(rep));
+      let seq = null; try { seq = roundup(ctx, rep, was); } catch (err) { console.error(err); }      // sem a sequência, vale o relatório de sempre
+      show(reportView(rep, seq));
       toTop();
+      seq?.play(box);
     }
 
-    function reportView(rep) {
+    function reportView(rep, seq) {
       const { week } = rep;
       const [label, cls] = RESULT[rep.result];
       const moved = rep.positionBefore - rep.position;
@@ -709,11 +742,11 @@ export default {
         h('div', { class: 'card stack hero hero--' + cls }, h('strong', { class: 'hero__t' }, label),
           faceoff(team(rep.homeId), team(rep.awayId), scoreNode(rep.score)),
           h('span', { class: 'hero__a muted' }, icon('users', 15), `Público: ${rep.attendance.toLocaleString('pt-BR')}`), skyLine(rep.sky)),
-        h('div', { class: 'card posmove' }, h('span', { class: 'tile', style: { '--tile': '#d79a1e' } }, icon('trophy', 19)), h('span', null, 'Colocação'),
+        seq?.table || h('div', { class: 'card posmove' }, h('span', { class: 'tile', style: { '--tile': '#d79a1e' } }, icon('trophy', 19)), h('span', null, 'Colocação'),
           h('span', { class: 'posmove__v num' }, !first && [h('span', { class: 'muted' }, rep.positionBefore + 'º'), icon('arrow-right', 16)], h('strong', null, rep.position + 'º')),
           !first && h('span', { class: ['pill', moved > 0 ? 'pill--good' : moved < 0 ? 'pill--bad' : ''] }, icon(moved > 0 ? 'arrow-up' : moved < 0 ? 'arrow-down' : 'minus', 13), moved > 0 ? `Subiu ${moved}` : moved < 0 ? `Caiu ${-moved}` : 'Manteve')),
         (rep.lines.length > 0 || rep.sky?.note) && h('div', { class: 'card stack' }, h('strong', null, 'Destaques'), h('ul', { class: 'bullets' }, [...rep.lines, rep.sky?.note].filter(Boolean).map((t) => h('li', null, t)))),
-        vivid('refereeReportCard'),
+        seq?.income, seq?.note, vivid('refereeReportCard'),
       ], [
         matchPressCard(ctx), conferenceCard(ctx),
         h('div', { class: 'card stack' },

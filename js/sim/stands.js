@@ -142,6 +142,11 @@ export function crowdScript(state, rng) {
   const calm = state.world.active.reduce((x, e) => x * (WORLD_EVENTS[e.id]?.calm ?? 1), 1);
   const full = 0.75 + 0.4 * (match.attendance / Math.max(1, match.capacity));
   const heatUp = (stakes.derby ? O.derby : 1) * (stakes.decisive ? O.decisive : 1) * O.division[state.season.division] * full;
+  // Briga: rara em jogo comum; em clássico e em jogo que decide, um a cada cinco, mais ou menos conforme a tensão e a regra da casa.
+  const big = stakes.derby || !!stakes.decisive;
+  const past = memoOf(state).brawls ?? [];
+  const rest = past.includes(state.season.number) ? O.brawlRest[0] : past.includes(state.season.number - 1) ? O.brawlRest[1] : 1;
+  const brawl = (risk) => rest * (big ? Math.min(0.45, O.brawlBig * risk) : O.brawl * heatUp * risk);
   const out = [];
   const add = (kind, side, minute, extra = {}) => out.push({ kind, side, minute, ...extra });
   const homeSide = 'home';
@@ -168,13 +173,13 @@ export function crowdScript(state, rng) {
     }
     for (const kind of ['chant', 'objects']) if (chance(rng, O[kind] * heatUp * risk)) add(`crowd:${kind}`, homeSide, int(rng, 18, 86));
     if (chance(rng, O.invasion * heatUp * risk)) add('crowd:invasion', homeSide, int(rng, 55, 88));
-    if (chance(rng, O.brawl * heatUp * risk * (a.awayFans ? 1 : 0.3))) add('crowd:brawl', homeSide, int(rng, 25, 78));
+    if (chance(rng, brawl(risk) * (a.awayFans ? 1 : 0.3))) add('crowd:brawl', homeSide, int(rng, 25, 78));
   } else {
     // Casa do adversário: a festa e a confusão são deles, e o tribunal também.
     if (chance(rng, O.mosaic * heatUp * O.away)) { a.mosaic = true; add('crowd:mosaic', homeSide, 1); }
     if (chance(rng, O.flares * heatUp * O.away)) { a.flares = true; add('crowd:flares', homeSide, int(rng, 2, 80), { allowed: rules.flares === 'allowed' }); }
     if (chance(rng, O.objects * heatUp * O.away)) add('crowd:objects', homeSide, int(rng, 20, 86));
-    if (a.awayFans && chance(rng, O.brawl * heatUp * heatRisk(s.heat) * calm * (travels(state, match.round) ? 1.2 : 0.8))) add('crowd:brawl', 'away', int(rng, 20, 80));
+    if (a.awayFans && chance(rng, brawl(heatRisk(s.heat) * calm * (travels(state, match.round) ? 1.2 : big ? 1 : 0.8)))) add('crowd:brawl', 'away', int(rng, 20, 80));
   }
   // No máximo duas ocorrências por jogo: ficam as mais marcantes.
   const rank = ['crowd:brawl', 'crowd:invasion', 'crowd:protest', 'crowd:objects', 'crowd:mosaic', 'crowd:flares', 'crowd:chant'];
@@ -201,7 +206,7 @@ const AFTER = {
   'crowd:chant': { mood: 0 },
   'crowd:objects': { mood: -1 },
   'crowd:invasion': { mood: -2, reputation: -1 },
-  'crowd:brawl': { mood: -5, reputation: -2, fans: -0.01 },
+  'crowd:brawl': { mood: -3, reputation: -1, fans: -0.005 },
 };
 
 export function closeStands(state, lines) {
@@ -219,7 +224,16 @@ export function closeStands(state, lines) {
     if (inc.kind === 'crowd:mosaic' || inc.kind === 'crowd:protest' || inc.allowed) continue;
     state.supporters.record.incidents += 1;
     if (inc.kind === 'crowd:flares') state.supporters.record.flares += 1;
-    const c = openCase(state, inc.kind, { where: mine, derby: match.stakes.derby, minute: inc.minute });
+    let repeat = false;
+    if (inc.kind === 'crowd:brawl') {
+      // Reincidência: outra briga nesta temporada ou na anterior.
+      const memo = memoOf(state);
+      const { number } = state.season;
+      repeat = (memo.brawls ?? []).some((n) => n >= number - 1);
+      memo.brawls = [...(memo.brawls ?? []).filter((n) => n >= number - 1), number];
+      lines.push(`Briga na arquibancada parou o jogo por ${Math.max(1, Math.round(inc.stops / 60))} minutos: humor da torcida ${e.mood}; reputação ${e.reputation}.`);
+    }
+    const c = openCase(state, inc.kind, { where: mine, derby: match.stakes.derby, minute: inc.minute, repeat });
     if (!c) continue;
     lines.push(c.text);
     if (inc.kind === 'crowd:brawl' || inc.kind === 'crowd:invasion' || inc.kind === 'crowd:objects') ask(state, 'torcida:responsaveis', { caseId: c.id }, { weeks: 2, urgent: true });

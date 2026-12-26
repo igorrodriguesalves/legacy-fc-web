@@ -367,10 +367,12 @@ export function closeHistory(state, match, _ctx = {}, lines = []) {
   const opening = match.isHome && (match.venueLevel ?? 0) > L.venue;
   if (opening) L.venue = match.venueLevel;
   const derby = !!match.stakes?.derby;
+  const storm = match.incidents?.find((i) => i.kind === 'fight:final');      // confusão geral no apito (fights.js)
   const kinds = {
     title: first.title, promotion: first.up, relegation: first.down,
     'first-win': diff > 0 && !L.done.win,
     opening: opening && L.venue > 0,
+    brawl: !!storm,
     derby: derby && diff > 0,
     comeback: diff > 0 && story.worst > 0,
     rout: diff >= 4,
@@ -387,12 +389,13 @@ export function closeHistory(state, match, _ctx = {}, lines = []) {
     const g = { k: kind, s, r, d: season.division, h: match.isHome ? 1 : 0, o: rival, gf, ga, ...(by ? { by } : {}), ...(by && who.minute ? { m: who.minute } : {}) };
     if (kind === 'comeback') g.x = story.behind;
     if (kind === 'opening') g.x = L.venue;
+    if (kind === 'brawl') g.x = storm.count;
     if (kind === 'title' && first.up) g.up = 1;          // taça e acesso na mesma tarde (divisão com uma vaga só): um jogo, os dois nomes
     if (kind === 'heartbreak' && match.stakes?.decisive) g.big = 1;
     keepGame(L, g);
     // Gol que decide jogo grande pesa na conta do ídolo.
     const hero = diff > 0 && story.winner?.mine ? L.players[story.winner.id] : null;
-    if (hero && ['title', 'promotion', 'derby', 'comeback'].includes(kind)) hero.w[4] += 1;
+    if (hero && (['title', 'promotion', 'derby', 'comeback'].includes(kind) || (kind === 'brawl' && (kinds.derby || kinds.comeback)))) hero.w[4] += 1;
     if (kind !== 'first-win' && kind !== 'title' && kind !== 'promotion' && kind !== 'relegation') extra.push(`Jogo para a memória do clube: ${GAME_KINDS[kind].label.toLowerCase()}, ${scoreText(gf, ga)}.`);
   }
 
@@ -453,7 +456,7 @@ function keepGame(L, g) {
   if (same.length <= LIMITS.games[g.k]) return;
   const age = (x) => x.s * 100 + x.r;
   const margin = (x) => Math.abs(x.gf - x.ga) * 1e6 + x.gf * 1e4;
-  const weight = (x) => (g.k === 'comeback' ? (x.x[1] - x.x[0]) * 1e6 : g.k === 'derby' || g.k === 'rout' ? margin(x) : g.k === 'heartbreak' ? (x.big ? 1e8 : 0) + margin(x) : 0) + age(x);
+  const weight = (x) => (g.k === 'brawl' ? x.x * 1e6 : g.k === 'comeback' ? (x.x[1] - x.x[0]) * 1e6 : g.k === 'derby' || g.k === 'rout' ? margin(x) : g.k === 'heartbreak' ? (x.big ? 1e8 : 0) + margin(x) : 0) + age(x);
   const weakest = same.reduce((a, b) => (weight(b) < weight(a) ? b : a));
   L.games.splice(L.games.indexOf(weakest), 1);
 }
@@ -627,7 +630,7 @@ function flushNotes(state, wants) {
 const gameLine = (state, g) => {
   const set = GAME_LINES[g.k] ?? GAME_LINES.derby;
   const list = g.by ? set.by : set.no;
-  const x = g.k === 'comeback' && Array.isArray(g.x) ? scoreText(g.x[1], g.x[0]) : g.k === 'opening' ? BUILDINGS.stadium.levels[g.x] ?? 'estádio novo' : '';
+  const x = g.k === 'comeback' && Array.isArray(g.x) ? scoreText(g.x[1], g.x[0]) : g.k === 'opening' ? BUILDINGS.stadium.levels[g.x] ?? 'estádio novo' : g.k === 'brawl' ? String(g.x) : '';
   return tidy(fill(list[roll(state, `jogo:${g.s}:${g.r}`, list.length)], {
     t: state.club.name, o: g.o, by: g.by ?? '', m: g.m ? minuteText(g.m) : '', s: scoreText(g.gf, g.ga), x, xm: Array.isArray(g.x) ? scoreText(g.x[0], g.x[1]) : '',
   }));

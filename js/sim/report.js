@@ -7,6 +7,8 @@ import { fatigue, findPlayer, isAvailable, realSquad } from './lineup.js';
 import { tacticFit } from './tactics.js';
 import { masterAlert } from './commercial.js';
 import { cardState, energyBand } from './swaps.js';
+import { suspensions } from './bans.js';
+import { fightRisk } from './fights.js';
 
 export function injuryRisk(state, p) {
   let r = (100 - p.energy) / 100 + (p.age >= 32 ? 0.12 : 0) + (p.sharpness < 45 ? 0.1 : 0);
@@ -87,6 +89,14 @@ export function squadReport(state) {
   if (edge.length) add('oneFromBan', 'info', `${edge.length === 1 ? 'Pendurado' : 'Pendurados'}: ${list(edge)}. Mais um amarelo e ${edge.length === 1 ? 'fica' : 'ficam'} fora.`, edge);
   const out2 = squad.filter((p) => p.suspended > 0 && !starters.includes(p));
   if (out2.length) add('banned', 'info', `${out2.length === 1 ? 'Suspenso' : 'Suspensos'} na próxima rodada: ${list(out2)}.`, out2);
+  const waiting = suspensions(state).filter((x) => x.waiting > 0 && !x.games).map((x) => findPlayer(state, x.playerId));
+  if (waiting.length) add('banned', 'info', `${list(waiting)} ainda ${waiting.length === 1 ? 'cumpre' : 'cumprem'} gancho da confusão, quando os outros voltarem.`, waiting);
+  // Jogo com cara de briga e pavio curto entre os titulares: dá tempo de poupar.
+  const heat = over ? null : fightRisk(state);
+  if (heat?.hotheads.length && (heat.level === 'quente' || heat.level === 'fervendo')) {
+    const wicks = heat.hotheads.map((x) => findPlayer(state, x.playerId));
+    add('hot', 'info', `${heat.text} Banco para ${list(wicks, 2)} evita vermelho.`, wicks);
+  }
   for (const o of state.offers) add('offer', 'info', `Proposta do ${o.fromName} por ${findPlayer(state, o.playerId)?.nick ?? 'um jogador seu'} espera resposta.`, [findPlayer(state, o.playerId)].filter(Boolean));
 
   const chem = chemistry(state);

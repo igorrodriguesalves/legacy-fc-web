@@ -264,13 +264,16 @@ function timeOnPitch(match) {
 
 function updateCards(state, match, p, lines) {
   if (p.suspended > 0) p.suspended -= 1;
+  if (!p.suspended) delete p.suspendedFor;
   const red = match.sim.reds.find((r) => r.id === p.id);
+  if (red?.fight) return;      // expulso por briga: o gancho e a notícia saem de fights.js, em closeWorldWeek
   if (red) p.suspended = red.second ? 1 : 2;
   else if (match.sim.yellows.includes(p.id)) {
     p.yellows += 1;
     if (p.yellows >= LIFE.yellowsToBan) { p.yellows = 0; p.suspended = 1; }
   } else return;
   if (!p.suspended) return;
+  p.suspendedFor = red ? (red.second ? 'segundo amarelo no último jogo' : 'expulsão no último jogo') : 'terceiro cartão amarelo';
   const line = `${p.nick} ${red ? 'foi expulso' : 'levou o terceiro amarelo'} e está fora ${p.suspended === 1 ? 'da próxima rodada' : `das próximas ${p.suspended} rodadas`}.`;
   lines.push(line);
   addNews(state, 'squad', line);

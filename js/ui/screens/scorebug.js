@@ -22,7 +22,7 @@ export function setScorePref(v) {
 /** Quantas vezes a dica "toque no campo" já apareceu; quem tocou uma vez não a vê mais. */
 const hints = { get n() { try { return +localStorage.getItem(KNOWS) || 0; } catch { return 9; } }, set n(v) { try { localStorage.setItem(KNOWS, String(v)); } catch { /* ok */ } } };
 const LEAVE = 300;                                                    // ms da saída (css/polimento.css)
-const STAY = { start: 4600, goal: 6200, half: 5200, end: 6400, peek: 4200, hint: 3400, round: 4600 };      // em 1×
+const STAY = { start: 4600, goal: 6200, half: 5200, end: 6400, red: 5200, peek: 4200, hint: 3400, round: 4600 };      // em 1×
 const HOW = { penalty: 'de pênalti', 'free-kick': 'de falta' };
 const EMPTY = '#scene, .backdrop, #ui, body, html';                    // o que há por baixo da interface: tocar aí é tocar no campo
 
@@ -139,9 +139,18 @@ export function createScorebug(ctx, { root, home, away, isHome, round, pace = ()
     },
     half() { setTag('info', icon('coffee', 15), 'Intervalo'); on('half'); },
     end() { setTag('info', icon('flag', 15), 'Fim de jogo'); on('end'); },
+    /** Expulsão, e a briga que rende mais de uma: quem saiu e o minuto. Nada a fazer se o lance não teve vermelho. */
+    red(ev) {
+      const list = ev.type === 'red' ? [{ side: ev.side, playerName: ev.playerName }] : [], fight = (ev.incident?.cards || []).filter((c) => c.color === 'red');
+      for (const c of fight) if (!list.some((x) => x.playerName === c.playerName)) list.push(c);
+      if (!list.length) return;
+      const names = list.map((c) => c.playerName).filter(Boolean), some = list.length > 2 ? `${list.length} jogadores` : names.join(' e ');
+      setTag('red', h('i', { class: 'gcard gcard--red' }), h('b', null, list.length > 1 ? 'Expulsos' : 'Expulso'), h('strong', null, some), h('span', { class: 'num' }, ev.minute + "'"));
+      on('red');
+    },
     /** Quem chamou foi o jogador: placar e rodada juntos. */
     peek() { if (root.dataset.bug !== 'on') { setTag(''); on('peek'); } showRound(ms('peek')); },
-    toggle() { if (root.dataset.bug === 'on' && why !== 'goal') { off(); hideRound(); } else api.peek(); },
+    toggle() { if (root.dataset.bug === 'on' && why !== 'goal' && why !== 'red') { off(); hideRound(); } else api.peek(); },
     /** Gol em outro jogo que mudou a sua posição: a faixa vem, conta e vai embora. */
     news() { showRound(); },
     /** Quem não aparece não conta: com o placar nos lances, só interessa o gol que mexe com você. */

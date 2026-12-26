@@ -42,12 +42,12 @@ export function recipeOf(P = {}) {
   const nightEl = inside ? (lit ? 68 : 52) : 56, up = sm(0.38, 0.9, night), el = mix(el0, nightEl, up) * RAD, az = AZ0 + (am ? 14 * sm(0.45, 0.05, t) : -10 * sm(0.78, 1, t)) * RAD * (1 - up);
   const dir = [Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)], k = 1 / Math.tan(el);
   const warm = mix3(mix3(hex('#ffdcae'), hex('#fff1d8'), fresh), hex('#ff9f4a'), gold), dayCol = mix3(warm, hex('#e6ebf0'), cloud * 0.8), nightCol = hex(inside && lit ? '#eef3ff' : inside ? '#ffd9a0' : '#b6caff');
-  const dayI = 3.1 * (1 - 0.52 * cloud - 0.12 * rain - 0.2 * fogW * (1 - cloud)) * (1 - 0.16 * gold), nightI = inside ? (lit ? 1.5 : 0.72) : 0.9 * (1 - 0.35 * cloud);
+  const dayI = 3.1 * (1 - 0.52 * cloud - 0.12 * rain - 0.2 * fogW * (1 - cloud)) * (1 - 0.16 * gold), nightI = inside ? (lit ? 1.5 : 0.72) : 1.5 * (1 - 0.25 * cloud);
   const sun = { color: mix3(dayCol, nightCol, sm(0.3, 0.8, night)), intensity: dayI * Math.pow(day, 1.25) + nightI * Math.pow(night, 1.6), position: dir.map((v) => v * DIST), k: [-Math.cos(az) * k, -Math.sin(az) * k], alpha: mix(0.36 * (1 - 0.6 * cloud) * (1 - 0.3 * gold), inside && lit ? 0.22 : 0.16, night) };
   // Luz ambiente: de noite é azulada e clara, nunca um breu (dá para ler a tela no celular, debaixo de sol).
-  const hs = mix3(mix3(mix3(hex('#dcebff'), hex('#c4c9f2'), gold * 0.8), hex('#d0d7dd'), cloud * 0.85), hex(inside && lit ? '#8ea2d8' : inside ? '#7f8fc4' : '#7088cc'), night);
-  const hg = mix3(mix3(hex('#a58a5e'), hex('#8f8a80'), cloud * 0.6), hex(inside && lit ? '#4c6a4e' : '#2c3757'), night);
-  const hemi = { sky: hs, ground: hg, intensity: mix(1.85 * (1 + 0.1 * cloud - 0.12 * rain) * (1 - 0.2 * gold), inside ? (lit ? 1.14 : 1.42) : 1.3, night) };
+  const hs = mix3(mix3(mix3(hex('#dcebff'), hex('#c4c9f2'), gold * 0.8), hex('#d0d7dd'), cloud * 0.85), hex(inside && lit ? '#8ea2d8' : inside ? '#7f8fc4' : '#86a0e4'), night);
+  const hg = mix3(mix3(hex('#a58a5e'), hex('#8f8a80'), cloud * 0.6), hex(inside && lit ? '#4c6a4e' : inside ? '#2c3757' : '#46557f'), night);
+  const hemi = { sky: hs, ground: hg, intensity: mix(1.85 * (1 + 0.1 * cloud - 0.12 * rain) * (1 - 0.2 * gold), inside ? (lit ? 1.14 : 1.42) : 2.1, night) };
   const rim = { color: mix3(mix3(hex('#dcd0e6'), hex('#f2b78a'), gold * 0.6), hex('#7f9be0'), night), intensity: mix(0.8 * (1 - 0.3 * cloud), inside && lit ? 1.05 : 0.62, night) };
   const lamps = Math.max(sm(0.22, 0.6, night), 0.55 * storm * day, 0.3 * sm(0.75, 1, cloud) * rain * day);      // refletor e poste acendem no lusco-fusco e em tarde de temporal
   return {

@@ -218,8 +218,12 @@ export const COURT_RULES = {
   'crowd:chant': { case: 0.7, fine: 1.2, label: 'Canto ofensivo contra a arbitragem' },
   'crowd:objects': { case: 0.9, fine: 1.8, sector: [0.35, 1, 1], closed: [0.18, 1, 1], label: 'Objetos atirados no gramado' },
   'crowd:invasion': { case: 1, fine: 2.4, sector: [0.4, 1, 2], closed: [0.5, 1, 1], label: 'Invasão de campo' },
-  'crowd:brawl': { case: 1, fine: 3.2, sector: [0.6, 1, 2], closed: [0.75, 1, 2], away: [0.7, 1, 3], label: 'Briga na arquibancada' },
+  // Primeira briga: quase sempre só multa. Reincidente (outra nesta temporada ou na anterior) pega a pena pesada, em `again`.
+  'crowd:brawl': { case: 1, fine: 3.2, sector: [0.25, 1, 1], away: [0.25, 1, 1], again: { sector: [0.6, 1, 2], closed: [0.6, 1, 2], away: [0.7, 1, 3] }, label: 'Briga na arquibancada' },
   coach: { case: 1, fine: 1.3, touchline: [0.65, 1, 2], label: 'Declaração contra a arbitragem' },
+  // Briga em campo (fights.js): multa ao clube e, no julgamento, jogo a mais para quem brigou (VERDICT, em fight-data.js).
+  'fight:players': { case: 0.7, fine: 0.7, label: 'Briga entre jogadores' },
+  'fight:final': { case: 1, fine: 2.2, label: 'Confusão geral depois do apito' },
 };
 export const COURT_ODDS = {
   acquit: 0.12, named: 0.28,             // absolvição; entregar os responsáveis soma
@@ -237,6 +241,8 @@ export const CLOSED_EDGE = 0.5;
 // Chance por jogo em casa, com organizada comum, sem clássico nem decisão.
 export const CROWD_ODDS = {
   mosaic: 0.045, flares: 0.07, objects: 0.016, chant: 0.013, invasion: 0.007, brawl: 0.013,
+  brawlRest: [0.2, 0.5],                  // policiamento dobrado: o que sobra da chance se já teve briga nesta temporada, e na anterior
+  brawlBig: 0.2,                          // briga em clássico ou jogo que decide: um a cada cinco, com a organizada comum (o dono quer ver isso de vez em quando)
   derby: 1.7, decisive: 1.35, division: [0.8, 0.9, 1, 1.05, 1.1, 1.15],
   away: 0.4,                              // festa e confusão da torcida do rival, na casa dele
 };

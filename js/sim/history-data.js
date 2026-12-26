@@ -11,7 +11,7 @@ export const LIMITS = {
   notes: 14,          // recados de quem conheceu o pai
   retired: 5,         // camisas aposentadas
   casts: 5,           // temporadas encerradas que guardam o álbum de figurinhas (quem entrou em campo); as mais antigas ficam só com a linha
-  games: { title: 8, promotion: 6, relegation: 4, 'first-win': 1, opening: 6, derby: 4, comeback: 4, rout: 3, heartbreak: 3 },
+  games: { title: 8, promotion: 6, relegation: 4, 'first-win': 1, opening: 6, brawl: 3, derby: 4, comeback: 4, rout: 3, heartbreak: 3 },
 };
 
 // Ídolo: pontos de casa. Nada disto mexe em força, moral ou dinheiro: é só o tamanho do nome na arquibancada.
@@ -387,12 +387,13 @@ export const GAME_KINDS = {
   relegation: { label: 'O jogo da queda', icon: 'trending-down', color: '#c8372d' },
   'first-win': { label: 'A primeira vitória', icon: 'flag', color: '#12989a' },
   opening: { label: 'Casa nova', icon: 'stadium', color: '#2f78dc' },
+  brawl: { label: 'O jogo da confusão', icon: 'octagon-alert', color: '#b5402f' },      // confusão geral no apito final; x: quantos vermelhos
   derby: { label: 'Clássico vencido', icon: 'swords', color: '#7a5bea' },
   comeback: { label: 'A virada', icon: 'rotate-ccw', color: '#e2562f' },
   rout: { label: 'A goleada', icon: 'flame', color: '#e08a12' },
   heartbreak: { label: 'A derrota doída', icon: 'heart-crack', color: '#8a5a6a' },
 };
-export const GAME_RANK = ['title', 'promotion', 'relegation', 'first-win', 'opening', 'derby', 'comeback', 'rout', 'heartbreak'];
+export const GAME_RANK = ['title', 'promotion', 'relegation', 'first-win', 'opening', 'brawl', 'derby', 'comeback', 'rout', 'heartbreak'];
 export const GAME_LINES = {
   title: {
     by: ['Dia de taça: {by} marcou o gol do título.', '{by} decidiu, e o {t} deu a volta olímpica.', 'O gol que valeu a taça foi de {by}.'],
@@ -413,6 +414,10 @@ export const GAME_LINES = {
   opening: {
     by: ['Casa nova: {x}. O gol que inaugurou a obra foi de {by}.', 'Portões abertos pela primeira vez: {x}. {by} decidiu.'],
     no: ['Casa nova: {x}, de portões abertos pela primeira vez.', 'O primeiro jogo depois da obra: {x}.'],
+  },
+  brawl: {
+    by: ['Terminou {s}, gol de {by}, e ninguém lembra: depois do apito foram {x} expulsos.', '{by} decidiu, e o assunto foi a briga: {x} vermelhos depois do apito.'],
+    no: ['O jogo acabou e a briga começou: {x} vermelhos depois do apito.', 'Até o gandula correu. Foram {x} expulsos com o jogo já encerrado.', 'Terminou {s}. A súmula, com {x} vermelhos, demorou mais que o segundo tempo.'],
   },
   derby: {
     by: ['{by} decidiu o clássico, e a cidade passou a semana de camisa.', 'Clássico com gol de {by}. O rival não quis dar entrevista.', 'O clássico foi do {t}, e {by} resolveu.'],

@@ -64,7 +64,7 @@ export const TRAILS = [
     when: (c) => c.state.stats.played === 0 && !!c.state.match,
     steps: [
       { at: '[data-act="pause"]', until: paused, patient: true, title: 'Primeiro, pare o relógio', text: 'Toque na pausa. O jogo espera você pensar.' },
-      { at: ['.board__main', '.board'], title: 'Placar e tempo', text: 'A linha embaixo mostra quanto falta. No painel ficam as finalizações, a posse e os lances.', patient: true },
+      { at: ['.livehead:not([hidden])', '.board__main', '.board'], title: 'Placar e tempo', text: 'A linha embaixo mostra quanto falta. No campo, o placar entra no gol, no começo e no fim: toque no gramado quando quiser conferir.', patient: true },
       { at: ['[data-act="scenes"]', '.viewbar'], patient: true, title: 'A câmera acompanha', text: 'O jogo corre visto de cima, fecha quando o ataque chega e desce ao gramado na bola parada e na defesa decisiva. Nas cenas, toque para pular. Este botão desliga todas.' },
       { at: '[data-act="sub"]', tap: true, title: 'Vamos treinar uma troca', text: (c) => `Você tem ${c.state.match?.subsLeft ?? 5} trocas. Toque em Trocar. Se não quiser mexer agora, pule.`, skip: (c) => !c.state.match?.subsLeft, patient: true },
       { at: [T('sai'), '.swap[data-step="out"] .swap__p--out .campo', '.swap__p--out'], sheet: true, until: (c, b) => c.state.match?.subsLeft < b.subs || !document.querySelector('.sheet-layer:not(.is-closing)') || !!document.querySelector('.swap[data-step="in"]'), title: 'Quem sai?', text: 'Escolha o mais cansado: barra de energia curta. Toque nele.' },

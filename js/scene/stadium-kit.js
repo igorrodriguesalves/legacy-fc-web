@@ -192,7 +192,7 @@ export function hillSpots(b, f, name, rows, n, spots, o = {}) { const { v0 = 0.0
 
 // ---- Placar eletrônico: 'lamp' (lâmpadas âmbar) ou 'led' (telão). Pode ter mais de uma face com a mesma imagem.
 export class Screen {
-  constructor(kind, look, hex) { this.kind = kind; this.look = look; this.hex = hex; this.cv = document.createElement('canvas'); this.cv.width = 256; this.cv.height = 96; this.tex = new THREE.CanvasTexture(this.cv); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 4; this.mat = new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: false }); this.faces = []; }
+  constructor(kind, look, hex) { this.kind = kind; this.look = look; this.hex = hex; this.cv = document.createElement('canvas'); this.cv.width = 768; this.cv.height = 288; this.cv.getContext('2d').scale(3, 3); this.tex = new THREE.CanvasTexture(this.cv); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8; this.mat = new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: false }); this.faces = []; }
   /** Moldura com o painel; (x, y, z) é o meio da base, `tilt` inclina para baixo. */
   panel(b, ads, x, y, z, ry, w, h, tilt = 0, frame = INK, trim = STEEL) { b.push(x, y, z, ry, tilt); ads.frame(b, w, h); b.box(0, -0.16, -0.24, w + 0.44, h + 0.36, 0.4, frame, { r: 0 }); b.box(0, h + 0.2, -0.14, w + 0.6, 0.18, 0.62, trim, { r: 0 }); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), this.mat); m.position.set(0, h / 2, 0.02).applyMatrix4(b.m); m.quaternion.setFromRotationMatrix(b.m); b.pop(); this.faces.push(m); return m; }
   /** Grito de gol no painel por `s` segundos do relógio da cena; depois volta o placar mais novo. */

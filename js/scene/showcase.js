@@ -17,12 +17,12 @@ const hex = (c) => `#${new THREE.Color(...solid(c)).getHexString()}`;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 /** Onde cada marca de camisa fica no corpo: rumo da câmera, centro e meia-medida da moldura, e quanto do corpo entra no quadro. O ator olha para +z (as costas, para a câmera). */
-const BODY = {
-  master: { yaw: 0.16, y: 1.33, w: 0.27, h: 0.13, show: [0.95, 1.95], back: false },
-  kit: { yaw: 0.1, y: 1.5, x: -0.12, w: 0.1, h: 0.07, show: [1.12, 1.92], back: false },
-  back: { yaw: 0.14, y: 1.18, w: 0.27, h: 0.11, show: [0.9, 1.95], back: true },
-  sleeve: { yaw: 1.12, y: 1.42, x: 0.27, w: 0.15, h: 0.12, show: [1.0, 1.95], back: false },
-  shorts: { yaw: 0.2, y: 0.82, x: 0.12, w: 0.14, h: 0.11, show: [0.42, 1.5], back: false },
+const BODY = {      // alturas e larguras das marcas: as do desenho da roupa (actors-look-mat.js: tronco, mangas, calcao)
+  master: { yaw: 0.16, y: 1.268, w: 0.185, h: 0.05, show: [1.0, 1.95], half: 0.44 },
+  kit: { yaw: 0.04, y: 1.362, x: -0.082, w: 0.05, h: 0.026, show: [1.12, 1.62], half: 0.27 },
+  back: { yaw: 0.12, y: 1.09, w: 0.155, h: 0.052, show: [0.92, 1.72], half: 0.4, back: true },
+  sleeve: { yaw: 1.3, y: 1.33, x: 0.2, w: 0.09, h: 0.04, show: [1.05, 1.7], half: 0.3 },
+  shorts: { yaw: 0.12, y: 0.645, x: 0.115, w: 0.08, h: 0.034, show: [0.42, 0.98], half: 0.3 },
 };
 
 export function createShowcase({ world, rig, reduced = false, time, getStadium, getState, wake, quiet = () => {}, resume = () => {} }) {
@@ -94,15 +94,15 @@ export function createShowcase({ world, rig, reduced = false, time, getStadium, 
     }
     if (slot === 'naming') { const f = best(faces((k) => k === 'venue'), () => 2.5); return f && { ...f, slot, pad: 0.12, tilt: 0.2, swing: 0.24, minD: 20, fill: 0.66 }; }
     if (slot === 'screen') { const f = best(faces((k) => k === 'screen'), (q) => q.w * 0.12); return f && { ...f, slot, pad: 0.1, tilt: 0.12, swing: 0.2, minD: 20, fill: 0.6, below: f.w * 0.36 }; }
-    if (slot === 'training') { const m = world.getObjectByName('marca-ct'); if (!m) return null; m.updateWorldMatrix(true, false); const P = m.geometry.attributes.position, U = m.geometry.attributes.uv, k = [0, 1, 2, 5]; const f = rect(k.map((j) => V(P.getX(j), P.getY(j), P.getZ(j)).applyMatrix4(m.matrixWorld)), k.flatMap((j) => [U.getX(j), U.getY(j)]), { map: m.material.map }); return { ...f, slot, pad: 0.12, tilt: 0.24, swing: 0.3, minD: 14, fill: 0.6, below: 2 }; }
+    if (slot === 'training') { const m = world.getObjectByName('marca-ct'); if (!m) return null; m.updateWorldMatrix(true, false); const P = m.geometry.attributes.position, U = m.geometry.attributes.uv, k = [0, 1, 2, 5]; const f = rect(k.map((j) => V(P.getX(j), P.getY(j), P.getZ(j)).applyMatrix4(m.matrixWorld)), k.flatMap((j) => [U.getX(j), U.getY(j)]), { map: m.material.map }); return { ...f, slot, pad: 0.12, tilt: 0.3, swing: -0.34, minD: 14, fill: 0.6, below: 1.4 }; }
     if (SHIRT.includes(slot)) return body(slot);
     return null;
   }
   /** O jogador que veste a marca: fica de pé no gramado, perto da linha do meio, com a camisa de jogo. */
   function body(slot) {
-    if (!cast) return null; const B = BODY[slot], x = STADIUM.x - 1.6, z = STADIUM.z - 2.4, y0 = 0.1, r = V(Math.cos(B.yaw), 0, -Math.sin(B.yaw)), n = V(Math.sin(B.yaw), 0, Math.cos(B.yaw)), c = V(x, y0 + B.y, z).addScaledVector(r, 0).add(V(B.x || 0, 0, 0)).addScaledVector(n, 0.24), u = V(0, 1, 0), at = (i, j) => c.clone().addScaledVector(r, i * B.w).addScaledVector(u, j * B.h);
+    if (!cast) return null; const B = BODY[slot], x = STADIUM.x - 1.6, z = STADIUM.z - 2.4, y0 = 0.1, r = V(Math.cos(B.yaw), 0, -Math.sin(B.yaw)), n = V(Math.sin(B.yaw), 0, Math.cos(B.yaw)), c = V(x, y0 + B.y, z).addScaledVector(r, 0).add(V(B.x || 0, 0, 0)).addScaledVector(n, 0.2), u = V(0, 1, 0), at = (i, j) => c.clone().addScaledVector(r, i * B.w).addScaledVector(u, j * B.h);
     const f = rect([at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)], [0, 0, 0, 0, 0, 0, 0, 0], { slot, map: null }), F = (i, y) => V(x, y0 + y, z).addScaledVector(r, i);
-    return { ...f, body: B, at: [x, z], pad: 0.02, tilt: 0.05, yaw: B.yaw, minD: 5.4, fill: 0.9, points: [F(-0.55, B.show[0]), F(0.55, B.show[0]), F(0.55, B.show[1]), F(-0.55, B.show[1])], thin: 0.4 };
+    return { ...f, body: B, at: [x, z], pad: 0.02, tilt: 0.05, yaw: B.yaw, minD: 1, fill: 0.9, points: [F(-B.half, B.show[0]), F(B.half, B.show[0]), F(B.half, B.show[1]), F(-B.half, B.show[1])], thin: 0.4 };
   }
   async function dress() {
     if (!cast) { const { Actors } = await import('./actors.js'); if (dead) return; cast = new Actors({ count: 1, height: 1.9, time, reducedMotion: reduced }); cast.group.position.set(STADIUM.x, 0.1, STADIUM.z); cast.group.visible = false; world.add(cast.group); }
@@ -111,7 +111,7 @@ export function createShowcase({ world, rig, reduced = false, time, getStadium, 
   function model(s) { const L = (s?.squad || []).filter((p) => p && p.pos !== 'GK' && p.pos !== 'GOL'), cap = L.find((p) => p.id === s.lineup?.captainId); return cap || [...L].sort((a, b) => (b.ovr || 0) - (a.ovr || 0))[0] || (s?.squad || [])[0] || null; }
   function wear(br) {
     const s = getState(), p = model(s), c = s.club.colors, c1 = hex(c.primary), c2 = hex(c.secondary), shorts = Math.abs(luma(c1) - luma(c2)) < 0.06 ? '#f4f4ef' : c2;
-    cast.setLook(0, { outfit: 'kit', shirt: c1, shorts, socks: c1, trim: c2, id: String(p?.id ?? 'vitrine'), name: p?.nick || p?.name || '', captain: !!p && p.id === s.lineup?.captainId, number: p ? numberOf(s, p.id) || 10 : 10, ...shirtMarks(br?.shirts?.home, c1, shorts) });
+    cast.setLook(0, { outfit: 'kit', ...(spot?.slot === 'sleeve' ? { longSleeve: false, collar: 0 } : {}), shirt: c1, shorts, socks: c1, trim: c2, id: String(p?.id ?? 'vitrine'), name: p?.nick || p?.name || '', captain: !!p && p.id === s.lineup?.captainId && spot?.slot !== 'sleeve', number: p ? numberOf(s, p.id) || 10 : 10, ...shirtMarks(br?.shirts?.home, c1, shorts) });
   }
   async function brandCT() { if (!vest) { const { CtBrand } = await import('./life-brand.js'); if (!dead) vest = new CtBrand(); } }
 
@@ -154,11 +154,12 @@ export function createShowcase({ world, rig, reduced = false, time, getStadium, 
   function whole() { const P = PLOTS.stadium, h = Math.max(3, getStadium()?.height || 4), q = []; for (const x of [-1, 1]) for (const z of [-1, 1]) for (const y of [0, h * 0.92]) q.push(V(P.x + x * P.w * 0.5, y, P.z + z * P.d * 0.5)); return fit(q, { ...WIDE, fill: 0.99, tall: 0.94, minD: 60 }); }
   function closeUp() {
     if (!spot) return wide; const L = Math.atan2(spot.n.x, spot.n.z), s = Math.sign((spot.c.x - STADIUM.x) * spot.r.x + (spot.c.z - STADIUM.z) * spot.r.z) || -1, yaw = spot.yaw ?? L - s * (spot.swing ?? 0.26), pts = spot.points || (spot.below ? [...spot.corners, ...spot.corners.slice(0, 2).map((p) => p.clone().addScaledVector(spot.u, -spot.below))] : spot.corners);
+    if (spot.body) { const p = fit(pts, { yaw, pitch: spot.tilt, fov: 24, fill: spot.fill, tall: 0.92, minD: 0.5 }), D = 5.8; return { ...p, d: D, fov: Math.atan(Math.tan(Math.PI / 15) * p.d / D) * 360 / Math.PI }; }   // teleobjetiva: a câmera não chega a menos de 4 m, então quem fecha é a lente
     return fit(pts, { yaw, pitch: spot.tilt ?? 0.2, fov: spot.body ? 24 : 30, fill: spot.fill || 0.78, tall: spot.body ? 0.92 : 0.6, minD: spot.minD });
   }
   /** Do plano geral ao lugar: a distância cai em escala e a câmera só baixa no fim, por dentro do estádio, para não atravessar a arquibancada. */
   function dive(a, b, k) {
-    const s = ease(k), low = step(0.6, 1, s), o = {}; for (const n of ['x', 'y', 'z', 'ox', 'oy']) o[n] = mix(a[n], b[n], s); o.d = a.d * (b.d / a.d) ** s; o.yaw = mix(a.yaw, turn(a.yaw, b.yaw), s); o.pitch = mix(a.pitch, b.pitch, low); o.fov = mix(a.fov, b.fov, low); return o;
+    const s = ease(k), low = step(0.74, 1, s), o = {}; for (const n of ['x', 'y', 'z', 'ox', 'oy']) o[n] = mix(a[n], b[n], s); o.d = a.d * (b.d / a.d) ** s; o.yaw = mix(a.yaw, turn(a.yaw, b.yaw), s); o.pitch = mix(a.pitch, b.pitch, low); o.fov = mix(a.fov, b.fov, low); return o;
   }
   const glide = (a, b, k) => { const s = ease(k), o = {}; for (const n of KEYS) o[n] = mix(a[n], n === 'yaw' ? turn(a.yaw, b.yaw) : b[n], s); return o; };
   const read = () => Object.fromEntries(KEYS.map((n) => [n, rig.cur[n]]));
@@ -179,7 +180,7 @@ export function createShowcase({ world, rig, reduced = false, time, getStadium, 
   // ---- Um quadro
   const p3 = V(), box = (P) => { let x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (const q of P) { p3.copy(q).project(rig.camera); x0 = Math.min(x0, p3.x); x1 = Math.max(x1, p3.x); y0 = Math.min(y0, p3.y); y1 = Math.max(y1, p3.y); } return [(x0 + x1) / 4 + 0.5, (y0 + y1) / 4 + 0.5, (x1 - x0) / 4, (y1 - y0) / 4]; };
   function update(dt) {
-    if (!on) return; dt = Math.min(0.1, Math.max(0, dt));
+    if (!on) return; dt = Math.min(0.25, Math.max(0, dt));
     if (phase === 'leave') {
       t += dt; if (rig.mode === 'free' && from.mode !== 'free') { off(); return; } const to = Object.fromEntries(KEYS.map((n) => [n, rig.des[n]])), k = cl(t / LEAVE), q = inside(from) ? dive(to, from, 1 - k) : glide(from, to, k); for (const n of KEYS) rig.cur[n] = q[n]; rig.moving = 0.3; lit = Math.max(0, lit - dt * 4); if (k >= 1) { off(); return; }
     } else if (phase === 'fly') {
@@ -192,14 +193,17 @@ export function createShowcase({ world, rig, reduced = false, time, getStadium, 
     if (cast?.group.visible) cast.update(reduced ? 0.001 : dt);
     if (sweep >= 0) { sweep += dt / 0.7; if (sweep > 1.4) sweep = -1; rig.moving = Math.max(rig.moving, 0.1); } if (signed >= 0) { signed += dt; rig.moving = Math.max(rig.moving, 0.1); if (signed > SIGN) signed = -1; }
     if (tone < (won ? 1 : 0)) tone = Math.min(1, tone + dt * 6);
+    if (phase !== 'leave') clear(!!spot && spot.slot !== 'training' && spot.slot !== 'naming' && (phase === 'hold' || total() - t < 0.55));
     const pulse = reduced ? 0.6 : 0.5 - 0.5 * Math.cos(clock * 2.4), burst = signed >= 0 ? Math.exp(-signed * 2.6) : 0, U = frame.material.uniforms; rig.apply(0);
-    U.uA.value = lit * (phase === 'fly' ? 0.7 : 1); U.uP.value = Math.max(pulse, burst); frame.visible = lit > 0.01 && !!spot; glow.visible = !!spot?.map && (lit > 0.01) && phase !== 'leave'; glow.material.uniforms.uG.value = lit * ((spot?.led ? 0.04 : 0.1) + 0.06 * pulse + tone * (spot?.led ? 0.12 : 0.2) + burst * 0.75); glow.material.uniforms.uS.value = sweep >= 0 ? sweep * 1.3 - 0.15 : -9;
-    floor.visible = !!spot?.floor && tone > 0 && lit > 0.01; floor.material.uniforms.uA.value = lit * tone * (0.2 + burst * 0.7); const W = veil.material.uniforms; W.uK.value = lit * (0.5 - burst * 0.2); W.uF.value = signed >= 0 && !reduced ? 0.42 * Math.max(0, 1 - signed / 0.3) ** 2 : 0; veil.visible = W.uK.value > 0.004 || W.uF.value > 0;
+    U.uA.value = lit * (phase === 'fly' ? 0.7 : 1); U.uP.value = Math.max(pulse, burst); frame.visible = lit > 0.01 && !!spot; glow.visible = !!spot?.map && (lit > 0.01) && phase !== 'leave'; glow.material.uniforms.uG.value = lit * ((spot?.led ? 0.04 : 0.1) * (side === 'next' || won ? 1 : 0) + (side === 'next' || won ? 0.06 : 0) * pulse + tone * (spot?.led ? 0.12 : 0.2) + burst * 0.75); glow.material.uniforms.uS.value = sweep >= 0 ? sweep * 1.3 - 0.15 : -9;
+    floor.visible = !!spot?.floor && tone > 0 && lit > 0.01; floor.material.uniforms.uA.value = lit * tone * (0.2 + burst * 0.7); const W = veil.material.uniforms; W.uK.value = lit * (0.42 - burst * 0.2); W.uF.value = signed >= 0 && !reduced ? 0.42 * Math.max(0, 1 - signed / 0.3) ** 2 : 0; veil.visible = W.uK.value > 0.004 || W.uF.value > 0;
     if (veil.visible && spot) { rig.camera.updateMatrixWorld(); const [x, y, w, h] = box(spot.points || spot.corners); W.uC.value.set(x, y); W.uR.value.set(Math.max(w * 1.25, 0.1), Math.max(h * (spot.body ? 1.1 : 1.9), 0.12 * rig.w / rig.h)); }
   }
   let keyed = null, won = false; const unease = (v) => { let a = 0, b = 1; for (let i = 0; i < 12; i++) { const m = (a + b) / 2; if (m * m * (3 - 2 * m) < v) a = m; else b = m; } return (a + b) / 2; };   // o shader já suaviza a passagem: aqui desfaz, para o deslize ser o nosso
 
-  function strip() { const m = world.getObjectByName('marca-ct'); if (m?.userData.own) { m.material = m.userData.own; delete m.userData.own; } if (cast) cast.group.visible = false; const L = world.getObjectByName('cotidiano'); if (L && ground) L.visible = true; ground = null; freeLed(); }
+  function strip() { const m = world.getObjectByName('marca-ct'); if (m?.userData.own) { m.material = m.userData.own; delete m.userData.own; } if (cast) cast.group.visible = false; clear(false); freeLed(); }
+  /** Gente do dia a dia (jardineiro, treino no campo) sai do quadro no fim do mergulho, para ninguém passar na frente da marca. No CT e na fachada ela é o cenário e fica. */
+  function clear(v) { if (!v && !ground) return; ground = v; const L = world.getObjectByName('cotidiano'); if (L) L.visible = !v; }
   function off() { on = false; phase = 'off'; kit.visible = false; lit = tone = 0; signed = sweep = -1; spot = null; for (const n of KEYS) if (from?.mode !== 'free' || n !== 'd') rig.cur[n] = rig.des[n]; rig.enabled = true; const f = gone; gone = null; f?.(); wake(); }
   let gone = null, kept = null;
 
@@ -214,7 +218,7 @@ export function createShowcase({ world, rig, reduced = false, time, getStadium, 
       await this.prepare(o.slot); if (dead) return { found: false, arrived: Promise.resolve() }; const first = !on || phase === 'leave';
       if (!on) { quiet(); kept = { mode: rig.mode, box: rig.box, des: { ...rig.des } }; on = true; kit.visible = true; } else if (phase === 'leave') { const f = gone; gone = null; f?.(); } rig.mode = 'show'; rig.enabled = false; rig.vel.x = rig.vel.z = 0; strip(); arrive?.(); arrive = null;
       won = !!o.won; tone = won ? 1 : 0; signed = sweep = -1; looks = { now: brandingOf(o.now, 'club'), next: o.next ? brandingOf(o.next, 'club') : null }; side = o.side === 'now' || !looks.next ? 'now' : 'next'; shown = ''; spot = locate(o.slot, o.index | 0);
-      if (spot?.body) { ground = true; const L = world.getObjectByName('cotidiano'); if (L) L.visible = (getState()?.buildings?.pitch?.level | 0) > 0; const b = spot.body, [x, z] = spot.at; cast.group.visible = true; cast.setActive(0, true); cast.place(0, x - STADIUM.x, z - STADIUM.z, b.back ? Math.PI : 0); cast.setStance(0, 'lineup'); }
+      if (spot?.body) { const b = spot.body, [x, z] = spot.at; cast.group.visible = true; cast.setActive(0, true); cast.place(0, x - STADIUM.x, z - STADIUM.z, b.back ? Math.PI : 0); cast.setStance(0, b.back || spot.slot === 'sleeve' ? 'play' : 'lineup'); /* perfilado põe as mãos para trás e cobriria as costas e a manga */ }
       phase = 'fly'; if (spot) { getStadium().setSponsors(looks[side]); apply(side, true); keyed = ads()?.key; seat(); } plan(first); const found = !!spot, arrived = phase === 'fly' ? new Promise((res) => { arrive = res; }) : Promise.resolve(); wake(); return { found, arrived };
     },
     /** 'now' (como está) ou 'next' (como fica). */
@@ -227,7 +231,7 @@ export function createShowcase({ world, rig, reduced = false, time, getStadium, 
     sign(now) { if (!on || phase === 'leave') return; if (phase === 'fly') this.skip(); looks = { now: brandingOf(now, 'club'), next: null }; side = 'now'; won = true; signed = 0; if (!reduced) sweep = 0; apply('now', true); keyed = ads()?.key; if (spot?.body && !reduced) try { cast.act(0, spot.body.back ? 'clap' : 'kiss-badge'); } catch { /* sem o gesto, fica parado */ } wake(); },
     /** Devolve a câmera para onde estava. Resolve quando ela chega. */
     close({ instant = false } = {}) {
-      if (!on) return Promise.resolve(); if (phase === 'leave') return new Promise((r) => { const f = gone; gone = () => { f?.(); r(); }; }); strip(); arrive?.(); arrive = null; from = { ...read(), mode: kept?.mode }; rig.mode = kept?.mode || 'all'; if (kept?.box) rig.box = kept.box; getStadium()?.setSponsors(brandingOf(getState(), 'club')); if (rig.mode === 'free' && kept) Object.assign(rig.des, kept.des); else rig.des.y = 0; rig.des.fov = WIDE.fov; rig.relayout(); resume(); rig.enabled = true; frame.visible = glow.visible = floor.visible = false;
+      if (!on) return Promise.resolve(); if (phase === 'leave' && instant) { off(); return Promise.resolve(); } if (phase === 'leave') return new Promise((r) => { const f = gone; gone = () => { f?.(); r(); }; }); strip(); arrive?.(); arrive = null; from = { ...read(), mode: kept?.mode }; rig.mode = kept?.mode || 'all'; if (kept?.box) rig.box = kept.box; getStadium()?.setSponsors(brandingOf(getState(), 'club')); if (rig.mode === 'free' && kept) Object.assign(rig.des, kept.des); else rig.des.y = 0; rig.des.fov = WIDE.fov; rig.relayout(); resume(); rig.enabled = true; frame.visible = glow.visible = floor.visible = false;
       phase = 'leave'; t = 0; const p = new Promise((r) => { gone = r; }); if (instant || reduced) { t = 1e9; off(); } wake(); return p;
     },
     update,

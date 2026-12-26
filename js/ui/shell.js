@@ -218,7 +218,7 @@ export function createShell({ ui, sim, scene, save, onNewGame, onImport }) {
   }
 
   async function go(id) {
-    const my = ++token;
+    const my = ++token, at = (x) => TABS.findIndex((t) => t.id === x), dir = current ? Math.sign(at(id) - at(current.id)) : 0;      // para que lado se tocou: a tela entra de lá
     leave();
     setImmersive(false);
     current = { id, view: null };
@@ -242,6 +242,7 @@ export function createShell({ ui, sim, scene, save, onNewGame, onImport }) {
     setScreen(id);
     layout();
     scroller.scrollTop = 0;
+    root.dataset.dir = dir;
     root.classList.remove('is-in');
     void root.offsetWidth; // reinicia a entrada
     root.classList.add('is-in');

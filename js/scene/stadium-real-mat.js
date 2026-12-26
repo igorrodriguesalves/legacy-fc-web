@@ -34,7 +34,7 @@ const MAIN = `
   }
   // Cor da cadeira: a do bloco, com um pingo de desbotado; as letras da sigla vêm do mapa de bits.
   vec3 paint=base; float row=vK.z+(done>.5?id.y:floor(v0));
-  if(kind==3){ vec2 g=vec2((vWs.x-uWordR.x)/uWordR.y,(uWordR.z-row)/uWordR.w); if(g.x>0.&&g.x<1.&&g.y>0.&&g.y<1.&&texture2D(uWord,vec2(g.x,1.-g.y)).r>.5) paint=vC2; }
+  if(kind==3){ vec2 g=vec2((vWs.x-uWordR.x)/uWordR.y,(uWordR.z-row-.5)/uWordR.w); if(g.x>0.&&g.x<1.&&g.y>0.&&g.y<1.&&texture2D(uWord,vec2(g.x,1.-g.y)).r>.5) paint=vC2; }
   if(chair&&(length(hit-base)<1e-4)) hit=paint*(.9+.2*lh(id+vK.zw)); if(kind==2) hit*=.94+.1*lh(floor(vec2(vWs.x*.4+vWs.z*.7,v0)));
   if(done<.5){ hit=chair?paint:base; ao=.7; }
   // De longe a fileira é menor que um pixel: vira a média.

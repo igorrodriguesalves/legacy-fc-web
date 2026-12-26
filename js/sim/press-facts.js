@@ -6,6 +6,7 @@ import { divisionInfo, divisionText, leagueTable, nextFixture, recentForm, teamB
 import { findPlayer, realSquad } from './lineup.js';
 import { teamNow } from './rivals.js';
 import { stakesOf } from './world-core.js';
+import { matchCards } from './bans.js';
 import { cap, captainOf, force, grade, inWords, listText, low, memoOf, mine, plain, stream } from './press-core.js';
 
 // Sequência atual: quantos jogos seguidos cumprem a condição, do último para trás.
@@ -147,11 +148,15 @@ export function matchFacts(state, { positionBefore = null } = {}) {
   const goals = readGoals(state);
   const stats = match.stats;
   const side = match.isHome ? 'home' : 'away';
-  const reds = match.events.filter((e) => e.type === 'red');
+  // Vermelho da confusão depois do apito não mudou o jogo: conta à parte.
+  const reds = matchCards(state).filter((c) => c.color === 'red' && !c.final);
   const stakes = match.stakes ?? { derby: mine(state).rivalId === rival.id, decisive: null };
   const incidents = match.incidents ?? [];
   const errors = incidents.filter((i) => i.error);
   const crowd = incidents.filter((i) => i.kind.startsWith('crowd:') && i.side === side && !i.allowed).map((i) => i.kind.slice(6));
+  const clash = incidents.find((i) => i.kind.startsWith('fight:') && i.kind !== 'fight:final');
+  const storm = incidents.find((i) => i.kind === 'fight:final');
+  const bully = clash?.cards.find((c) => c.color === 'red' && c.side === side);
   const ours = goals.filter((g) => g.ours);
   const theirs = goals.filter((g) => !g.ours);
   const diff = gf - ga;
@@ -184,8 +189,10 @@ export function matchFacts(state, { positionBefore = null } = {}) {
     hat: many.n >= 3 ? many.name : '', brace: many.n === 2 ? many.name : '', hatN: many.n,
     shots: stats.shots[me], shotsR: stats.shots[1 - me], onTarget: stats.onTarget[me], onTargetR: stats.onTarget[1 - me], posse: `${stats.possession[me]}%`, posseN: stats.possession[me],
     saves: Math.max(0, stats.onTarget[1 - me] - ga), goleiro: goalkeeper?.nick ?? 'o goleiro',
-    reds: reds.filter((e) => e.side === side).map((e) => e.playerName), redsR: reds.filter((e) => e.side !== side).length,
-    expulso: reds.find((e) => e.side === side)?.playerName ?? '', perdeu: missed?.playerName ?? '', perdeuId: missed?.playerId ?? null,
+    reds: reds.filter((e) => e.side === side).map((e) => e.name), redsR: reds.filter((e) => e.side !== side).length,
+    fight: !!clash, brigao: bully?.playerName ?? '', brigaoId: bully?.playerId ?? null, brigaoR: clash?.duo.find((d) => d.side !== side)?.playerName ?? '',
+    storm: !!storm, stormBig: !!storm && storm.count >= 8, stormAll: storm?.size === 'all', stormN: storm ? inWords(storm.count) : '', stormMine: storm ? storm.cards.filter((c) => c.side === side).length : 0,
+    expulso: reds.find((e) => e.side === side)?.name ?? '', perdeu: missed?.playerName ?? '', perdeuId: missed?.playerId ?? null,
     machucado: match.sim.injured.map((id) => findPlayer(state, id)?.nick).filter(Boolean)[0] ?? '',
     publico: thousands(match.attendance), attendance: match.attendance, fill, full: match.isHome && fill >= 0.96, empty: match.isHome && fill < 0.35 && !match.atmosphere?.closedDoors,
     closed: match.isHome && !!match.atmosphere?.closedDoors, derby: !!stakes.derby, decisive: stakes.decisive ?? null,
@@ -235,7 +242,9 @@ export function gradePlayers(state, f, slant = 0) {
     const scored = f.goals.filter((g) => g.playerId === id).length;
     const chances = match.events.filter((e) => e.playerId === id && e.side === side && (e.type === 'miss' || e.type === 'save') && !e.incident).length;
     const penalty = match.events.some((e) => e.playerId === id && e.side === side && e.type !== 'goal' && String(e.kind).startsWith('penalty'));
-    const red = reds.some((r) => r.id === id);
+    const out = reds.find((r) => r.id === id);
+    const red = !!out && !out.final;
+    const storm = !!out?.final;      // expulso depois do apito: não deixou o time na mão, mas a nota sente
     const share = minutes / 90;
     let g = 6 + clamp(f.diff, -3, 3) * 0.24 * share + clamp((p.ovr - them) * 0.05, -0.6, 0.6) + eye(id) * played;
     g += scored ? 1.25 + 0.75 * (scored - 1) : 0;
@@ -244,11 +253,12 @@ export function gradePlayers(state, f, slant = 0) {
     else if (p.pos === 'ATT' && !scored) g -= (0.25 + (f.gf === 0 ? 0.35 : 0)) * played;
     if (!scored) g -= Math.min(0.5, chances * 0.15);
     if (penalty) g -= 1.4;
+    if (storm) g -= 0.8;
     if (red) g -= 2.3; else if (yellows.includes(id)) g -= 0.3;
     if (p.energy < 35) g -= 0.3;
     if (minutes < 40 && !scored && !red) g = 6 + (g - 6) * 0.6;
     const value = clamp(Math.round((g + slant) * 2) / 2, 2, 10);
-    rows.push({ playerId: id, name: p.nick, pos: p.pos, grade: value, raw: g, minutes, scored, chances, penalty, red, yellow: yellows.includes(id), hurt: injured.includes(id), kid: p.youth && p.age <= 20, sub: enter[id] > 0, end: leave[id] === undefined });
+    rows.push({ playerId: id, name: p.nick, pos: p.pos, grade: value, raw: g, minutes, scored, chances, penalty, red, storm, yellow: yellows.includes(id), hurt: injured.includes(id), kid: p.youth && p.age <= 20, sub: enter[id] > 0, end: leave[id] === undefined });
   }
   return rows.sort((a, b) => b.grade - a.grade || b.raw - a.raw);
 }

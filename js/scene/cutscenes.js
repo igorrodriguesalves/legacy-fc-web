@@ -9,12 +9,15 @@ import { eventScenes } from './cutscenes-events.js';
 import { RITES } from './cutscenes-party.js';
 import { lance } from './director/keyplays.js';
 import { resolve } from './director/shots.js';
-import { BZ, REF, AS1, AS2, EXTRA, COACH, COACH2, clamp, hyp } from './director/const.js';
+import { GX, BZ, REAL, OUT_Z, EDGE_X, EDGE_Z, X as FX, REF, AS1, AS2, EXTRA, COACH, COACH2, clamp, hyp } from './director/const.js';
+import { BEIRA } from './scale.js';
 
 /** As cenas da imprensa são opcionais: se o módulo delas falhar, as outras seguem. */
 const { pressScenes } = await import('./cutscenes-press.js').catch((e) => { console.warn('Sem cenas da imprensa:', e?.message || e); return { pressScenes: {} }; });
+/** Briga em campo (contrato, seção 24): também opcional. Sem ela, a expulsão sai como cartão comum e o apito final segue direto. */
+export const { fightScenes, fightCaption } = await import('./cutscenes-fight.js').catch((e) => { console.warn('Sem cenas de briga:', e?.message || e); return { fightScenes: {}, fightCaption: () => null }; });
 
-export const SCENES = { entrance, goal, substitution, crowd, card, injury, halftime, fulltime, lance, ...RITES, ...eventScenes, ...pressScenes };
+export const SCENES = { entrance, goal, substitution, crowd, card, injury, halftime, fulltime, lance, ...RITES, ...eventScenes, ...pressScenes, ...fightScenes };
 
 /** O que o diretor não sabe e a partida informa. Os padrões servem para os testes. */
 const HOOKS = {
@@ -22,6 +25,7 @@ const HOOKS = {
   tunnel: null,                                  // boca do túnel ou portão do estádio: { x, z, ry, kind, w, len }
   front: () => null,                             // (time) → frente do setor da torcida
   look() {}, prop() {}, mood() {}, show() {},    // veste, dá adereço, muda o humor da torcida, acende sinalizador e bandeirão
+  person: () => null,                            // (time, id, nome) → o ator que é aquele jogador, ou null
   press: () => null,                             // cenário e gente da imprensa: MatchPress.hook(comando, dados), em press-set.js
   stage: () => null,                             // pedidos à arquibancada dos eventos: Atmosphere.stage(comando, dados)
   thing() {},                                    // objeto de cena (nome, lugar ou null): 'cup', 'bench', 'bottle', 'coin', 'splash', em show-things.js
@@ -42,10 +46,10 @@ class Set0 {
   open(s) {
     const D = this.D, q = resolve({ ...s, p: null, time: 0 }, 0, {}, true), W = Math.max(s.w, s.t * (this.M.aspect || 1)), keep = new Set([s.at, ...(s.skip || [])]), L = s.sweep ? [0, 0.33, 0.66, 1] : [0], SX = s.sweep?.x || 0, SZ = s.sweep?.z || 0, dx = q.x - q.px, dz = q.z - q.pz, l = hyp(dx, dz) || 1, ux = dx / l, uz = dz / l;
     const off = (x, z) => { let m = 0; for (const k of L) { const rx = x - q.px - SX * k, rz = z - q.pz - SZ * k, f = (rx * ux + rz * uz) / l, e = Math.abs(rz * ux - rx * uz), h = W * Math.max(f, 0) + 0.75; if (f > -0.02 && f < (s.depth ?? 0.86) && e < h) m = Math.max(m, h - e); } return m; };
-    const B = D.ball; if (!B.owner && !s.ball && off(B.x, B.z)) { let to = null; for (let r = 1.5; r < 16 && !to; r += 1.5) for (let a = 0; a < 10 && !to; a++) { const x = B.x + Math.sin(a * 0.63) * r, z = B.z + Math.cos(a * 0.63) * r; if (Math.abs(x) < 15 && Math.abs(z) < 9.6 && !off(x, z)) to = [x, z]; } if (to) { B.put(to[0], to[1]); B.dead = true; } } // a bola não fica de primeiro plano
+    const B = D.ball; if (!B.owner && !s.ball && off(B.x, B.z)) { let to = null; for (let r = 1.5; r < 16 && !to; r += 1.5) for (let a = 0; a < 10 && !to; a++) { const x = B.x + Math.sin(a * 0.63) * r, z = B.z + Math.cos(a * 0.63) * r; if (Math.abs(x) < GX - 1 && Math.abs(z) < BZ - 0.9 && !off(x, z)) to = [x, z]; } if (to) { B.put(to[0], to[1]); B.dead = true; } } // a bola não fica de primeiro plano
     for (const p of D.P) {
       if ((p.out && !p.leaving) || (p.low && !UPRIGHT.test(p.stance)) || keep.has(p) || !off(p.x, p.z)) continue; let best = null, bd = 1e9; // o lugar livre mais perto
-      for (let r = 1; r < 14 && !best; r += 0.8) for (let a = 0; a < 12; a++) { const x = p.x + Math.sin(a * 0.524) * r, z = p.z + Math.cos(a * 0.524) * r; if (Math.abs(x) > 15.8 || Math.abs(z) > BZ + 0.3 || off(x, z) || (s.route && routed(s.route, x, z))) continue; const c = Math.min(...D.P.map((o) => (o === p || (o.out && !o.leaving) ? 9 : hyp(o.x - x, o.z - z)))); if (c > 0.8 && r - c * 0.1 < bd) { bd = r - c * 0.1; best = [x, z]; } }
+      for (let r = 1; r < 14 && !best; r += 0.8) for (let a = 0; a < 12; a++) { const x = p.x + Math.sin(a * 0.524) * r, z = p.z + Math.cos(a * 0.524) * r; if (Math.abs(x) > GX - 0.2 || Math.abs(z) > BZ + 0.3 || off(x, z) || (s.route && routed(s.route, x, z))) continue; const c = Math.min(...D.P.map((o) => (o === p || (o.out && !o.leaving) ? 9 : hyp(o.x - x, o.z - z)))); if (c > 0.8 && r - c * 0.1 < bd) { bd = r - c * 0.1; best = [x, z]; } }
       if (!best) continue; const f0 = p.facing, st = p.stance; if (p.i < EXTRA) { this.put(p, best[0], best[1], f0); D.stance(p, st); this.hold(p, null); } else D.place(p, best[0], best[1], f0);
     }
   }
@@ -60,20 +64,20 @@ class Set0 {
   st(p, n, o) { if (p && !(p.out && !p.leaving)) this.D.stance(p, n, o); }
   slow(k) { k = this.calm ? 1 : k; this.D.slow = k; this.M.crowdRate(k); }
   /** Frente do setor da torcida do time t: { x, z, n: normal para o campo, u: ao longo da fila }. */
-  front(t) { const q = this.M.front(t) || { x: t ? 11 : 0, z: -12.2, facing: 0, width: t ? 6 : 12 }, s = Math.sin(q.facing), c = Math.cos(q.facing); return { x: q.x, z: q.z, n: [s, c], u: [c, -s], a: q.facing, width: q.width || 10 }; }
+  front(t) { const q = this.M.front(t) || { x: t ? FX(11) : 0, z: -(OUT_Z + 0.1), facing: 0, width: t ? 6 : 12 }, s = Math.sin(q.facing), c = Math.cos(q.facing); return { x: q.x, z: q.z, n: [s, c], u: [c, -s], a: q.facing, width: q.width || 10 }; }
   team(t, gk = false) { return this.D.sides[t].filter((p) => !p.out && !p.leaving && (gk || !p.gk)); }
   near(t, p, n, skip = []) { return this.team(t).filter((q) => q !== p && !skip.includes(q)).sort((a, b) => hyp(a.x - p.x, a.z - p.z) - hyp(b.x - p.x, b.z - p.z)).slice(0, n); }
   extra(i, role, t = this.M.my) { const p = this.D.P[i]; this.M.look(i, role, t); this.M.prop(i, 'none'); this.used.add(i); return p; }
   used = new Set();
   /** Até a beira da placa ou do alambrado. */
-  field2(x, z) { return { x: clamp(x, -16.9, 16.9), z: clamp(z, -BZ - 0.95, BZ + 0.9) }; }
+  field2(x, z) { const ex = REAL ? EDGE_X - 0.6 : 16.9, e0 = REAL ? EDGE_Z - 0.6 : BZ + 0.95, e1 = REAL ? EDGE_Z - 0.6 : BZ + 0.9; return { x: clamp(x, -ex, ex), z: clamp(z, -e0, e1) }; }
   /** Juiz e bandeiras para longe da festa. */
   officials(x) { [REF, AS1, AS2].forEach((i, k) => { const p = this.D.P[i]; this.put(p, x + k * 0.5, [3, BZ + 0.55, -BZ - 0.55][k], k === 1 ? Math.PI : 0); this.hold(p, null); }); }
   /** Treinadores fora do quadro quando a câmera olha a torcida; um deles pode ficar. */
-  benches(keep = null) { for (const i of [COACH, COACH2]) { const p = this.D.P[i]; if (p === keep || p.out) continue; this.used.add(i); this.put(p, i === COACH ? -8.4 : 8.4, -BZ - (this.M.level < 2 ? 0.85 : 1.05), 0); } }
+  benches(keep = null) { for (const i of [COACH, COACH2]) { const p = this.D.P[i]; if (p === keep || p.out) continue; this.used.add(i); this.put(p, i === COACH ? -FX(8.4) : FX(8.4), REAL ? -BEIRA.tecnico.z : -BZ - (this.M.level < 2 ? 0.85 : 1.05), 0); } }
   /** Meia-largura de um geral: no celular em pé fecha mais, para a torcida não virar uma tira. */
   wide(w) { return this.M.aspect < 1 ? w * 0.62 : w; }
-  field(x, z) { return { x: clamp(x, -15.4, 15.4), z: clamp(z, -BZ - 0.4, BZ + 0.2) }; }
+  field(x, z) { return { x: clamp(x, -(GX - 0.6), GX - 0.6), z: clamp(z, -BZ - 0.4, BZ + 0.2) }; }
 }
 
 export class Cuts {
@@ -82,7 +86,7 @@ export class Cuts {
   want(name) { return this.M.enabled && !this.cur && !!SCENES[name] && (this.M.pace < 4 || name === 'goal'); }
   /** Roteiro completo de uma cena: anuncia, roda, e deixa tudo no estado final, mesmo se for pulada. */
   *run(name, data = {}) {
-    const D = this.D, S = new Set0(D, this.M, name), c = this.cur = { name, S, data, skip: false, t0: D.t }; D.slow = 1; D.emit('cutscene', { name, on: true, side: name === 'substitution' ? ((data.t ?? this.M.my) ? 'away' : 'home') : undefined, caption: this.M.caption(name, data) }); const g = SCENES[name](S, data);
+    const D = this.D; D.veil?.(false); const S = new Set0(D, this.M, name), c = this.cur = { name, S, data, skip: false, t0: D.t }; D.slow = 1; D.emit('cutscene', { name, on: true, side: name === 'substitution' ? ((data.t ?? this.M.my) ? 'away' : 'home') : undefined, caption: this.M.caption(name, data) }); const g = SCENES[name](S, data);
     for (;;) {
       if (c.skip) { g.return(); break; } let r; try { r = g.next(); } catch (e) { console.error(`Cena ${name}:`, e); break; } if (r.done) break; const w = r.value, end = typeof w === 'number' ? D.t + w : 0;
       yield () => this.cur !== c || c.skip || (typeof w === 'number' ? D.t >= end - 1e-6 : typeof w === 'function' ? w() : true); if (this.cur !== c) return;

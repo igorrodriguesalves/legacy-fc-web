@@ -5,7 +5,7 @@
 //   title, comeback, ex     gol do título, da virada, contra o ex-clube
 // Câmera: se D.cam já estiver num plano (D.cam.kind 'shot' com D.cam.shot), ele continua até o goleador arrancar; senão vale a câmera de TV.
 // Ninguém é reposicionado antes do primeiro corte para o palco da festa: goleador, bola na rede e goleiro seguem de onde o lance os deixou.
-import { V, COACH, clamp, hyp } from './director/const.js';
+import { V, COACH, clamp, hyp, GX, BZ, REAL, X as FX } from './director/const.js';
 import { low, fans } from './director/shots.js';
 import { PARTY, clearPath, prepare, byBench, pickParty, sweep, coachShot, benchShot, beaten } from './cutscenes-party.js';
 
@@ -14,7 +14,7 @@ function* burst(S, X) {
   const { D } = S, { h, K, F, c, mates } = X, held = D.cam.kind === 'shot' && !!D.cam.shot; if (!(X.ev && D.lateGoal === X.ev)) yield held ? S.T(0.4, 0.3, 0.2) : S.T(0.6, 0.42, 0.35);
   let dx = K.x - h.x, dz = K.z - h.z; const l = hyp(dx, dz) || 1, far = Math.min(l, S.T(7.5, 6, 4.5)); dx /= l; dz /= l; const R = S.field(h.x + dx * far, h.z + dz * far); h.lock = 0; h.low = false;
   // Lente: de três quartos, do lado do campo e à frente dele, para ver o rosto; a turma vem por trás ou pelo lado de lá, nunca entre ele e a câmera.
-  const ra = Math.atan2(dx, dz), m = { x: h.x + dx * far * 0.55, z: h.z + dz * far * 0.55 }, [nx, nz] = F.n; let az = F.a, best = -9; for (const a of [F.a - X.sd * 0.4, F.a + X.sd * 0.4, ra + 0.75, ra - 0.75, ra + 1.15, ra - 1.15]) { const sx = Math.sin(a), sz = Math.cos(a), out = Math.max(0, Math.abs(m.x + sx * 9.5) - 16.5) + Math.max(0, Math.abs(m.z + sz * 9.5) - 11.2), v = 0.55 * (sx * nx + sz * nz) + 0.9 * Math.min(0.55, sx * dx + sz * dz) - out * 0.35; if (v > best) { best = v; az = a; } }
+  const ra = Math.atan2(dx, dz), m = { x: h.x + dx * far * 0.55, z: h.z + dz * far * 0.55 }, [nx, nz] = F.n; let az = F.a, best = -9; for (const a of [F.a - X.sd * 0.4, F.a + X.sd * 0.4, ra + 0.75, ra - 0.75, ra + 1.15, ra - 1.15]) { const sx = Math.sin(a), sz = Math.cos(a), out = Math.max(0, Math.abs(m.x + sx * 9.5) - (REAL ? GX + 0.5 : 16.5)) + Math.max(0, Math.abs(m.z + sz * 9.5) - (REAL ? BZ + 0.7 : 11.2)), v = 0.55 * (sx * nx + sz * nz) + 0.9 * Math.min(0.55, sx * dx + sz * dz) - out * 0.35; if (v > best) { best = v; az = a; } }
   const cx = Math.sin(az), cz = Math.cos(az), far0 = Math.sign(dx * cz - dz * cx) || 1, chase = mates.slice(0, 6).filter((p) => (p.x - h.x) * cx + (p.z - h.z) * cz < 0.5 && (p.x - h.x) * dx + (p.z - h.z) * dz < 1.2).slice(0, 5);
   clearPath(S, h, R, [h, ...chase], 1.3, 1.6); S.go(h, R.x, R.z, V.fast * 1.04, { stop: 0.15, free: true }); h.task.fn = undefined;
   const W = c.traits.has('joker') || c.traits.has('party') ? ['run-spin', 'run-arms'] : c.traits.has('hothead') || c.traits.has('ambitious') ? ['show-shirt', 'run-arms'] : c.traits.has('leader') ? ['thank-assist', 'run-arms'] : c.traits.has('quiet') ? ['celebrate'] : ['run-arms', 'run-spin', 'celebrate', 'thank-assist'], g = c.ex ? null : W[Math.floor(D.rand() * W.length)]; if (g) D.at(0.18, () => S.act(h, g, { style: 'arms' }, 0));
@@ -25,7 +25,7 @@ function* burst(S, X) {
 export function* goal(S, X) {
   const { D, M } = S, mine = X.h.t === M.my; prepare(S, X); const { c, t } = X, d = D.dir(t), k = pickParty(S, c); D.cuts.lastGoal = k;
   if (k !== 'hurry') yield* burst(S, X); else yield S.T(0.5, 0.35, 0.3); if (k === 'bench') byBench(S, X);
-  S.slow(1); D.timers.length = 0; S.officials(-d * 9); S.benches(k === 'bench' || k === 'title' ? X.coach : null); yield* PARTY[k].run(S, X); S.slow(1); if (S.mode === 2 || k === 'hurry') return;
+  S.slow(1); D.timers.length = 0; S.officials(-d * FX(9)); S.benches(k === 'bench' || k === 'title' ? X.coach : null); yield* PARTY[k].run(S, X); S.slow(1); if (S.mode === 2 || k === 'hurry') return;
   // Quem reagiu. Em gol comum entram dois planos; em gol que pesa, os três.
   const heavy = c.big || c.late || c.title || c.comeback, F = S.front(t), O = S.front(M.my), r = D.rand();
   if (mine) { S.cut(fans(F, { d: 17, h: 2.7, w: S.wide(clamp(F.width * 0.55, 4.5, 7.5)), t: 4, y: 3.1, move: { w: -0.05 } })); yield S.T(1.3, 1.1); }

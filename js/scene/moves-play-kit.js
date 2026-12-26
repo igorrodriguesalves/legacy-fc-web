@@ -17,11 +17,12 @@
 //   short        deslize que aceita `opts.reach` (distância até a bola): o número é quanto o pé fica adiante do quadril no toque
 //   from, go     velocidade da bola ao chegar e ao sair (metros por segundo, mesmo referencial): bancada e diretor
 // Tudo é escrito para o pé/lado DIREITO; `foot: -1` espelha (inclusive passos, giro, caminho e bola).
+import { scale, CAMPO } from './scale.js';
 import { CH, C, MIRROR, MSIGN, compile, sample } from './actors-moves.js';
 import { HITS } from './moves-play-hits.js';
 
 const D = Math.PI / 180, cl = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t, sm = (t) => { t = cl(t); return t * t * (3 - 2 * t); }, wrap = (a) => a - Math.PI * 2 * Math.round(a / Math.PI / 2);
-export const BALL_R = 0.19, GRAV = 10.4;            // raio da bola e gravidade em metros do corpo (0,2 e 11 na cena)
+export const BALL_R = scale.real ? CAMPO.ball / 1.0556 : 0.19, GRAV = scale.real ? CAMPO.g / 1.0556 : 10.4;   // raio da bola e gravidade em metros do corpo (0,2 e 11 na cena antiga; na proporção real, os da régua)
 
 // ---- Montadores de pose: valores em ordem, `_` pula ----
 export const _ = undefined;

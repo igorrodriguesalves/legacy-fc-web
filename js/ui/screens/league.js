@@ -58,12 +58,15 @@ function tableView(ctx) {
         return h('div', { class: ['trow', t.isPlayer && 'trow--me', zone && 'trow--' + zone], role: 'row', dataset: { pos: r.pos } },
           h('span', { class: 'trow__pos num', role: 'cell' }, r.pos),
           h('span', { role: 'cell' }, clubBadge(t, 24)),
-          h('span', { class: 'trow__name', role: 'cell' }, h('button', { type: 'button', dataset: { team: t.id }, onClick: () => teamSheet(ctx, t.id) }, clubName(t))),
+          h('span', { class: 'trow__name', role: 'cell' }, h('button', { type: 'button', dataset: { team: t.id }, onClick: () => teamSheet(ctx, t.id) }, clubName(t), t.favorite ? h('i', { class: 'trow__k trow__k--fav', title: 'Favorito' }, icon('flame', 13), h('span', { class: 'sr' }, ', favorito')) : t.crisis && h('i', { class: 'trow__k trow__k--cri', title: 'Clube em crise' }, icon('triangle-alert', 13), h('span', { class: 'sr' }, ', em crise')))),
           cell(r.p), cell(r.w), cell(r.d), cell(r.l), cell(r.gd > 0 ? '+' + r.gd : r.gd < 0 ? '−' + -r.gd : '0'), cell(r.pts, 'trow__pts'));
       })),
     h('div', { class: 'cluster legend' },
       h('span', null, h('i', { class: 'up' }), top ? `Campeão da ${sim.DIVISIONS[state.season.division].name}` : 'Sobem de divisão'),
-      info.relegate > 0 && h('span', null, h('i', { class: 'down' }), info.relegate > 1 ? 'Caem de divisão' : 'Cai de divisão')),
+      info.relegate > 0 && h('span', null, h('i', { class: 'down' }), info.relegate > 1 ? 'Caem de divisão' : 'Cai de divisão'),
+      state.teams.some((t) => t.favorite) && h('span', { class: 'trow__k--fav' }, icon('flame', 13), 'Favorito'),
+      state.teams.some((t) => t.crisis) && h('span', { class: 'trow__k--cri' }, icon('triangle-alert', 13), 'Em crise')),
+    rows.some((r) => r.penalty > 0) && h('p', { class: 'why' }, icon('triangle-alert', 17), rows.filter((r) => r.penalty > 0).map((r) => `${clubName(sim.teamById(state, r.teamId))} perdeu ${r.penalty} ${r.penalty === 1 ? 'ponto' : 'pontos'} por dívida.`).join(' ')),
     state.season.fixtures.length > 0 && h('div', { class: 'stack roomy' }, h('h3', { class: 'section-title' }, `Rodada ${Math.min(state.season.round, state.season.totalRounds - 1) + 1}`), gamesCard(ctx, Math.min(state.season.round, state.season.totalRounds - 1))),
   ];
 }

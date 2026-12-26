@@ -52,7 +52,8 @@
 .vt-more[aria-expanded='true'] > .icon { transform: rotate(180deg); }
 .vt-rest { display: flex; flex-direction: column; gap: 12px; padding: 2px 0 4px; }
 .vt-note { display: flex; gap: 8px; font-size: 14px; line-height: 1.38; color: var(--text-2); }
-.vt-body .cm-offer__act { position: sticky; bottom: -12px; z-index: 2; margin: 0 -13px -12px; padding: 4px 13px 12px; background: linear-gradient(180deg, transparent, var(--glass-bg-strong) 30%); }
+.vt-body .cm-offer__act { position: sticky; bottom: -12px; z-index: 2; margin: 0 -13px -12px; padding: 4px 13px 12px; background: linear-gradient(180deg, transparent, rgb(20, 30, 36) 24%); border-radius: 0 0 var(--radius-l) var(--radius-l); }
+.sheet-layer--vitrine .tt-mini { display: none; }      /* o rosto do auxiliar entra em toda folha; aqui o cabeçalho é da marca */
 .vt-body .cm-offer__act > .btn { min-height: 46px; }
 .vt-body .cm-swap { font-size: 13px; }
 

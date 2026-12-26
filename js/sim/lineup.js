@@ -251,7 +251,7 @@ export function setStarter(state, slotIndex, playerId) {
   const player = findPlayer(state, playerId);
   if (!player) return fail('Esse jogador não está no seu elenco.');
   if (player.injuredWeeks > 0) return fail(`${player.nick} está lesionado.`);
-  if (player.suspended > 0) return fail(`${player.nick} está suspenso.`);
+  if (player.suspended > 0) return fail(`${player.nick} está suspenso${player.suspendedFor ? `: ${player.suspendedFor}` : ''}.`);
   const { starters } = state.lineup;
   const from = starters.indexOf(playerId);
   if (from >= 0) starters[from] = starters[slotIndex];

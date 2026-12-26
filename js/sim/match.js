@@ -19,6 +19,7 @@ import { matchBranding } from './commercial-branding.js';
 import { autoSubs, autoSwap } from './swaps.js';
 import { openHistory } from './history.js';
 import { openSky } from './weather.js';
+import { fightStep, shortText, stormAtWhistle, tooFew } from './fights.js';
 
 let lastKind = null; // tipo de jogada do último modelo de narração sorteado; emit() consome
 
@@ -480,11 +481,23 @@ export function stepMatch(state, auto = autoSubs(state)) {
   const { match } = state;
   if (!match || match.finished) return null;
   const { sim } = match;
+  // O lance que acabou de sair pode acender uma briga (fights.js): ela vem antes da troca do auxiliar.
+  const spat = fightStep(state, (side, player) => expel(state, side, player));
+  if (spat) return spat;
   const swap = auto === true && autoSub(state);
   if (swap) return swap;
   if (sim.stage === 'kickoff') {
     sim.stage = 'play';
     return emit(state, 'kickoff', null, null, narrate(state, 'kickoff', null, null));
+  }
+  // Menos de sete em condições de jogo de um lado: o juiz encerra, e vale o placar daquele minuto.
+  const short = tooFew(state);
+  if (short) {
+    sim.stage = 'done';
+    match.finished = true;
+    const end = emit(state, 'fulltime', null, null, shortText(state, short), { short });
+    pressWhistle(state);
+    return end;
   }
   for (;;) {
     if (match.half === 1 && sim.possession >= MATCH.possessions / 2) {
@@ -507,6 +520,7 @@ export function stepMatch(state, auto = autoSubs(state)) {
       match.minute = 90;
       match.finished = true;
       const end = emit(state, 'fulltime', null, null, narrate(state, 'fulltime', null, null));
+      stormAtWhistle(state, end);      // rara: o tempo fecha depois do apito, e o placar não muda
       pressWhistle(state);
       return end;
     }

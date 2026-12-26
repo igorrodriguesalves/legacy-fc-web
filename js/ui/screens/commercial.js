@@ -4,6 +4,18 @@ import { h, s, icon, money, moneyFull, signed, openSheet, confirmDialog, toast, 
 import { openFinance } from './finance.js';
 import { assistantGate } from './tutor.js';
 
+/** Vitrine 3D (vitrine.js, docs/VITRINE.md): carregada à parte. Sem ela, ou sem cena, valem os cartões da lista e a folha do espaço. */
+let vitrine = null;
+import('./vitrine.js').then((m) => { vitrine = m; }).catch((err) => console.warn('Vitrine não carregou:', err?.message || err));
+const vitrineOn = (ctx) => { try { return !!vitrine?.on(ctx); } catch { return false; } };
+const vitrineKit = { offerCard: (...a) => offerCard(...a), openSlot: (...a) => slotSheet(...a), openOffers: (ctx) => openOffers(ctx), slotStates: (ctx) => slotStates(ctx), slotMeta: (id) => slotMeta(id), brandMark: (...a) => brandMark(...a), brandBg: (b) => brandBg(b), payLine: (d) => payLine(d), seasons: (n) => seasons(n) };
+/** start: { offer } ou { slot }. A folha antiga do espaço é a reserva. */
+function showPlace(hub, start, slot) {
+  const plain = () => { hub.refresh(); slotSheet(hub, slot); };
+  if (!vitrineOn(hub.ctx)) { slotSheet(hub, slot); return; }
+  vitrine.open(hub, vitrineKit, start).then((ok) => { if (!ok) plain(); }, (err) => { console.warn('Vitrine:', err?.message || err); plain(); });
+}
+
 // ---------- vocabulário ----------
 const SLOT = {
   master: ['shirt', '#2f7de1'], back: ['flip-horizontal-2', '#6a5ae0'], sleeve: ['biceps-flexed', '#b24fd0'], shorts: ['ruler', '#d1487f'],
@@ -229,6 +241,8 @@ function sponsorsView(hub) {
   const offersTitle = h('h3', { class: 'section-title' }, 'Propostas na mesa');
   const wear = slots.filter((x) => WEAR.includes(x.slot)), place = slots.filter((x) => !WEAR.includes(x.slot));
   const max = Math.max(1, ...offers.map((o) => o.weekly));
+  const see = vitrineOn(ctx);
+  if (see) { vitrine.warm(ctx); vitrine.followTutor(hub); }
 
   return h('div', { class: ['com-cols com-cols--deals', offers.length > 0 && 'has-offers'] },
     h('div', { class: 'stack' },
@@ -241,7 +255,7 @@ function sponsorsView(hub) {
         h('p', { class: 'cm-showcase__hint row__sub' }, icon('pointer', 15), 'Toque em uma marca ou vaga para ver os detalhes.'))),
     h('div', { class: 'stack' },
       offersTitle,
-      offers.length ? h('div', { class: 'stack' }, offers.map((o) => offerCard(hub, o, max)))
+      offers.length ? h('div', { class: 'stack' }, see && h('p', { class: 'row__sub vt-tip' }, icon('video', 15), 'Toque em uma proposta para ver a marca no lugar.'), offers.map((o) => (see ? vitrine.row(o, vitrineKit, ctx, () => showPlace(hub, { offer: o.id }, o.slot)) : offerCard(hub, o, max))))
         : h('section', { class: 'card' }, emptyState('mail-open', 'Nenhuma proposta agora', 'Ganhe jogos e encha o estádio: vitrine cheia de gente chama marca.')),
       hidden > 0 && h('button', { class: 'com-link', type: 'button', onClick: () => { refusedSet(ctx).clear(); hub.refresh(); } }, icon('undo-2', 16), `Rever ${plural(hidden, 'proposta recusada', 'propostas recusadas')}`)),
     h('div', { class: 'stack' },
@@ -376,7 +390,8 @@ function changes(a, b) {
   return out;
 }
 
-function openSlot(hub, slot) {
+function openSlot(hub, slot) { showPlace(hub, { slot }, slot); }
+function slotSheet(hub, slot) {
   const { ctx } = hub;
   const label = (slotStates(ctx)[slot] || {}).label || 'Patrocínio';
   const inner = { ...hub, refresh() { hub.refresh(); draw(); } };

@@ -10,8 +10,9 @@ import { Rig } from './camera.js';
 import { Match, PRESS_CREW } from './match.js';
 import { solid } from './props.js';
 import { COUNT } from './director/const.js';
+import { scale, CAMPO, ENTORNO } from './scale.js';
 import { brandingOf } from './brands.js';
-import { quality, onQuality, autoLevel, drawRatio, strong } from './quality.js';
+import { quality, sharp, onQuality, createSharpness, openRenderer } from './quality.js';
 
 /** Carrega um módulo das outras frentes; se falhar, usa o desenho mínimo de director/fallback.js. */
 async function pick(path, name, plain) { try { const m = await import(path); if (m[name]) return m[name]; } catch (e) { console.warn(`Cena: ${path} não carregou, usando o desenho simples.`, e?.message || e); } return (await import('./director/fallback.js'))[plain]; }
@@ -23,7 +24,7 @@ function sky() {
 
 export async function createScene(canvas, opts = {}) {
   const reduced = !!opts.reducedMotion; let renderer;
-  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.msaa, powerPreference: 'high-performance' }); } catch (e) { throw new Error('WebGL indisponível neste aparelho: ' + (e?.message || e)); }
+  try { renderer = openRenderer((o) => new THREE.WebGLRenderer({ canvas, ...o })); } catch (e) { throw new Error('WebGL indisponível neste aparelho: ' + (e?.message || e)); }
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
   const world = new THREE.Scene(), bg = sky(); world.background = bg; const mats = makeMaterials();
   const hemi = new THREE.HemisphereLight('#dcebff', '#a58a5e', 1.85); world.add(hemi); let skies = null;   // skies: hora e tempo (sky.js)
@@ -32,8 +33,8 @@ export async function createScene(canvas, opts = {}) {
 
   const api = { onPick: null }; let heard = null; Object.defineProperty(api, 'onCue', { enumerable: true, get: () => heard, set(fn) { heard = fn; if (fn) skyDo((q) => q.announce()); } });   // ouvinte novo recebe logo o cue 'sky' de agora
   const emit = (cue) => { if (cue?.type === 'goal') ledGoal(cue.side); skyDo((q) => q.hear(cue)); try { api.onCue?.(cue); } catch (e) { console.error(e); } };   // única saída de cues: diretor e torcida
-  const [Actors, Ball, Atmosphere] = await Promise.all([pick('./actors.js', 'Actors', 'PlainActors'), pick('./ball.js', 'Ball', 'PlainBall'), pick('./crowd.js', 'Atmosphere', 'PlainAtmosphere')]);
-  const rig = new Rig(canvas), crowd = new Atmosphere({ time: mats.time, emit, reducedMotion: reduced }), match = new Match({ parent: world, actors: new Actors({ count: COUNT + PRESS_CREW, height: 1.9, time: mats.time, reducedMotion: reduced }), ball: new Ball({ radius: 0.2 }), rig, reduced, emit, time: mats.time }); world.add(crowd.group); crowd.setVisible(false); match.atmo = crowd; import('./dog.js').then((m) => { if (!disposed) match.addDog(new m.Dog({ size: 0.62, time: mats.time }), venue()); }).catch(() => {}); match.onScore = (ev) => showScore(ev);
+  const [Actors, Ball, Atmosphere] = await Promise.all([pick('./actors.js', 'Actors', 'PlainActors'), pick('./ball.js', 'Ball', 'PlainBall'), pick(scale.real ? './crowd-real.js' : './crowd.js', 'Atmosphere', 'PlainAtmosphere')]);
+  const rig = new Rig(canvas), crowd = new Atmosphere({ time: mats.time, emit, reducedMotion: reduced }), match = new Match({ parent: world, actors: new Actors({ count: COUNT + PRESS_CREW, height: 1.9, time: mats.time, reducedMotion: reduced }), ball: new Ball({ radius: CAMPO.ball }), rig, reduced, emit, time: mats.time }); if (scale.real) match.actors.ballRadius = CAMPO.ball; /* a bola da partida segue a régua (scale.js) */ world.add(crowd.group); crowd.setVisible(false); match.atmo = crowd; import('./dog.js').then((m) => { if (!disposed) match.addDog(new m.Dog({ size: 0.62, time: mats.time }), venue()); }).catch(() => {}); match.onScore = (ev) => showScore(ev);
   // Gente circulando no clube.
   const folk = new People(30, false, mats.time), folkBlob = new Blobs(30); world.add(folk.mesh, folkBlob.mesh); let walkers = []; folk.mesh.visible = folkBlob.mesh.visible = false;   // figuras simples: só se o cotidiano (life.js) não carregar
 
@@ -57,11 +58,11 @@ export async function createScene(canvas, opts = {}) {
   /** O LED do estádio grita gol nas cores do uniforme de quem marcou. */
   function ledGoal(side) { const k = match.kit?.[side === 'away' ? 'a' : 'h'], hex = (c) => `#${new THREE.Color(...c).getHexString()}`; if (mode === 'match' && k) stadium?.flash('goal', { primary: hex(k[0]), secondary: hex(k[1]) }, match.pace > 1 ? 3 : 6.5); }
   function buildStadium() {
-    const look = lookNow(), lv = venue(), style = mode === 'match' ? (state.match?.venueStyle ?? 0) | 0 : 0, b = weeks('stadium') && mode === 'club', key = `${lv}|${style}|${ck(look)}`, sKey = `${lv}|${b}`, gKey = `${lv ? 1 : 0}|${ck(look)}`; let ch = false;
+    const look = lookNow(), lv = venue(), real = scale.real && mode === 'match', /* proporção real: o estádio da partida é desenhado em metros (docs/ESCALA.md) */ style = mode === 'match' ? (state.match?.venueStyle ?? 0) | 0 : 0, b = weeks('stadium') && mode === 'club', key = `${lv}|${style}|${ck(look)}${real ? '|real' : ''}`, sKey = `${lv}|${b}`, gKey = `${lv ? 1 : 0}|${ck(look)}`; let ch = false;
     // O chão do lote, a rua e o portão acompanham o nível, como a cidade em volta.
     if (parts.ground !== lv) { if (terrain) { disposeGroup(terrain); terrain.userData.dispose(); } terrain = makeTerrain(mats, lv); world.add(terrain); parts.ground = lv; ch = true; }
     if (parts.gate !== gKey) { if (gate) disposeGroup(gate); gate = makeGate(mats, look, lv); world.add(gate); parts.gate = gKey; ch = true; }
-    if (parts.stadium !== key) { if (stadium) { disposeGroup(stadium.group); stadium.dispose(); } stadium = makeStadium(mats, lv, look, { style, sponsors: brandingOf(state, mode), press: pressNow(state, mode), reduced }); world.add(stadium.group); parts.stadium = key; height.stadium = stadium.height; ch = true; stadium.near.visible = mode !== 'match'; crowdKey = ''; if (match.active) { match.tunnel = stadium.spots.tunnel; match.nets = stadium.nets; match.D.ball.netFree = !stadium.nets.length; match.pressDo((q) => q?.start(stadium, state)); } } else { stadium.setSponsors(brandingOf(state, mode)); if (stadium.setPress(pressNow(state, mode))) ch = true; }
+    if (parts.stadium !== key) { if (stadium) { disposeGroup(stadium.group); stadium.dispose(); } stadium = makeStadium(mats, lv, look, { style, sponsors: brandingOf(state, mode), press: pressNow(state, mode), reduced, real }); world.add(stadium.group); parts.stadium = key; height.stadium = stadium.height; ch = true; stadium.near.visible = mode !== 'match'; crowdKey = ''; if (match.active) { match.tunnel = stadium.spots.tunnel; match.nets = stadium.nets; match.D.ball.netFree = !stadium.nets.length; match.pressDo((q) => q?.start(stadium, state)); } } else { stadium.setSponsors(brandingOf(state, mode)); if (stadium.setPress(pressNow(state, mode))) ch = true; }
     if (parts.site !== sKey) { if (stadiumSite) { disposeGroup(stadiumSite); stadiumSite = null; } if (b) { stadiumSite = makeStadiumSite(mats, lv, height.stadium); world.add(stadiumSite); } parts.site = sKey; ch = true; }
     return ch;
   }
@@ -92,15 +93,21 @@ export async function createScene(canvas, opts = {}) {
     walkers.forEach((w, i) => { w.a += w.v * dt; let x, z, ry, sp; if (w.line) { const t = Math.asin(Math.sin(w.a)) / Math.PI + 0.5, f = Math.cos(w.a) > 0 ? 1 : -1; x = w.line[0] + (w.line[2] - w.line[0]) * t; z = w.line[1]; ry = f * Math.PI / 2; sp = 1.8; } else { x = w.cx + Math.cos(w.a) * w.rx; z = w.cz + Math.sin(w.a) * w.rz; ry = Math.atan2(-Math.sin(w.a) * w.rx * w.v, Math.cos(w.a) * w.rz * w.v); sp = Math.abs(w.v) * w.rx * 1.6; } w.ph += dt * (3 + sp * 1.8); folk.aAnim.setXYZW(i, w.ph, Math.min(0.8, sp * 0.24), 0, 0); folk.place(i, x, 0.1, z, ry, w.s); folkBlob.place(i, x + 0.12, 0.17, z - 0.04, 1.15 * w.s); }); if (walkers.length) { folk.flush(); folkBlob.mesh.instanceMatrix.needsUpdate = true; }
   }
   function fillCrowd() {
-    const m = state.match; if (!m || !stadium) return; const h = team(m.homeId) || state.club, a = team(m.awayId) || state.club, f = m.capacity > 0 ? m.attendance / m.capacity : 0.4, wx = skyDo((q) => q.crowdWeather(state)) || undefined, key = [m.homeId, m.awayId, m.round, m.attendance, m.capacity, parts.stadium, wx].join(); if (key === crowdKey) return; crowdKey = key; crowd.fill(stadium.spots, STADIUM, h.colors, a.colors, f, { weather: wx, level: venue(), playerIsHome: m.isHome !== false, homeShort: h.short, awayShort: a.short, atmosphere: m.atmosphere, stakes: m.stakes, supporters: state.supporters, detail: quality.crowd, sectorBan: m.isHome !== false && state.discipline?.sectorBan > 0 }); try { stadium.setFar?.(f, h.colors); } catch { /* o anel de cima segue a lotação só onde o estádio sabe fazer isso */ } showScore(m);
+    const m = state.match; if (!m || !stadium) return; const h = team(m.homeId) || state.club, a = team(m.awayId) || state.club, f = m.capacity > 0 ? m.attendance / m.capacity : 0.4, wx = skyDo((q) => q.crowdWeather(state)) || undefined, key = [m.homeId, m.awayId, m.round, m.attendance, m.capacity, parts.stadium, wx].join(); if (key === crowdKey) return; crowdKey = key; crowd.fill(stadium.spots, STADIUM, h.colors, a.colors, f, { weather: wx, sky: mats.sky, level: venue(), playerIsHome: m.isHome !== false, homeShort: h.short, awayShort: a.short, atmosphere: m.atmosphere, stakes: m.stakes, supporters: state.supporters, detail: quality.crowd, sectorBan: m.isHome !== false && state.discipline?.sectorBan > 0 }); try { stadium.setFar?.(f, h.colors); } catch { /* o anel de cima segue a lotação só onde o estádio sabe fazer isso */ } showScore(m);
+  }
+  // Vitrine dos patrocínios (js/scene/showcase.js, docs/VITRINE.md): câmera até o espaço à venda. Carregada só quando a tela pede; se falhar, a proposta abre no formato de lista.
+  let show = null, asking = null, back = null; const unshow = (e) => { const q = show; show = asking = null; if (e) console.warn('Vitrine desligada:', e?.message || e); try { q?.close({ instant: true }); q?.dispose(); } catch { /* já saiu */ } if (e && mode === 'club') { rig.enabled = true; rig.frameAll(); } };
+  function showcase() {
+    if (disposed || mode !== 'club' || !inited) return Promise.resolve(null);
+    return asking ||= import('./showcase.js').then((m) => (disposed ? null : show = m.createShowcase({ world, rig, reduced, time: mats.time, getStadium: () => stadium, getState: () => state, wake: () => wake(), quiet: () => { back = asked; if (asked) api.focus(null); }, resume: () => { const id = back; back = null; if (id) api.focus(id); } }))).catch((e) => { asking = null; console.warn('Vitrine não carregou:', e?.message || e); return null; });
   }
   function setMode(next) {
-    if (disposed || !state) return;
+    if (disposed || !state) return; if (next === 'match' && show?.on) show.close({ instant: true });
     if (next === 'match') {
-      if (!state.match) return; asked = null; const m = state.match, h = team(m.homeId) || state.club, a = team(m.awayId) || state.club, was = mode; mode = 'match'; if (buildStadium() || was !== 'match') findFine(), renderer.shadowMap.needsUpdate = true; stadium.near.visible = false; stadium.warm?.(); for (const id of IDS) if (groups[id]) groups[id].visible = true;
+      if (!state.match) return; asked = null; const m = state.match, h = team(m.homeId) || state.club, a = team(m.awayId) || state.club, was = mode; mode = 'match'; if (buildStadium() || was !== 'match') findFine(), renderer.shadowMap.needsUpdate = true; stadium.near.visible = false; stadium.warm?.(); for (const id of IDS) if (groups[id]) groups[id].visible = !(scale.real && !lvl(id));   /* proporção real: lote ainda vazio fica de fora, senão a placa dele, ampliada, passa do telhado das casas */
       crowd.setVisible(true); if (was !== 'match') crowdKey = ''; fillCrowd(); if (was !== 'match' || !match.active || match.key !== `${m.homeId}${m.awayId}${m.round}`) { rig.enabled = false; rig.mode = 'match'; match.start(state, h, a, stadium); match.showDog(venue()); match.key = `${m.homeId}${m.awayId}${m.round}`; } rig.enabled = false; rig.mode = 'match'; setFolk();
-    } else if (mode === 'match') { match.stop(); mode = 'club'; crowd.setVisible(false); buildStadium(); findFine(); stadium.near.visible = true; stadium.setScreen(); renderer.shadowMap.needsUpdate = true; rig.enabled = true; rig.shake = 0; framePoints(); rig.setOffset(); rig.frameAll(); setFolk(); }
-    life?.setMode(mode); city?.setMode(mode); skyDo((q) => { q.touch(); q.sync(state, mode); });
+    } else if (mode === 'match') { match.stop(); mode = 'club'; for (const id of IDS) if (groups[id]) groups[id].visible = true; crowd.setVisible(false); buildStadium(); findFine(); stadium.near.visible = true; stadium.setScreen(); renderer.shadowMap.needsUpdate = true; rig.enabled = true; rig.shake = 0; framePoints(); rig.setOffset(); rig.frameAll(); setFolk(); }
+    if (crisp.scene(mode)) acc = Math.max(acc, 0.03); life?.setMode(mode); city?.setMode(mode); skyDo((q) => { q.touch(); q.sync(state, mode); });
     wake();
   }
   // Toque nas obras.
@@ -115,40 +122,49 @@ export async function createScene(canvas, opts = {}) {
   rig.onDouble = (x, y) => api.focus(pickAt(x, y));      // duplo clique: voa até a obra; no chão, volta à vista geral
   function anchors() { return IDS.map((id) => { const p = PLOTS[id]; v3.set(p.x, height[id] + 1.6, p.z - (id === 'stadium' ? 10 : 1)).project(rig.camera); const x = (v3.x + 1) / 2 * rig.w, y = (1 - v3.y) / 2 * rig.h; return { id, x, y, visible: mode === 'club' && inited && v3.z < 1 && x > 0 && y > 0 && x < rig.w && y < rig.h }; }); }
 
-  // Resolução automática: quadro lento por uns segundos baixa um degrau, até o piso. Se nem no piso melhorar, o gargalo é outro: volta à resolução cheia e não mexe mais. Só desce, então não oscila.
-  const STEPS = [1, 0.8, 0.65, 0.5], res = { on: opts.autoResolution ?? !navigator.webdriver, step: 0, t: 0, n: 0, slow: -1, from: 0, done: false, fast: 0, known: {} };   // nos prints automáticos fica cheia
-  const sharp = () => { const top = drawRatio(rig.w, rig.h); return Math.max(Math.min(1, top), top * STEPS[res.step]); }, sizeKey = () => (rig.w * rig.h > 4e5 ? 'aberta' : 'fechada');
-  function tune(dt) {
-    if (!res.on || quality.pref !== 'auto' || res.done || !(dt > 0) || dt > 2) return; res.t += dt; res.n++; if (res.t < 2.5) return; const fps = res.n / res.t; res.t = res.n = 0; if (fps > 42) { res.slow = 0; if (fps > 54 && !res.step && quality.level === 'media' && !res.tried && strong() && ++res.fast >= 3) { res.tried = true; autoLevel('alta'); } return; } res.fast = 0; if (++res.slow < 2) return;
-    if (quality.level === 'alta') { res.slow = -1; autoLevel('media'); return; }   // a alta só é tentada uma vez: não oscila
-    res.slow = 0; res.from = res.from || fps;
-    const was = sharp(); if (res.step < STEPS.length - 1) res.step++; if (sharp() === was) { res.done = true; if (fps < res.from * 1.12) res.step = 0; else if (fps < 30) autoLevel('baixa'); } res.known[sizeKey()] = { step: res.step, done: res.done }; if (sharp() !== was) renderer.setPixelRatio(sharp());
-  }
+  // Nitidez (quality.js, docs/DEFINICAO.md): começa na densidade da tela quando o aparelho aguenta, desce e volta a subir pela medida dos quadros. Nos prints automáticos fica parada.
+  const crisp = createSharpness({ renderer, canvas, on: opts.autoResolution ?? !navigator.webdriver, redraw: () => { wake(); if (inited && !paused) draw(0); } });
   const offQuality = onQuality(() => {
-    if (disposed) return; if (quality.pref === 'auto' ? quality.level === 'media' && !res.tried : true) Object.assign(res, { step: 0, done: false, slow: -1, from: 0, known: {} }); res.t = res.n = 0;
-    if (sc.mapSize.x !== quality.shadows) { sc.mapSize.set(quality.shadows, quality.shadows); sc.map?.dispose(); sc.map = null; } renderer.shadowMap.needsUpdate = true; renderer.setPixelRatio(sharp()); if (mode === 'match' && quality.pref !== 'auto') { crowdKey = ''; fillCrowd(); } wake(); if (inited && !paused) draw(0);
+    if (disposed) return;
+    if (sc.mapSize.x !== quality.shadows) { sc.mapSize.set(quality.shadows, quality.shadows); sc.map?.dispose(); sc.map = null; } renderer.shadowMap.needsUpdate = true; if (mode === 'match' && quality.pref !== 'auto') { crowdKey = ''; fillCrowd(); } wake(); if (inited && !paused) draw(0);
   });
   // Redimensionar: o primeiro aviso vale na hora; numa sequência (aparelho abrindo, janela arrastada), um a cada 120 ms, e o último sempre vale. `settle`: quadros em que a câmera vai direto para o lugar.
   let sized = -1e4, later = 0, settle = 0; const refit = () => { clearTimeout(later); const wait = sized + 120 - performance.now(); if (wait > 0) later = setTimeout(resize, wait); else resize(); };
-  function resize() { if (disposed) return; const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1; if (w === rig.w && h === rig.h) return; const first = rig.w === 1; sized = performance.now(); settle = 3; rig.resize(w, h); Object.assign(res, { step: 0, done: false, ...res.known[sizeKey()], t: 0, n: 0, slow: -1, from: 0 }); renderer.setPixelRatio(sharp()); renderer.setSize(w, h, false); if (mode === 'match') rig.easeInsets(0); if (mode === 'match') match.tv.update(0, match.replay.on ? match.replay : null); else if (rig.points.length) rig.relayout(); else rig.setOffset(); if (first) rig.snap(); wake(); draw(0); }
+  function resize() { if (disposed) return; const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1; if (w === rig.w && h === rig.h && sharp.full === (window.devicePixelRatio || 1)) return; const first = rig.w === 1; sized = performance.now(); settle = 3; rig.resize(w, h); crisp.fit(w, h); if (mode === 'match') rig.easeInsets(0); if (mode === 'match') match.tv.update(0, match.replay.on ? match.replay : null); else if (rig.points.length) rig.relayout(); else rig.setOffset(); if (first) rig.snap(); wake(); draw(0); }
   // De perto: liga o detalhe fino (qualquer grupo chamado 'perto'), o grão das superfícies e fecha a sombra do sol em volta do que se vê.
   const fine = [], wide = { left: sc.camera.left, right: sc.camera.right, top: sc.camera.top, bottom: sc.camera.bottom }; let close = false;
+  // Proporção real (docs/ESCALA.md): na partida o estádio é desenhado em metros, no lugar dele; a maquete em volta (lote, prédios do clube, cidade, postes) cresce ENTORNO vezes
+  // em torno do centro do estádio e desce meio metro, e o sol e a sombra dele acompanham. De volta ao clube, tudo volta a ser a miniatura. Só roda com a chave ligada.
+  const amb = { k: 1, sun: null, put: new THREE.Vector3(), bias: sc.normalBias, near: sc.camera.near, far: sc.camera.far, lamps: null, wire: null, wet: null, seek: 0 };
+  function proportion() {
+    const on = mode === 'match', k = on ? ENTORNO : 1; let ch = false; amb.lamps = amb.wire = amb.wet = null; for (const o of world.children) if (o.name === 'luzes-da-noite') amb.lamps = o; else if (o.name === 'gambiarra') amb.wire = o; else if (o.name === 'campo-molhado') amb.wet = o;   // peças do céu (sky-lamps.js, sky-rain.js) que nascem e renascem depois: o varal da várzea da maquete cresce com o entorno (o da partida em metros é outro desenho, 'gambiarra-real', e não passa por aqui) e a película do campo molhado cobre o campo de 105 × 68
+    if (amb.wet && amb.wet.userData.entK !== k) { amb.wet.userData.entK = k; amb.wet.scale.set(on ? CAMPO.kx : 1, 1, on ? CAMPO.kz : 1); }
+    for (const o of [terrain, gate, stadiumSite, ...Object.values(groups), city?.group, amb.lamps, amb.wire]) {
+      if (!o) continue; const u = o.userData; if (u.entK === k) continue; if (!u.ent0) { u.ent0 = o.position.clone(); u.entS = o.scale.clone(); } u.entK = k;
+      o.scale.copy(u.entS).multiplyScalar(k); o.position.set(STADIUM.x + (u.ent0.x - STADIUM.x) * k, u.ent0.y * k - (on ? 0.5 : 0), STADIUM.z + (u.ent0.z - STADIUM.z) * k); ch = true;
+    }
+    if (!amb.sun || !sun.position.equals(amb.put)) { amb.sun = sun.position.clone(); amb.k = 0; }   // o céu (sky.js) moveu o sol: essa é a posição dele na maquete
+    if (amb.k !== k) { amb.k = k; sun.position.set(STADIUM.x + (amb.sun.x - STADIUM.x) * k, amb.sun.y * k, STADIUM.z + (amb.sun.z - STADIUM.z) * k); amb.put.copy(sun.position); sun.target.position.set(STADIUM.x * (1 - k), 0, STADIUM.z * (1 - k)); sun.target.updateMatrixWorld(); sc.normalBias = amb.bias * k; sc.camera.near = amb.near * k; sc.camera.far = amb.far * k; sc.camera.updateProjectionMatrix(); ch = true; }
+    if (ch) renderer.shadowMap.needsUpdate = true;
+  }
   function closeUp() {
     const K = rig.cur, club = mode === 'club', on = club && quality.near > 0 && K.d < (close ? 138 : 126); mats.near.value = club ? quality.near * Math.min(1, Math.max(0, (150 - K.d) / 50)) : 0;
     if (on !== close) { close = on; for (const g of fine) g.visible = on; renderer.shadowMap.needsUpdate = true; }
     if (asked && club && life) return;   // obra em foco: a sombra é do cotidiano (life.js, sunOn)
-    const c = sc.camera, want = { ...wide }; if (!club && stadium?.lens?.state === 'low') { sun.updateMatrixWorld(); sc.updateMatrices(sun); v3.set(STADIUM.x + Math.max(-12, Math.min(12, K.x - STADIUM.x)) * 0.55, 0, STADIUM.z).applyMatrix4(c.matrixWorldInverse); const x = Math.round(v3.x / 6) * 6, y = Math.round(v3.y / 6) * 6; Object.assign(want, { left: x - 26, right: x + 26, top: y + 26, bottom: y - 26 }); } /* câmera dentro do campo: a sombra do sol fecha em volta do gramado */ else if (club && K.d < 100) { sun.updateMatrixWorld(); sc.updateMatrices(sun); v3.set(K.x, 0, K.z).applyMatrix4(c.matrixWorldInverse); const r = Math.ceil((K.d * Math.max(0.42, 0.24 * rig.w / rig.h) + 6) / 8) * 8, q = r / 4, x = Math.round(v3.x / q) * q, y = Math.round(v3.y / q) * q; Object.assign(want, { left: x - r, right: x + r, top: y + r, bottom: y - r }); }
+    const c = sc.camera, kk = scale.real && !club ? ENTORNO : 1, want = kk === 1 ? { ...wide } : { left: wide.left * kk, right: wide.right * kk, top: wide.top * kk, bottom: wide.bottom * kk }, lim = CAMPO.a * 0.75, hs = scale.real ? 62 : 26, gr = scale.real ? 14 : 6; if (!club && stadium?.lens?.state === 'low') { sun.updateMatrixWorld(); sc.updateMatrices(sun); v3.set(STADIUM.x + Math.max(-lim, Math.min(lim, K.x - STADIUM.x)) * 0.55, 0, STADIUM.z).applyMatrix4(c.matrixWorldInverse); const x = Math.round(v3.x / gr) * gr, y = Math.round(v3.y / gr) * gr; Object.assign(want, { left: x - hs, right: x + hs, top: y + hs, bottom: y - hs }); } /* câmera dentro do campo: a sombra do sol fecha em volta do gramado */ else if (club && K.d < 100) { sun.updateMatrixWorld(); sc.updateMatrices(sun); v3.set(K.x, 0, K.z).applyMatrix4(c.matrixWorldInverse); const r = Math.ceil((K.d * Math.max(0.42, 0.24 * rig.w / rig.h) + 6) / 8) * 8, q = r / 4, x = Math.round(v3.x / q) * q, y = Math.round(v3.y / q) * q; Object.assign(want, { left: x - r, right: x + r, top: y + r, bottom: y - r }); }
     if (['left', 'right', 'top', 'bottom'].some((k) => Math.abs(c[k] - want[k]) > 0.01)) { Object.assign(c, want); c.updateProjectionMatrix(); renderer.shadowMap.needsUpdate = true; }
   }
   const findFine = () => { fine.length = 0; world.traverse((o) => { if (o.name === 'perto') { fine.push(o); o.visible = close; } }); };
   function draw(dt) {
     if (disposed || !inited) return; mats.time.value += dt * (reduced ? 0.5 : 1);
     if (mode === 'match') { match.update(dt); crowd.update(dt); } else if (life) life.update(dt); else moveFolk(dt);
+    if (scale.real) proportion();   /* antes do céu: ele recolhe os postes do lote já no tamanho certo */
     city?.update(dt); skyDo((q) => q.update(dt)); if (mode === 'match') rig.lens = !['shot', 'replay'].includes(match.tv.kind); if (settle > 0) { settle--; rig.snap(); }
     const sw = Math.sin(mats.time.value * 0.22) * 0.3; for (const g of [stadiumSite, ...Object.values(groups)]) if (g?.userData.jib) g.userData.jib.rotation.y = (g === stadiumSite ? -0.7 : 2.7) + sw;
-    rig.update(dt); closeUp(); renderer.render(world, rig.camera);
+    if (show?.on) try { show.update(dt); } catch (e) { unshow(e); }
+    if (scale.real) proportion(); rig.update(dt); if (mode === 'match' && stadium?.lens?.update) { rig.camera.updateMatrixWorld(); stadium.lens.update(rig.camera); } /* a troca do gramado de longe pelo de perto vem antes do desenho: dentro dele, o primeiro quadro sairia sem grama */ closeUp(); renderer.render(world, rig.camera);
   }
-  function loop(now) { raf = 0; if (disposed || paused || document.hidden) return; raf = requestAnimationFrame(loop); if (last) tune((now - last) / 1000); const dt = Math.min(0.5, (now - (last || now)) / 1000); last = now; acc += dt; if (mode === 'club' && rig.moving <= 0 && acc < 0.03) return; draw(acc); acc = 0; }
+  function loop(now) { raf = 0; if (disposed || paused || document.hidden) return; raf = requestAnimationFrame(loop); if (last && crisp.frame((now - last) / 1000)) acc = Math.max(acc, 0.03); /* mudar a densidade apaga o canvas: este quadro tem que ser desenhado */ const dt = Math.min(0.5, (now - (last || now)) / 1000); last = now; acc += dt; if (mode === 'club' && rig.moving <= 0 && acc < 0.03) return; draw(acc); acc = 0; }
   let manual = false;
   function wake() { if (!raf && !manual && !paused && !disposed && !document.hidden) { last = 0; raf = requestAnimationFrame(loop); } }
   const onVis = () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; match.finish(); } else wake(); }; document.addEventListener('visibilitychange', onVis);
@@ -166,16 +182,18 @@ export async function createScene(canvas, opts = {}) {
     skipCutscene() { try { match.skipCutscene?.(); } catch (e) { console.error(e); } },
     /** O que está acontecendo numa obra agora, para a interface: { title, lines: [string] } ou null. */
     lifeInfo(id) { try { return life?.info?.(id) ?? null; } catch (e) { return null; } },
-    setInsets(i = {}) { for (const k of ['top', 'right', 'bottom', 'left']) rig.insets[k] = Math.max(0, +i[k] || 0); if (performance.now() - sized < 400) { settle = 3; if (mode === 'match') rig.easeInsets(0); } if (mode !== 'match' && rig.points.length) rig.relayout(); wake(); },
+    setInsets(i = {}) { for (const k of ['top', 'right', 'bottom', 'left']) rig.insets[k] = Math.max(0, +i[k] || 0); crisp.area(Math.max(0, 1 - (rig.insets.left + rig.insets.right) / rig.w) * Math.max(0, 1 - (rig.insets.top + rig.insets.bottom) / rig.h)); if (performance.now() - sized < 400) { settle = 3; if (mode === 'match') rig.easeInsets(0); } if (mode !== 'match' && rig.points.length) rig.relayout(); wake(); },
+    /** Vitrine dos patrocínios: resolve no palco (show, look, setArea, skip, sign, close) ou em null. */
+    showcase,
     setPaused(p) { paused = !!p; if (paused) { cancelAnimationFrame(raf); raf = 0; match.finish(); } else wake(); },
-    dispose() { if (disposed) return; disposed = true; cancelAnimationFrame(raf); clearTimeout(later); offQuality(); ro.disconnect(); rig.unbind(); document.removeEventListener('visibilitychange', onVis); canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onBack); skyDo((q) => q.dispose()); skies = null; match.dispose(); life?.dispose(); city?.dispose(); crowd.dispose(); folk.dispose(); folkBlob.dispose(); stadium?.dispose(); terrain?.userData.dispose(); disposeGroup(world); mats.dispose(); bg.dispose(); sun.shadow.map?.dispose(); renderer.dispose(); },
+    dispose() { if (disposed) return; disposed = true; cancelAnimationFrame(raf); clearTimeout(later); offQuality(); crisp.dispose(); ro.disconnect(); rig.unbind(); document.removeEventListener('visibilitychange', onVis); canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onBack); skyDo((q) => q.dispose()); skies = null; unshow(); match.dispose(); life?.dispose(); city?.dispose(); crowd.dispose(); folk.dispose(); folkBlob.dispose(); stadium?.dispose(); terrain?.userData.dispose(); disposeGroup(world); mats.dispose(); bg.dispose(); sun.shadow.map?.dispose(); renderer.dispose(); },
     /** Diagnóstico para dev/scene.html: avança a cena à mão, em passos fixos (o laço automático para). */
     step(t) { manual = match.manual = true; cancelAnimationFrame(raf); raf = 0; for (let k = Math.round(t * 30); k > 1; k--) { if (mode === 'match') { match.update(1 / 30); crowd.update(1 / 30); } else life?.update(1 / 30); mats.time.value += 1 / 30; rig.update(1 / 30); } draw(1 / 30); },
     /** Hora e tempo forçados (bancada dev/clima.html): { hour, kind, wet, wind } ou null para o automático; snap: sem transição. skyInfo(): o que está valendo. */
     setSky(o, snap) { skyDo((q) => q.set(o, snap)); wake(); }, skyInfo: () => skyDo((q) => q.info()) ?? null,
     debugMatch: () => match.debug(), match, getLife: () => life,
     /** Números para dev/scene.html. */
-    info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, crowd: crowd.mass?.mesh?.count ?? null, play: match.act?.name, mode, ratio: +renderer.getPixelRatio().toFixed(2), quality: quality.level }),
+    info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, crowd: crowd.mass?.mesh?.count ?? null, play: match.act?.name, mode, ratio: +renderer.getPixelRatio().toFixed(2), quality: quality.level, crisp: crisp.info() }),
   });
   function showScore(ev) { const m = state?.match; if (mode === 'match' && m && stadium) stadium.setScreen(team(m.homeId) || state.club, team(m.awayId) || state.club, ev.score || m.score || [0, 0]); if (mode === 'match' && m) { const q = ev.score || m.score || [0, 0]; crowd.setScore(q[0], q[1]); } }
 }

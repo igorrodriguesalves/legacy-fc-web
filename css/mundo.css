@@ -226,6 +226,8 @@
 .mw-ev .ev__t strong { font-size: 14.5px; }
 .mw-ev__h { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; }
 .mw-ev__h .mw-favor { flex: none; min-height: 21px; margin-right: -2px; font-size: 12px; }
+.mw-cards { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.mw-cards .pill { min-height: 21px; padding: 1px 8px 1px 7px; gap: 5px; font-size: 12px; }
 .mw-evg .mw-ev__h { justify-content: flex-start; margin-bottom: 4px; }
 .mw-evg .mw-seal { min-height: 21px; padding: 1px 9px 1px 7px; font-size: 12px; }
 .mw-evg .cardmark { width: 9px; height: 12px; }

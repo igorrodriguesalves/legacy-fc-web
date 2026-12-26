@@ -3,9 +3,9 @@
 // from: { az, d, h } em volta do alvo (az 0 = do lado da câmera de TV, +z) ou { x, y, z } fixo.
 // w, t: meia-largura e meia-altura visíveis, em unidades de cena. y: altura do olhar. move: deriva por segundo { az, d, h, x, y, z }.
 // clip: fração da distância que a lente ignora (tira da frente quem está colado na câmera).
-import { GX, BZ, clamp, hyp } from './const.js';
+import { GX, BZ, REAL, FL, clamp, hyp } from './const.js';
 
-const LX = GX + 1.1, LZ = BZ + 1;                // a câmera de campo não sai daqui: além disso há placas, alambrado e gente
+const LX = REAL ? GX + 4 : GX + 1.1, LZ = REAL ? BZ + 3 : BZ + 1;   // a câmera de campo não sai daqui: além disso há placas, alambrado e gente (na proporção real o recuo é maior: CAMPO.out)
 const point = (a) => (typeof a === 'function' ? a() : a);
 export const shot = (kind, o) => ({ kind, w: 2.4, t: 1.5, y: 1.25, clip: 0.52, lag: 7, sway: 0.5, time: 0, ...o });
 
@@ -27,7 +27,7 @@ export const low = (D, p, az, o = {}) => { const d = o.d ?? 10; return shot('low
 /** Torcida vista do campo. `f`: frente do setor { x, z, n: [x, z], u: [x, z] }; a: deslocamento ao longo dela. */
 export const fans = (f, o = {}) => { const { a = 0, d = 11, h = 1.7, w = 2.4, y = 1.5, back = 0.4 } = o; return shot('fans', { at: { x: f.x + f.u[0] * a - f.n[0] * back, z: f.z + f.u[1] * a - f.n[1] * back }, from: { az: Math.atan2(f.n[0], f.n[1]) + (o.az || 0), d, h }, clip: 0.72, t: 2, ...o, w, y }); };
 /** Geral alto do estádio, descendo devagar. */
-export const aerial = (s = 1, o = {}) => shot('aerial', { at: { x: 0, z: -2 }, from: { x: s * 27, y: 31, z: 49 }, free: true, w: 27, t: 17, y: 2.4, clip: 0.1, move: { x: -s * 2.6, y: -2.2, z: -1.6 }, sway: 0, ...o });
+export const aerial = (s = 1, o = {}) => shot('aerial', { at: { x: 0, z: -FL(2) }, from: { x: s * FL(27), y: FL(31), z: FL(49) }, free: true, w: FL(27), t: FL(17), y: 2.4, clip: 0.1, move: { x: -s * FL(2.6), y: -FL(2.2), z: -FL(1.6) }, sway: 0, ...o });   // o estádio inteiro: cresce com o campo
 /** Travelling: o olhar corre do ponto a ao b em T segundos. */
 export const dolly = (a, b, T, o = {}) => { const s = shot('dolly', { from: { az: 0, d: 6, h: 1.2 }, lag: 99, ...o }), q = { x: a.x, z: a.z }; s.at = () => { const u = clamp(s.time / T, 0, 1), e = u * u * (3 - 2 * u) * 0.6 + u * 0.4; q.x = a.x + (b.x - a.x) * e; q.z = a.z + (b.z - a.z) * e; return q; }; return s; };
 

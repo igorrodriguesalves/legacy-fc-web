@@ -8,7 +8,7 @@ import { P, SEAT, boxRing, oval, only, isNear, along, stand, seatWord, loft, bea
 import { gondola, entrance, ringHints } from './stadium-big.js';
 
 const TENT = 0, SKIN = 1, RIBBON = 2, LIGHT = 3, PALE = '#eef1f2';
-class Shell {
+export class Shell {
   constructor() { this.a = { position: [], normal: [], color: [], uv: [], aK: [] }; }
   /** Quadrilátero a,b (base) c,d (topo). uv: [u0, v0, u1, v1]; N: normais por canto, se a superfície for lisa. */
   quad(q, kind, col, uv = [0, 0, 1, 1], N = null) {
@@ -24,13 +24,13 @@ function shellMaterial(U) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); m.customProgramCacheKey = () => 'manto'; m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U); s.vertexShader = 'attribute float aK; varying float vK; varying vec2 vU; varying vec3 vW,vN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvK=aK; vU=uv; vW=(modelMatrix*vec4(position,1.)).xyz; vN=mat3(modelMatrix)*normal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying float vK; varying vec2 vU; varying vec3 vW,vN; uniform float uT,uNight,uG0,uGD,uMove; uniform vec3 uC1,uC2,uGA,uGB;
+      varying float vK; varying vec2 vU; varying vec3 vW,vN; uniform float uT,uNight,uG0,uGD,uMove,uTall; uniform vec3 uC1,uC2,uGA,uGB;
       float th1(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
       float ln(float x,float w){ float d=abs(fract(x)-.5), f=fwidth(x); return (1.-smoothstep(w,w+f,.5-d))*smoothstep(.55,.2,f); }`)
       .replace('#include <emissivemap_fragment>', `vec3 V=normalize(cameraPosition-vW), nn=normalize(vN); bool under=dot(nn,V)<0.; if(nn.y<0.) under=!under;
       if(vK<.5){ float r=max(ln(vU.x+vU.y*.5,.018),ln(vU.x-vU.y*.5,.018)), rib=ln(vU.x*.5+.5,.022); vec3 c=diffuseColor.rgb;
         if(under){ diffuseColor.rgb=c*.35; totalEmissiveRadiance+=c*mix(vec3(.62,.66,.70),vec3(1.0,.80,.52)*.95,uNight)*(1.-.42*r-.3*rib)*(.80+.20*vU.y*.14); }
-        else { diffuseColor.rgb=c*(1.-.13*r-.12*rib)*(1.-.7*uNight); float h=.5+.5*sin(vU.x*.6-uT*.25*uMove); totalEmissiveRadiance+=uNight*mix(vec3(1.0,.60,.24),mix(uC1,vec3(1.),.2),.22*h)*(1.-.45*r)*mix(.95,.34,smoothstep(14.,21.,vW.y)); } }
+        else { diffuseColor.rgb=c*(1.-.13*r-.12*rib)*(1.-.7*uNight); float h=.5+.5*sin(vU.x*.6-uT*.25*uMove); totalEmissiveRadiance+=uNight*mix(vec3(1.0,.60,.24),mix(uC1,vec3(1.),.2),.22*h)*(1.-.45*r)*mix(.95,.34,smoothstep(14.*uTall,21.*uTall,vW.y)); } }
       else if(vK<1.5){ vec2 g=vec2(vU.x/2.1+vU.y/7.,vU.x/2.1-vU.y/7.); vec2 id=floor(g); float fr=pow(1.-abs(dot(nn,V)),1.5), n=th1(id), seam=max(ln(g.x,.022),ln(g.y,.022)), tri=step(fract(g.x)+fract(g.y),1.);
         vec3 hue=.5+.5*cos(6.283*(fr*1.1+vW.y*.045+vU.x*.006+n*.05+tri*.04+vec3(.02,.36,.62))); hue=mix(vec3(dot(hue,vec3(.33))),hue,.62); vec3 c=mix(uC1*.30+vec3(.10,.19,.25),hue,.20+.45*fr)*(.86+.2*tri+.1*n); diffuseColor.rgb=mix(c,vec3(.86,.90,.92),seam*.85); float sky=pow(max(0.,dot(reflect(-V,nn),normalize(vec3(-.55,.62,.55)))),14.); totalEmissiveRadiance+=vec3(1.,.86,.62)*sky*.7*(1.-uNight)*(1.-seam)+hue*.05*(1.-uNight);
         float on=step(.42,th1(id+7.)); totalEmissiveRadiance+=uNight*(1.-seam)*(on*mix(vec3(1.,.70,.34),hue,.35)*(.35+.45*n)+uC1*.12); }
@@ -43,7 +43,7 @@ function shellMaterial(U) {
 function wallWord(short, c1, c2) { const bits = textBits(short), W = bits[0].length, ink = Math.abs(C(c1)[1] - C(c2)[1]) < 0.05 ? C(inkOn(c1)) : c2; return (s, i, q, n) => { const k = 2, px = Math.floor((q - n / 2 + W * k / 2) / k), r = Math.floor((13 - i) / k); if (s.length === 1 && r >= 0 && r < 5 && px >= 0 && px < W) return bits[r][px] ? ink : shade(c1, 0.95 + (q % 2) * 0.05); return i === 14 || i < 2 ? c2 : shade(c1, 0.92 + (q % 2) * 0.07 + i * 0.006); }; }
 
 /** Escudo em volume no plano z = 0, com a sigla. */
-function crest(b, short, x, y, s, c1, c2) { const R = [[-1, 1.15], [0, 1.32], [1, 1.15], [1, 0.1], [0.72, -0.62], [0, -1.15], [-0.72, -0.62], [-1, 0.1]], put = (k, z, d, c) => { b.push(x, y, z, 0, Math.PI / 2, 0, s); b.prism(R.map(([a, q]) => [a * k, -q * k]), 0, d, c, { ao: 0 }); b.pop(); }; put(1.14, 0, 0.22, '#f3efe2'); put(1, 0.02, 0.3, c1); b.box(x, y - 0.62 * s, 0.31 * s + 0.02, 0.92 * s, 0.24 * s, 0.05, c2, { r: 0, ao: 0 }); b.text(short, x, y - 0.14 * s, 0.15 * s, inkOn(c1), 0.31 * s + 0.08); }
+export function crest(b, short, x, y, s, c1, c2) { const R = [[-1, 1.15], [0, 1.32], [1, 1.15], [1, 0.1], [0.72, -0.62], [0, -1.15], [-0.72, -0.62], [-1, 0.1]], put = (k, z, d, c) => { b.push(x, y, z, 0, Math.PI / 2, 0, s); b.prism(R.map(([a, q]) => [a * k, -q * k]), 0, d, c, { ao: 0 }); b.pop(); }; put(1.14, 0, 0.22, '#f3efe2'); put(1, 0.02, 0.3, c1); b.box(x, y - 0.62 * s, 0.31 * s + 0.02, 0.92 * s, 0.24 * s, 0.05, c2, { r: 0, ao: 0 }); b.text(short, x, y - 0.14 * s, 0.15 * s, inkOn(c1), 0.31 * s + 0.08); }
 
 export function colossus(K) {
   K.arena = true; const { b, nb, nat, spots, c1, c2, short, ads, hint } = K, A = 19.8, D = 13.3, L = boxRing(A, D, 0.5, 1), F = boxRing(A, D, 0.5, 9), away = (s, f) => s === 'NE' || (s === 'E' && f < 0.27), floor = '#cfd0cc', far = L.filter((s) => !isNear(s)), sh = { b: new Shell(), nb: new Shell() };
@@ -80,7 +80,7 @@ export function colossus(K) {
   ringHints(K, L, t, flagOn(t, D, -14.2, -4.4, 5), 0.92); K.glowing = sh; void INK; void SEAT; void mix; return yI + 5;
 }
 /** Uniformes e malhas do manto; `light(k)` acende por dentro, `flash()` grita gol na fita. */
-export function raiseTent(K, group, near, { time, reduced }) {
-  const U = { uT: time, uMove: { value: reduced ? 0 : 1 }, uNight: { value: 0 }, uG0: { value: -1e4 }, uGD: { value: 0 }, uC1: { value: new THREE.Color(...C(K.c1)) }, uC2: { value: new THREE.Color(...C(K.c2)) }, uGA: { value: new THREE.Color() }, uGB: { value: new THREE.Color() } }, mat = shellMaterial(U); group.add(K.glowing.b.mesh(mat)); near.add(K.glowing.nb.mesh(mat));
+export function raiseTent(K, group, near, { time, reduced, tall = 1 }) { // tall: quantas vezes mais alto que o da maquete (a partida em metros)
+  const U = { uTall: { value: tall }, uT: time, uMove: { value: reduced ? 0 : 1 }, uNight: { value: 0 }, uG0: { value: -1e4 }, uGD: { value: 0 }, uC1: { value: new THREE.Color(...C(K.c1)) }, uC2: { value: new THREE.Color(...C(K.c2)) }, uGA: { value: new THREE.Color() }, uGB: { value: new THREE.Color() } }, mat = shellMaterial(U); group.add(K.glowing.b.mesh(mat)); near.add(K.glowing.nb.mesh(mat));
   return { light(k) { U.uNight.value = k; }, flash(kind, c, s) { if (kind !== 'goal') { U.uGD.value = 0; return; } U.uGA.value.set(c?.primary || '#ffffff'); U.uGB.value.set(c?.secondary || '#ffffff'); U.uG0.value = time.value; U.uGD.value = reduced ? 0 : s; }, dispose() { mat.dispose(); } };
 }

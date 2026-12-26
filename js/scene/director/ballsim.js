@@ -1,6 +1,10 @@
 // Física da bola: rolagem com atrito, voo com gravidade e curva, quique, rede e placas. As equações são as mesmas
 // usadas para mirar, então a bola chega exatamente onde e quando a jogada pede.
-import { GX, BZ, GW, GH, R, G, ROLL, clamp, hyp } from './const.js';
+import { GX, BZ, GW, GH, R, G, ROLL, REAL, OUT_X, OUT_Z, NET_T, NET_D, VA, clamp, hyp } from './const.js';
+
+const END = REAL ? OUT_X : 18.4, SIDE = REAL ? OUT_Z : 12.1;          // placa atrás do gol e ao lado: a bola para aqui
+const FREE = END - (REAL ? 0.3 : 0.2);                              // gol sem rede: até onde a bola vai
+const SLOPE = REAL ? NET_D - NET_T : 0.82, SIDE_NET = REAL ? NET_D - 0.1 : 1.4, VA0 = VA(4.5); // caimento do fundo da rede, comprimento da rede lateral, chegada de um passe sem pressa
 
 export class BallSim {
   constructor() {
@@ -14,9 +18,9 @@ export class BallSim {
   put(x, z, y = R) { this.x = x; this.y = y; this.z = z; this.stop(); }
   stop() { this.vx = this.vy = this.vz = this.ax = this.az = 0; this.fl = null; this.inNet = 0; this.pen = 0; this.soft = false; }
   /** Tempo que um passe rasteiro leva para cobrir L chegando com velocidade va. */
-  static groundTime(L, va = 4.5) { return (Math.sqrt(va * va + 2 * ROLL * L) - va) / ROLL; }
+  static groundTime(L, va = VA0) { return (Math.sqrt(va * va + 2 * ROLL * L) - va) / ROLL; }
   /** Rasteira até (x, z). */
-  roll(x, z, va = 4.5, o = {}) {
+  roll(x, z, va = VA0, o = {}) {
     const dx = x - this.x, dz = z - this.z, L = Math.max(0.05, hyp(dx, dz)), v0 = Math.sqrt(va * va + 2 * ROLL * L), T = (v0 - va) / ROLL;
     this.free(); this.y = R; this.vy = 0; this.vx = dx / L * v0; this.vz = dz / L * v0; this.ax = this.az = 0;
     this.fl = { t: 0, T, x, y: R, z, ground: true, ...o }; return T;
@@ -60,8 +64,8 @@ export class BallSim {
     if (this.inNet) this.net(dt); else this.outside(px, pz);
   }
   net(dt) {
-    const s = this.inNet; if (this.netFree) { if (Math.abs(this.x) > 18.2) { this.x = s * 18.2; this.vx *= -0.2; } return; }
-    const back = GX + 1.5 - 0.82 * clamp(this.y / GH, 0, 1) - R; let hit = 0;
+    const s = this.inNet; if (this.netFree) { if (Math.abs(this.x) > FREE) { this.x = s * FREE; this.vx *= -0.2; } return; }
+    const back = GX + NET_D - SLOPE * clamp(this.y / GH, 0, 1) - R; let hit = 0;
     const deep = this.x * s - back; this.pen = Math.max(0, deep); // rede fofa: a bola afunda, para e escorre para o chão
     if (deep > 0) { const v = this.vx * s; if (!this.soft) { this.soft = true; hit = Math.max(hit, Math.abs(v)); this.nz = this.vz / (Math.abs(v) || 1); this.vz *= 0.4; this.vy *= 0.45; } const q = (v - deep * 150 * dt) / (1 + 24 * dt); this.vx = s * Math.max(-1.1, q); if (deep > 0.5) { this.x = s * (back + 0.5); this.vx = Math.min(0, this.vx * s) * s; } } else if (deep < -0.12) this.soft = false;
     if (Math.abs(this.z) > GW - R) { this.z = Math.sign(this.z) * (GW - R); this.vz *= -0.1; }
@@ -72,8 +76,8 @@ export class BallSim {
   outside(px, pz) {
     if (this.dead || this.fl?.back) return; const s = Math.sign(this.x);
     // Rede pelo lado de fora.
-    if (Math.abs(this.x) > GX + 0.1 && Math.abs(this.x) < GX + 1.4 && this.y < GH && Math.abs(this.z) < GW + R && Math.abs(pz) >= GW + R - 0.02) { this.z = Math.sign(pz) * (GW + R); this.on('net', Math.abs(this.vz), s, this.z); this.vz *= -0.18; this.vx *= 0.3; }
-    if (Math.abs(this.x) > 18.4) { this.x = s * 18.4; this.vx *= -0.22; this.vz *= 0.5; } if (Math.abs(this.z) > 12.1) { this.z = Math.sign(this.z) * 12.1; this.vz *= -0.22; this.vx *= 0.5; }
+    if (Math.abs(this.x) > GX + 0.1 && Math.abs(this.x) < GX + SIDE_NET && this.y < GH && Math.abs(this.z) < GW + R && Math.abs(pz) >= GW + R - 0.02) { this.z = Math.sign(pz) * (GW + R); this.on('net', Math.abs(this.vz), s, this.z); this.vz *= -0.18; this.vx *= 0.3; }
+    if (Math.abs(this.x) > END) { this.x = s * END; this.vx *= -0.22; this.vz *= 0.5; } if (Math.abs(this.z) > SIDE) { this.z = Math.sign(this.z) * SIDE; this.vz *= -0.22; this.vx *= 0.5; }
     if (!this.isOut && Math.abs(px) <= GX + R && Math.abs(pz) <= BZ + R && (Math.abs(this.x) > GX + R || Math.abs(this.z) > BZ + R)) { this.isOut = true; this.on('out'); }
   }
 }

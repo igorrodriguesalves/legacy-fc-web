@@ -1,11 +1,12 @@
 // O que os lances de dentro do campo desenham além dos atores: a rede fina que estufa onde a bola entra e o rastro que deixa ler a curva da bola.
 // Só enfeite: lê a bola e o cue do diretor, nunca muda o lance. Quem liga tudo é match.js.
 import * as THREE from './three.js';
+import { CAMPO } from './scale.js';
 
-const cl = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), GX = 16;
+const cl = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), GX = CAMPO.a;
 
 // ---------- Rede ----------
-const W = 5, H = 2.05, TOP = 0.675, DEEP = 1.5, Y0 = 0.05, CELL = 0.17;   // medidas do gol de stadium.js (goal em props.js)
+const W = CAMPO.goal.a * 2, H = CAMPO.goal.h, TOP = CAMPO.goal.t, DEEP = CAMPO.goal.d, Y0 = CAMPO.goal.y, CELL = 0.17;   // medidas do gol da partida (scale.js)
 function netTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.strokeStyle = '#fff'; g.lineWidth = 7; g.lineCap = 'round';
   for (let i = 0; i <= 4; i++) { const p = i * 64; g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 256); g.moveTo(0, p); g.lineTo(256, p); g.stroke(); } g.fillStyle = '#fff'; for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) { g.beginPath(); g.arc(i * 64, j * 64, 6.5, 0, 7); g.fill(); }

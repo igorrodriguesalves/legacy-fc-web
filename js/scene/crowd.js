@@ -7,7 +7,7 @@
 import * as THREE from './three.js';
 import { rng, lum, mix } from './geo.js';
 import { solid } from './props.js';
-import { FIELD } from './layout.js';
+import { CAMPO } from './scale.js';
 import { SKINS } from './people.js';
 import { Mass } from './crowd-mass.js';
 import { Brain, aisles, TYPE } from './crowd-brain.js';
@@ -263,7 +263,7 @@ export class Atmosphere {
   // ---- Festa
   _col(i) { return this.cols[i]; }
   _smokeCol(i) { const c = this.cols[i][lum(this.cols[i][0]) < 0.03 ? 1 : 0], l = lum(c); return l < 0.09 ? mix(c, '#ffffff', 0.12) : c; }
-  _cueX(x) { return clamp(x / FIELD.a, -1, 1); }
+  _cueX(x) { return clamp(x / CAMPO.a, -1, 1); }
   /** Doze em sequência e um estouro maior no fim, mais fogos nas cores. `gx`: de que lado do campo a festa puxa. */
   _volley(i, t0, n, gx) {
     if (this._mute(i)) return;
@@ -296,7 +296,7 @@ export class Atmosphere {
   _showMosaic(dur) { this.mosaicT = this.t + dur; this.bigFrom = this.bigTo = this.t; }
   _goal(i, d) {
     for (const s of i || !this.sec ? [] : [this.side[2]]) { s.wave = 0; s.ox = this.o.x + this.sec.cx; s.oz = this.o.z + this.sec.cz; }
-    const s = this.side[i], S = this.spot[i], gx = Number.isFinite(d.x) ? Math.sign(d.x) * FIELD.a : null; this.fx.clear();
+    const s = this.side[i], S = this.spot[i], gx = Number.isFinite(d.x) ? Math.sign(d.x) * CAMPO.a : null; this.fx.clear();
     s.wave = 0; s.ox = this.o.x + (gx ?? S.x); s.oz = this.o.z + (gx === null ? S.z : 0);
     this._volley(i, 0.45, i ? 7 : 12, gx); this._flares(i, 0.5, 8.5); this._paper(i, 0.25, i ? 0.7 : 1); if (!i) this._unroll(3.2, 5);
   }
