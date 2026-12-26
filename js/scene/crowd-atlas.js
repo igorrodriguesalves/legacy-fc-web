@@ -17,6 +17,8 @@ const LIST = [
   ['clapA', 'clap', 0, W.sh], ['clapB', 'clap', 0.5, W.sh], ['upA', 'sing-both', 0, W.f], ['upB', 'hands-wave', 0.3, W.f], ['armA', 'sing-arm', 0, W.cap], ['armB', 'sing-arm', 0.5, W.cap],
   ['jump', 'jump', 0.5, W.shf], ['fist', 'jump-fist', 0.5, W.afro], ['roar', 'roar-up', 0.4, W.beard], ['hold', 'hold', 0.3, W.m], ['down', 'down', 0.3, W.cap],
   ['booA', 'boo', 0.2, W.beard], ['booB', 'open-arms', 0.5, W.bald], ['scarf', 'scarf', 0.3, W.tail], ['film', 'film-up', 0.3, W.bucket],
+  // Últimos dez lugares livres do retrato. Os joelhos dobram e os braços descem antes da impulsão.
+  ['load', 'jump', 0, W.shf],
 ];
 export const POSE = Object.fromEntries(LIST.map((q, i) => [q[0], i])), POSES = LIST.length;
 

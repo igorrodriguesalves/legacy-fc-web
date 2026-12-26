@@ -21,11 +21,31 @@ export class Flags {
       s.vertexShader = `attribute vec3 aCloth; attribute vec3 aC1; attribute vec3 aC2; attribute vec4 aF; uniform float uT; uniform float uBeat; uniform vec3 uWave; uniform vec3 uUp; uniform float uFurl; uniform vec4 uHole; varying vec3 vF; varying vec3 vC1; varying vec3 vC2; varying float vPat; vec3 fPos;\n` + s.vertexShader.replace('#include <beginnormal_vertex>', `
         vec3 objectNormal=normal; { float side=aF.y, w=side<.5?uWave.x:side<1.5?uWave.y:uWave.z, up=side<.5?uUp.x:side<1.5?uUp.y:uUp.z, ph=aF.x, sp=1.5, a=side>1.5?uBeat*.7854*(1.+step(.5,fract(ph)))+ph*.12:uT*sp*aF.w+ph, len=aF.z*1.55, fw=aF.z, fh=aF.z*.68, u=aCloth.y, v=aCloth.z;
           float sw=sin(a), cw=cos(a), dir=cw/sqrt(cw*cw+.09); vec3 q=position;
-          if(aCloth.x<.5) q.y*=len; else { float om=uT*5.+ph, kk=8.5*u-om+v*1.3, r=(sin(kk)*.2+sin(kk*.47+v*3.)*.12)*sqrt(u)*(.7+.5*w), dr=(cos(kk)*1.9+cos(kk*.47+v*3.)*.5)*sqrt(u)*(.7+.5*w); q=vec3(-dir*u*fw*(.9-.06*w), len-.06-(1.-v)*fh-u*u*fh*(.28-.2*w), r*fw+(1.-abs(dir))*u*fw*.55); objectNormal=normalize(vec3(dr*dir,.12,1.)); }
+          if(aCloth.x<.5) q.y*=len; else {
+            // A ponta atrasa na troca de direção do mastro. A dobra percorre o pano até alcançar a bainha.
+            float lag=cos(a-u*(.33+.27*w)), pull=lag/sqrt(lag*lag+.12), edge=u*u;
+            float kk=8.5*u-uT*(4.+aF.w)+ph+v*1.3, fold=kk*.47+v*3., gain=sqrt(u)*(.55+.4*w);
+            float r=(sin(kk)*.16+sin(fold)*.1)*gain, dr=(cos(kk)*1.36+cos(fold)*.4)*gain;
+            q=vec3(-mix(dir,pull,u)*u*fw*(.93-.06*w),len-.06-(1.-v)*fh+edge*fh*(.085*sin(kk)-.29+.19*w),fw*(r+(1.-abs(pull))*u*.72));
+            objectNormal=normalize(vec3(dr*pull,.12+.28*cos(fold),1.));
+          }
           float az=sw*(.16+.62*w), ax=(1.-up)*1.35+.12*sin(a*2.); float c=cos(az), s=sin(az); q.xy=vec2(c*q.x+s*q.y,-s*q.x+c*q.y); objectNormal.xy=vec2(c*objectNormal.x+s*objectNormal.y,-s*objectNormal.x+c*objectNormal.y); c=cos(ax); s=sin(ax); q.yz=vec2(c*q.y-s*q.z,s*q.y+c*q.z); vec2 hd=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xz-uHole.xy; q.y+=1.15*up-(len+1.2)*max(side<.5?uFurl:0.,uHole.w*(1.-smoothstep(uHole.z+1.2,uHole.z+2.6,length(hd)))); fPos=q; // desce no mosaico e em volta do clarão
- vF=aCloth; vC1=aC1; vC2=aC2; vPat=float(gl_InstanceID%5); }`).replace('#include <begin_vertex>', 'vec3 transformed=fPos;');
+ vF=aCloth; vC1=aC1; vC2=aC2; vPat=float(gl_InstanceID%8); }`).replace('#include <begin_vertex>', 'vec3 transformed=fPos;');
       s.fragmentShader = `varying vec3 vF; varying vec3 vC1; varying vec3 vC2; varying float vPat;\n` + s.fragmentShader.replace('#include <color_fragment>', `
-        { float u=vF.y, v=vF.z, k; if(vF.x<.5) diffuseColor.rgb=vec3(.62,.42,.16); else { if(vPat<.5) k=step(.5,fract(v*2.5)); else if(vPat<1.5) k=step(abs(u-v),.17); else if(vPat<2.5) k=step(.5,abs(step(.5,u)-step(.5,v))); else if(vPat<3.5) k=step(abs(v-.5)*1.15,.52-u*.95); else k=step(.5,fract(u*2.5)); diffuseColor.rgb=mix(vC1,vC2,k); } }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*.16;');
+        { float u=vF.y, v=vF.z, k; if(vF.x<.5) diffuseColor.rgb=vec3(.62,.42,.16); else {
+          vec2 p=abs(vF.yz-.5); float hem=max(p.x,p.y), edge=clamp(fwidth(u)+fwidth(v),.002,.1);
+          if(vPat<.5) k=step(.5,fract(v*2.5));
+          else if(vPat<1.5) k=step(abs(u-v),.17);
+          else if(vPat<2.5) k=step(.5,abs(step(.5,u)-step(.5,v)));
+          else if(vPat<3.5) k=step(abs(v-.5)*1.15,.52-u*.95);
+          else if(vPat<4.5) k=step(.5,fract(u*2.5));
+          else if(vPat<5.5) k=mod(floor(u*6.)+floor(v*4.),2.);
+          else if(vPat<6.5) k=step(.35,p.y)+step(abs(p.x+.64*p.y-.22),.085);
+          else k=step(abs(u-.95*p.y-.36),.115);
+          vec3 ink=mix(vC1,vC2,min(1.,k));
+          float stitch=(1.-smoothstep(.006,.006+edge,abs(hem-.458)))*(1.-smoothstep(.015,.06,edge));
+          diffuseColor.rgb=mix(ink,vec3(.93,.88,.74),.58*stitch)*mix(1.,.69,step(.475,hem));
+        } }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*.16;');
     }; this.mat.customProgramCacheKey = () => 'atm-flag';
     this.mesh = new THREE.InstancedMesh(g, this.mat, max); this.mesh.frustumCulled = false; this.mesh.count = 0; this.mesh.name = 'bandeiras'; this.full = 0; this.max = max;
   }

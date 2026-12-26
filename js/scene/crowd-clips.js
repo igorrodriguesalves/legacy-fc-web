@@ -131,7 +131,13 @@ clip('tiptoe', { dur: 0.75, once: 1 }, (p, u) => { const k = up(u, 0, 0.6); p.cr
 clip('keeper-cheer', { dur: 0.9 }, (p, u) => { const k = 0.5 + 0.5 * w(u, 2); p.hop((u * 2) % 1, 0.1, 6).both(0.26, 1.7 + 0.14 * k, 0.34 - 0.1 * k, 0.45).T(6 - 4 * k).H(-10).mouth(1); });
 
 // ---------- Gol ----------
-clip('jump', { dur: 0.56 }, (p, u) => p.hop(u, 0.3).both(0.36, 1.9 + 0.05 * w(u), 0.06, 0.4).T(-4).H(-13).mouth(1));
+// A mão começa a subir antes da saída do chão. O tronco absorve a chegada e o queixo acompanha o grito.
+function lift(p, u, height, chant) {
+  const k = 0.5 - 0.5 * C(TAU * (u + 0.07)), load = Math.max(0, -hop(u)) / 0.34;
+  p.hop(u, height, chant ? 12 : 16).both(0.27 + k * 0.09, lerp(chant ? 1.54 : 1.32, 1.96, k), 0.31 - 0.22 * k, 0.4)
+    .T(7 * load - 4 * k).H(-5 - 8 * k).mouth(0.56 + 0.44 * k);
+}
+clip('jump', { dur: 0.56 }, (p, u) => lift(p, u, 0.3, false));
 clip('jump-fist', { dur: 1.12 }, (p, u) => { const k = 0.5 + 0.5 * w(u, 1); p.hop((u * 2) % 1, 0.27).L(lerp(0.22, 0.24, k), lerp(1.5, 1.97, k), lerp(0.24, 0.1, k), 0.4).R(lerp(0.24, 0.22, k), lerp(1.97, 1.5, k), lerp(0.1, 0.24, k), 0.4).T(2, 5 * w(u)).H(-10).mouth(1); });
 clip('jump-turn', { dur: 2.4 }, (p, u) => p.hop((u * 4) % 1, 0.26).root(0, 0, 360 * u).both(0.38, 1.88, 0.02, 0.5).H(-14).mouth(1));
 clip('jump-tuck', { dur: 0.72 }, (p, u) => { p.hop(u, 0.42, 60); const y = Math.max(0, hop(u)); p.both(0.26, lerp(1.25, 1.95, y), 0.16, 0.5).T(6 * y).H(-8).mouth(1); });
@@ -176,7 +182,7 @@ clip('sing-arm', { beats: 2 }, (p, u) => { const k = 0.5 + 0.5 * w(u, 1, 0.25); 
 clip('sing-both', { beats: 2 }, (p, u) => { const k = 0.5 + 0.5 * w(u, 1, 0.25); p.both(0.3, lerp(1.5, 1.9, k), lerp(0.48, 0.2, k), 0.4).T(5 * (1 - k)).H(-9).crouch(6 * (1 - k)).mouth(0.5 + 0.4 * k); });
 clip('sing-point', { beats: 1 }, (p, u) => p.R(0.2, 1.94 - 0.07 * Math.abs(w(u, 0.5)), 0.12, 0.35).L(0.27, 0.86, 0.06).T(0, 2).H(-10).crouch(5 * Math.abs(w(u, 0.5))).mouth(0.8));
 clip('sway-arms', { beats: 4 }, (p, u) => { const s = w(u); p.L(0.2 + 0.3 * s, 1.9 - 0.06 * Math.abs(s), 0.08, 0.4).R(0.2 - 0.3 * s, 1.9 - 0.06 * Math.abs(s), 0.08, 0.4).root(0, 0.05 * s).T(0, 9 * s).H(-6, 0, 6 * s).G(0, 8 * Math.max(0, s), 0, 8 * Math.max(0, -s)).mouth(0.6 + 0.2 * w(u, 2)); });
-clip('jump-sync', { beats: 1 }, (p, u) => p.hop(u, 0.25, 12).both(0.3, 1.88, 0.14, 0.4).T(2).H(-8).mouth(0.85));
+clip('jump-sync', { beats: 1 }, (p, u) => lift(p, u, 0.25, true));
 clip('jump-sync-one', { beats: 1 }, (p, u) => p.hop(u, 0.22, 12).R(0.24, 1.94, 0.12, 0.35).L(0.3, 1.02, 0.14, 0.6).H(-8).mouth(0.85));
 clip('jump-side', { beats: 4 }, (p, u) => { const s = w(u); p.hop((u * 4) % 1, 0.19, 12).root(0, 0.13 * s).both(0.52, 1.44, 0.04, 0.6).T(0, 6 * s).H(-8).mouth(0.85); });
 clip('chain', { beats: 4 }, (p, u) => { const s = w(u); p.root(0.02 * Math.abs(w(u, 2)), 0.07 * s).both(0.6, 1.4, -0.04, 0.7).T(0, 7 * s).H(-7, 0, 5 * s).G(0, 7 * Math.max(0, s), 0, 7 * Math.max(0, -s)).mouth(0.6 + 0.3 * w(u, 2)); });
@@ -226,6 +232,153 @@ clip('push-idle', { dur: 5 }, (p, u) => p.sway(u, 0.8).R(0.2, 1.02, 0.42, 0.4).L
 clip('hold-it', { dur: 0.9 }, (p, u) => p.crouch(11 + 5 * w(u, 2)).G(8, 0, -6, 0).root(0, 0.03 * w(u), 0).both(0.03, 0.9, 0.2, 0.4).T(15, 4 * w(u)).H(-9, 12 * w(u)).mouth(0.2));
 clip('kid-jump', { dur: 0.6 }, (p, u) => p.hop(u, 0.36, 40).both(0.34, 1.9, 0.08, 0.5).H(-10).mouth(1));
 clip('kid-spin', { dur: 1.6 }, (p, u) => p.step(u * 4 % 1, 16).root(0, 0, 360 * u).both(0.76, 1.44, 0, 0.6).T(0, 8).mouth(0.8));
+
+// A arquibancada responde ao lance. Tudo aqui é amostrado uma vez ao montar a textura;
+// as curvas das mãos incluem o preparo, o contato e o recuo. +x é a esquerda da pessoa.
+clip('sit-sweep', { dur: 3.4, sit: 1 }, (p, u) => {
+  const a = hump(u, .08, .76, .19), x = w(u, 1, .06);
+  p.sit().L(.19, .98, .39).R(.22 + .24*x*a, 1.02 + .45*a, .36 + .12*a)
+    .T(8 + 6*a, -3*a, 18*x*a).H(-6, 18*x*a).mouth(.5*a);
+});
+clip('sit-grip', { dur: 2.25, sit: 1 }, (p, u) => {
+  const a = .5 - .5*C(TAU*u);
+  p.sit().both(.19 - .14*a, 1.07 + .31*a, .35, .42).T(11 + 11*a).H(-6 - 10*a).mouth(.16*a);
+});
+clip('sit-drop', { dur: 2.6, sit: 1, once: 1 }, (p, u) => {
+  const a = up(u, .08, .5), b = up(u, .42, .73);
+  p.sit().L(.2, 1.3 - .31*a, .34).R(.2 - .15*b, 1.12 + .54*b, .38 - .2*b, .58)
+    .T(3 + 21*a, 5*b).H(16*b, -9*w(u, 2)*b).mouth(.45*(1-a));
+});
+// Atrás da jogada, o corpo pede o passe e o braço aponta para o espaço vazio.
+clip('send-wide', { dur: 1.45 }, (p, u) => {
+  const a = hump(u, .03, .92, .23), b = hump(u, .2, .82, .26);
+  p.L(.14, 1.23 + .08*a, .25).R(.2 + .39*b, 1.12 + .42*a, .31 + .19*a - .15*b)
+    .crouch(6 + 4*a).T(4 + 8*a, -6*b, 18*b).H(-8, -22*b).mouth(.27 + .65*a);
+});
+clip('get-up', { dur: 1.42 }, (p, u) => {
+  const a = .5 - .5*C(2*TAU*u), b = w(u);
+  p.both(.29 + a*.08, 1.14 + .56*a, .38 - .1*a, .42)
+    .crouch(13 - 9*a).T(11 - 10*a, 4*b).H(-7, 10*b).mouth(.37 + .56*a);
+});
+clip('peek-fingers', { dur: 2.8 }, (p, u) => {
+  const a = hump(u, .22, .82, .18);
+  p.L(.075, 1.66, .19, .76).R(.065 + .105*a, 1.66 - .13*a, .19, .68)
+    .crouch(8).T(10 - 7*a, -6*a).H(7 - 15*a, 6*a).mouth(.28*a);
+});
+clip('chest-hold', { dur: 2.6 }, (p, u) => {
+  const a = .5 - .5*C(TAU*u);
+  p.R(-.04, 1.32 + .04*a, .19).L(.16, 1.1, .2, .72).T(4 + 4*a).H(-6, 6*w(u)).mouth(.27*a);
+});
+clip('catch-breath', { dur: 1.96, once: 1 }, (p, u) => {
+  const up1 = up(u, .04, .28), down = up(u, .26, .72), k = up1 - down;
+  p.both(.14 + .18*up1, 1.4 + .31*up1 - .78*down, .2 + .13*k)
+    .T(-8*k + 15*down).H(-12*k + 8*down).crouch(7 + 10*down).mouth(.7*k);
+});
+clip('almost', { dur: 1.68, once: 1 }, (p, u) => {
+  const a = up(u, .02, .19), b = up(u, .21, .4), c = up(u, .4, .76);
+  p.both(.3 + .12*a - .27*b, 1.31 + .55*a - .17*b, .29 - .24*b, .55 + .37*b)
+    .crouch(12*c).T(-9*a + 23*c).H(-13*a + 25*c, 13*w(u,3)*c).mouth(.9 - .7*c);
+});
+clip('appeal', { dur: 1.72 }, (p, u) => {
+  const a = hump(u, .02, .9, .22), b = w(u, 2);
+  p.R(.22, 1.21 + .68*a, .33 - .22*a).L(.2 + .23*a, 1.15 + .24*a, .28 + .12*a)
+    .crouch(5).T(4 + 6*a, 5*b, -9*a).H(-7, 14*b).mouth(.25 + .64*a);
+});
+// Um retângulo com as duas mãos e a cobrança do telão.
+clip('review', { dur: 2.1 }, (p, u) => {
+  const a = up(u, .07, .28) - up(u, .53, .74), b = up(u, .3, .5) - up(u, .76, .98);
+  p.both(.045 + .29*a, 1.71 - .42*b, .4, .51).T(6 + 4*b).H(-6, 6*w(u)).mouth(.7);
+});
+// Duas pessoas se viram juntas. De cada lado, a mão de fora vai ao meio da vaga.
+clip('high-five', { dur: 1.32, once: 1 }, (p, u) => {
+  const a = hump(u, .02, .97, .25), b = hump(u, .24, .63, .16);
+  p.L(.14, 1.18 + .13*a, .16).R(.17 - .125*b, 1.09 + .67*a, .16 + .104*b, .54)
+    .root(.045*b, .045*b, 55*a).T(4*b, 2*a).H(-6*a, 16*a).mouth(.75*a);
+});
+clip('badge', { dur: 1.82 }, (p, u) => {
+  const beat = .5 - .5*C(TAU*3*u), a = .5 - .5*C(TAU*u);
+  p.R(-.07, 1.31, .18 + .15*beat, .52).L(.28, 1.63 + .28*a, .23 - .14*a)
+    .sway(u).T(-6*a, 0, -8*beat).H(-7, 7*w(u)).mouth(.53 + .42*a);
+});
+clip('punch-up', { dur: 1.18 }, (p, u) => {
+  const a = .5 - .5*C(TAU*2*(u+.025)), b = w(u);
+  p.hop((u*2)%1, .21, 15).L(.3, 1.36 + .21*b, .25, .7).R(.19 + .12*a, 1.19 + .77*a, .32 - .27*a)
+    .T(10 - 13*a, 5*b, -12*b).H(-7 - 9*a).mouth(.62 + .38*a);
+});
+clip('bounce-call', { beats: 4 }, (p, u) => {
+  const a = hump(u, .03, .9, .22), k = .5 - .5*C(TAU*4*u);
+  p.both(.074 + .27*a, 1.55 + .34*a, .2 - .11*a, .68)
+    .crouch(4 + 9*(1-a)).root(.06*k*a).T(14 - 19*a).H(-10, 12*w(u)).mouth(.58 + .4*k);
+});
+clip('clap-arc', { beats: 4 }, (p, u) => {
+  const a = .5 - .5*C(TAU*u), k = Math.abs(S(4*Math.PI*u)), x = .115*w(u);
+  p.L(.037 + .2*k + x, 1.32 + .56*a, .34 - .21*a, .56)
+    .R(.037 + .2*k - x, 1.32 + .56*a, .34 - .21*a, .56)
+    .root(0, .04*w(u)).crouch(7*k).T(3, 6*w(u)).H(-8).mouth(.62);
+});
+clip('scarf-roll', { beats: 4, item: ITEM.scarf }, (p, u) => {
+  const tilt = w(u), y = 1.38 + .055*w(u, 2);
+  p.L(.42, y + .13*tilt, .31, .58).R(.42, y - .13*tilt, .31, .58)
+    .sway(u,1.2).T(0, 4*tilt).H(-7, 6*tilt).mouth(.65);
+});
+clip('ears', { dur: 2.14 }, (p, u) => {
+  const a = hump(u, .1, .88, .28);
+  p.both(.28 - .105*a, 1.18 + .46*a, .2 - .18*a, .91)
+    .T(2 + 7*a, 4*w(u)).H(-7, 19*w(u)).mouth(.4 + .48*a);
+});
+clip('farewell', { dur: 2.63 }, (p, u) => {
+  const a = w(u, 3);
+  p.R(.28 + .18*a, 1.85 - .05*a*a, .14, .53).L(.02, 1.31, .18, .51)
+    .sway(u).T(2, 3*w(u)).H(-4, 13*w(u)).mouth(.39);
+});
+
+// O susto anda pelo degrau. Quem se abaixou só levanta a cabeça depois de uma espiada.
+clip('duck-peek', { dur: 2.36, once: 1 }, (p, u) => {
+  const a = hump(u, .02, .96, .18), b = hump(u, .36, .69, .12), k = a - .45*b;
+  p.crouch(47*k).both(.25 - .11*k, 1.12 + .64*k, .23 - .14*k + .78*k*(1-k), .39 + .56*k)
+    .T(29*k, -6*b).H(9*k - 22*b, 25*b).mouth(.68*a);
+});
+// Um braço faz de telhado para o amigo, o outro pede calma.
+clip('mind-head', { dur: 2.31, once: 1 }, (p, u) => {
+  const a = hump(u, .03, .93, .2), b = hump(u, .34, .85, .16);
+  p.L(.22 + .29*a, 1.11 + .55*a, .2 - .14*a, .4).R(.23, 1.05 + .39*b + .1*w(u, 3)*b, .22 + .29*b)
+    .T(4*a, -6*a, 9*a).H(17*a, 34*a - 30*b).mouth(a);
+});
+// A prioridade é não derramar o refresco. Confere o copo antes de olhar para o gramado.
+clip('save-cup', { dur: 2.54, once: 1, item: ITEM.cup }, (p, u) => {
+  const a = hump(u, .04, .7, .17), b = hump(u, .59, .95, .14);
+  p.R(.15, 1.11 + .71*a, .34 - .17*a + .44*a*(1-a)).L(.22 - .12*a, 1.03 + .66*a, .26 - .18*a + .88*a*(1-a), .38 + .56*a)
+    .crouch(32*a).T(8*a, 6*a).H(-8*a + 28*b, -20*b).mouth(.7*a);
+});
+// Perde de vista quem correu e vira para o outro lado, atrasado.
+clip('wrong-way', { dur: 2.68, once: 1 }, (p, u) => {
+  const a = hump(u, .02, .48, .14), b = hump(u, .36, .98, .2), k = a - b;
+  p.L(.19, 1.07 + .55*a, .22 + .28*a).R(.19, 1.07 + .55*b, .22 + .28*b)
+    .root(0, .055*k, 20*k).T(10, -8*k, 23*k).H(-9, 28*k).mouth(.75*(a+b));
+});
+clip('binoculars', { dur: 2.81, once: 1 }, (p, u) => {
+  const a = hump(u, .06, .97, .18), b = a*w(u, 1.45);
+  p.both(.23 - .16*a, 1.07 + .64*a, .24 - .055*a + .48*a*(1-a), .58)
+    .root(0, .046*b).T(14*a, 6*b, 20*b).H(-12*a, 19*b);
+});
+// O juiz do degrau tira o cartão imaginário do bolso. O vizinho garante que foi na bola.
+clip('balcony-ref', { dur: 2.12, once: 1 }, (p, u) => {
+  const a = hump(u, .03, .46, .15), b = hump(u, .28, .99, .16);
+  p.R(.2 - .09*a, 1.09 + .21*a + .87*b, .27 - .09*a - .16*b + .78*b*(1-b), .43)
+    .L(.2, .98 + .39*b, .14 + .39*b).T(5*a - 6*b, 0, 12*b).H(18*a, 15*b).mouth(b);
+});
+clip('all-ball', { dur: 2.22, once: 1 }, (p, u) => {
+  const a = hump(u, .03, .62, .17), b = hump(u, .47, .99, .19);
+  p.both(.24 - .1*a + .21*b, 1.21 - .16*a + .17*b, .19 + .22*a + .13*b, .54)
+    .crouch(16*a).T(22*a - 7*b).H(-17*a, b*18*w(u, 4)).mouth(.87*(a+b));
+});
+// Desconta as expulsões nos dedos e, sem acreditar, leva as mãos à cabeça.
+clip('lost-count', { dur: 2.44, once: 1 }, (p, u) => {
+  const a = hump(u, .02, .64, .16), b = hump(u, .5, 1, .17);
+  p.L(.18 - .08*a, 1.26 + .18*a + .54*b, .2 + .2*a - .12*b + .67*b*(1-b), .47)
+    .R(.22 - .25*a + .075*w(u, 3)*a, 1.22 + .18*a + .58*b, .23 + .1*a - .15*b + .7*b*(1-b), .47)
+    .T(8*a - 6*b).H(19*a - 9*b, 12*a + 10*w(u, 4)*b).mouth(.85*b);
+});
 
 export const NAMES = Object.keys(F);
 export const ID = Object.fromEntries(NAMES.map((n, i) => [n, i]));

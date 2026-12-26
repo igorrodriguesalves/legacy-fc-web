@@ -11,7 +11,7 @@ const SECONDARY = [
   ['Ouro', '#f2c14e'], ['Branco', '#ffffff'], ['Preto', '#15191d'], ['Vermelho', '#d8323c'], ['Azul-marinho', '#14305f'],
   ['Verde-limão', '#a6d839'], ['Rosa', '#f58ab0'], ['Celeste', '#8fd6f7'], ['Laranja', '#ff8a3c'], ['Prata', '#b9c4cc'],
 ];
-const NAMES = ['Legacy FC', 'Atlético Horizonte', 'União da Serra', 'Estrela do Vale', 'Ferroviário Mirante', 'Real Pedreira', 'Esporte Clube Aurora', 'Independente do Morro', 'Vila Bonança', 'Operário Boa Vista'];
+const NAMES = ['Legacy FC', 'Atlético da Colina', 'União da Serra', 'Estrela do Vale', 'Ferroviário Mirante', 'Pedreira do Sino', 'Esporte Clube Aurora', 'Independente do Morro', 'Vila Bonança', 'Operário Boa Vista'];
 const SKIP = new Set(['FC', 'EC', 'SC', 'AC', 'DE', 'DO', 'DA', 'DOS', 'DAS', 'E', 'CLUBE', 'ESPORTE']);
 
 const plain = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ');

@@ -1,6 +1,6 @@
 // Trilhas do tutorial: o que o auxiliar mostra, na ordem. O motor está em tutor.js.
 // Passo: { at: seletor ou lista (o primeiro que existir), title, text, tap (avança ao tocar no alvo), until(c) (avança quando o jogo mostra que foi feito),
-//          show (lugar de goTo para "Me mostra"), patient (espera calado até o alvo existir), skip(c) (não se aplica), sheet (pode aparecer sobre uma folha) }
+//          show (lugar de goTo para "Me mostra"), mark (primeiro passo que este já cumpre, em guide.js), patient (espera calado até o alvo existir), skip(c) (não se aplica), sheet (pode aparecer sobre uma folha) }
 // c: { ctx, state, sim, ask(nome, …), offer() }. Nome de marca, clube, veículo e jogador sai sempre daqui, nunca do texto.
 import { money, moneyFull } from '../kit.js';
 import { COACH, byMouse } from './guide.js';
@@ -52,9 +52,9 @@ export const TRAILS = [
       { at: (c) => { const o = master(c); return o && `[data-k="ok-${o.id}"]`; }, sheet: true, title: 'Gostou? Assine', until: (c, b) => deals(c) > b.deals, text: (c) => `Toque em ${document.querySelector(`[data-k="ok-${master(c)?.id}"]`)?.textContent.trim() || 'Assinar'} e confirme. Se quiser pensar mais, pule este passo: a proposta não some hoje.`, skip: (c) => !master(c), show: 'finance:patrocinios' },
       { at: CLOSE, tap: true, sheet: true, quiet: true, title: 'Feche a folha', text: (c, b) => `${deals(c) ? 'Contrato assinado: o dinheiro entra toda semana.' : 'As propostas ficam aqui, sem pressa.'} Vamos ver o time.`, skip: () => !document.querySelector('.sheet--com') },
       { at: '#tab-squad', tap: true, title: 'O seu elenco', text: 'Toque em Elenco para ver quem joga.', show: 'squad:lineup' },
-      { at: ['.squad-pitch', '.pitch'], title: 'Os onze', text: 'Número é a força. A barra verde é a energia, e as linhas mostram quem já se entende. Toque numa camisa quando quiser trocar.', show: 'squad:lineup' },
+      { at: ['.squad-pitch', '.pitch'], mark: 'lineup', title: 'Os onze', text: 'O número é a força. Barra verde é energia; azul, ritmo de jogo. As linhas mostram quem já se entende. Toque numa camisa quando quiser trocar.', show: 'squad:lineup' },
       { at: '.segwrap [data-seg="tactics"]', tap: true, title: 'Agora, o jeito de jogar', text: 'Toque em Tática.', show: 'squad:tactics' },
-      { at: ['.tcard', '.tboard'], title: 'Tática tem troco', text: 'Toda escolha ganha de um lado e paga do outro. O número diz quanto ela casa com o elenco. Mais abaixo, o olheiro dá a sugestão dele.', show: 'squad:tactics' },
+      { at: () => (innerHeight < 620 ? ['.tcard__fit', '.tcard'] : ['.tcard', '.tboard']), mark: 'tactics', title: 'Tática tem troco', text: 'Toda escolha ganha de um lado e paga do outro. O número diz quanto ela casa com o elenco. Mais abaixo, o olheiro dá a sugestão dele.', show: 'squad:tactics' },
       { at: '#tab-match', tap: true, title: 'Hora do jogo', text: 'Toque em Jogo.', show: 'match' },
       { at: '.scout', title: 'O que o olheiro viu', text: (c) => { const r = c.ask('scoutReport'); return r ? `${r.opponent.name}. ${scoutLine(r)}` : 'Aqui sai o ponto forte e o ponto fraco do adversário.'; }, show: 'match:scout' },
       { at: '[data-act="play"]', until: (c) => !!c.state.match || c.state.stats.played > 0, title: 'Bola rolando', text: 'Toque em Jogar. Eu fico do seu lado no banco.', show: 'match' },
@@ -63,7 +63,7 @@ export const TRAILS = [
   { id: 'jogo', icon: 'play', color: '#dc3f55', title: 'O primeiro jogo', about: 'Pausar, trocar, intervalo e fechar a rodada', inMatch: true,
     when: (c) => c.state.stats.played === 0 && !!c.state.match,
     steps: [
-      { at: '[data-act="pause"]', until: paused, patient: true, title: 'Primeiro, pare o relógio', text: 'Toque na pausa. O jogo espera você pensar.' },
+      { at: '[data-act="pause"]', tap: true, until: paused, patient: true, title: 'Primeiro, pare o relógio', text: 'Toque na pausa. O jogo espera você pensar.' },
       { at: ['.livehead:not([hidden])', '.board__main', '.board'], title: 'Placar e tempo', text: 'A linha embaixo mostra quanto falta. No campo, o placar entra no gol, no começo e no fim: toque no gramado quando quiser conferir.', patient: true },
       { at: ['[data-act="scenes"]', '.viewbar'], patient: true, title: 'A câmera acompanha', text: 'O jogo corre visto de cima, fecha quando o ataque chega e desce ao gramado na bola parada e na defesa decisiva. Nas cenas, toque para pular. Este botão desliga todas.' },
       { at: '[data-act="sub"]', tap: true, title: 'Vamos treinar uma troca', text: (c) => `Você tem ${c.state.match?.subsLeft ?? 5} trocas. Toque em Trocar. Se não quiser mexer agora, pule.`, skip: (c) => !c.state.match?.subsLeft, patient: true },
@@ -71,7 +71,7 @@ export const TRAILS = [
       { at: [T('entra'), '[data-act="swap-ok"]'], sheet: true, until: (c, b) => c.state.match?.subsLeft < b.subs || !document.querySelector('.sheet-layer:not(.is-closing)'), title: 'Quem entra?', text: 'O melhor da posição já vem marcado, e dá para escolher outro na lista. Confirme aqui.' },
       { at: [':has(> [data-act="auto-subs"])', '[data-act="auto-subs"]'], patient: true, title: 'Se preferir, eu cuido', text: 'Ligue esta chave e eu faço as trocas: lesão, cansaço e risco de expulsão. Cada uma aparece nos lances, e dá para desligar quando quiser.', skip: (c) => typeof c.sim.setAutoSubs !== 'function' },
       { at: '.livebar .segmented', patient: true, title: 'Velocidade', text: 'Acelere quando o jogo estiver resolvido. No aperto, volte para o 1×.' },
-      { at: '[data-act="pause"]', until: (c) => !paused(), patient: true, title: 'Solta o jogo', text: 'Toque de novo para a bola voltar a rolar. No intervalo eu te chamo.' },
+      { at: '[data-act="pause"]', tap: true, until: (c) => !paused(), patient: true, title: 'Solte o jogo', text: 'Toque de novo para a bola voltar a rolar. No intervalo eu te chamo.' },
       { at: ['.sheet [data-act="team-talk"]', '.sheet .talks'], sheet: true, patient: true, title: 'Conversa do intervalo', text: 'O grupo ouve uma fala só, e ela vale o segundo tempo inteiro. Toque para falar e escolha o tom pelo placar. Se preferir, siga sem falar.', until: (c) => !!c.state.match?.teamTalk?.half, skip: (c) => c.state.match?.half === 2 || c.state.match?.finished || c.state.match?.teamTalk?.half },
       { at: '[data-act="close"]', until: (c) => !c.state.match, patient: true, title: 'Fechar a rodada', text: 'Aqui as contas batem: entra a renda, saem os salários e as obras andam.' },
       { at: '.fins', patient: true, title: 'O saldo da semana', text: (c) => { const w = c.state.finance.history[0]; return w ? `A semana fechou em ${w.net >= 0 ? '+' : ''}${moneyFull(w.net)}. Fora de casa não tem bilheteria: guarde um pouco.` : 'Olhe sempre o saldo antes de gastar.'; } },
@@ -115,7 +115,7 @@ export const TRAILS = [
     when: (c) => !!c.ask('membersInfo'),
     steps: [
       { at: '.sheet--com [data-seg="socios"]', tap: true, title: 'Sócios', text: 'Toque aqui.', show: 'finance:socios', skip: () => document.querySelector('.sheet--com [data-seg="socios"]')?.getAttribute('aria-pressed') === 'true' },
-      { at: '.sheet--com .sheet__body .card', sheet: true, title: 'Sócio-torcedor', text: (c) => { const m = c.ask('membersInfo'); return `São ${m.count} sócios a ${moneyFull(m.price)} por mês. Preço alto espanta, e quem sai demora a voltar.`; }, show: 'finance:socios' },
+      { at: '.sheet--com .sheet__body .card', sheet: true, title: 'Sócio-torcedor', text: (c) => { const m = c.ask('membersInfo'); return `${m.count === 1 ? 'Temos 1 sócio' : `Temos ${m.count.toLocaleString('pt-BR')} sócios`} a ${moneyFull(m.price)} por mês. Preço alto espanta, e quem sai demora a voltar.`; }, show: 'finance:socios' },
       { at: '.sheet--com [data-seg="negocios"]', tap: true, title: 'Negócios', text: 'Agora toque em Negócios.', show: 'finance:negocios' },
       { at: '.sheet--com .com-grid > *', sheet: true, title: 'Bar, loja, museu…', text: 'Compare a renda prevista com o custo e a manutenção. Se demora demais para se pagar, o dinheiro rende mais no estádio.', show: 'finance:negocios' },
     ] },
@@ -148,8 +148,8 @@ export const TRAILS = [
   { id: 'manchete', icon: 'newspaper', color: '#5d7fa8', title: 'A primeira manchete', about: 'Pressão, badalação e quem fala de você', place: 'club', when: (c) => (c.ask('pressFeed') || []).length > 0 && c.state.stats.played >= 1,
     steps: [
       { at: '#open-press', tap: true, title: 'Você virou assunto', text: (c) => { const f = c.ask('pressFeed')?.[0]; return f ? `Saiu em ${f.outletName}: "${f.title}". Toque para ler.` : 'Toque para ler o que falam do clube.'; }, show: 'press' },
-      { at: ['.pr-thermos', '.pr-thermo'], sheet: true, title: 'Dois termômetros', text: (c) => { const p = c.ask('pressInfo'); return p ? `Pressão em ${Math.round(p.pressure)}, badalação em ${Math.round(p.hype)}. Pressão alta corrói a diretoria; badalação puxa público e patrocínio.` : 'Pressão corrói a diretoria; badalação puxa público e patrocínio.'; }, show: 'press:veiculos' },
-      { at: 'button[data-aba="veiculos"]', tap: true, sheet: true, title: 'Quem cobre o clube', text: 'Cada veículo tem o seu tom e a sua boa vontade. Toque para conhecer.', show: 'press:veiculos' },
+      { at: '.pr-sheet button[data-aba="veiculos"]', tap: true, sheet: true, title: 'Quem cobre o clube', text: 'Toque em Veículos para ver quem fala do clube e como anda a pressão.', show: 'press:veiculos' },
+      { at: '.pr-sheet .pr-thermos', sheet: true, title: 'Dois termômetros', text: (c) => { const p = c.ask('pressInfo'); return (p ? `Pressão em ${Math.round(p.pressure)}, badalação em ${Math.round(p.hype)}. ` : '') + 'Pressão alta abala a confiança da diretoria. Badalação atrai público e patrocínio.'; }, show: 'press:veiculos' },
       { title: 'Regra de vestiário', sheet: true, text: 'Não compre briga com todo mundo. Veículo de mal com o clube conta pior a mesma vitória.' },
     ] },
 

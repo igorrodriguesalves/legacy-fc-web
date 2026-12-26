@@ -28,10 +28,15 @@ export function numberInk(shirt, want, trim) {
   return { ink, edge: firm && trim && ratio(trim, shirt) >= 1.6 && ratio(trim, ink) >= 1.35 ? trim : ink === K ? W : K };
 }
 /** Rosto do momento: [boca aberta, sorriso, sobrancelha, olho fechado]. */
+const SHOCK = [0.88, -0.62, -1, 0.04], REGRET = [0.16, -1, -0.88, 0.66], FOCUS = [0.2, -0.45, 0.9, 0.12], EFFORT = [0.66, -0.62, 1, 0.28];
 const MOOD = [
+  [/^(hands-head|disbelief|knees-drop|face-shirt|bow-ground)/, SHOCK],
+  [/^(kick-air|punch-grass|clench|appeal)/, [0.78, -0.7, 1, 0.15]],
+  [/^(watch-ball|look-flag)/, [0.52, -0.15, 0.58, 0]],
+  [/^relief/, [0.5, 0.4, -0.4, 0.45]],
   [/^(celebrate|gk-celebrate|routine|arms|point-sky|kiss-badge|airplane|dance|hug|high-five|raise-crowd|run-arms|run-spin|sky-kneel|rock-baby|heart-hands|cup-lift|bucket|backflip|front-flip|cartwheel|belly-slide|chest-bump|pile-dive|name-back|show-shirt|thank-assist|spin-round|bow|matador|coach-leap|coach-fist|bench-rise|knee-slide)/, [0.75, 1, 0.1, 0.1]],
   [/^(roar|fist|gk-shout|gk-organize|coach-shout|rally|flex|badge-thump|protest|ask-card|claim|gk-scold|blame|dissent|gk-rage|call-over)/, [0.95, -0.3, 1, 0]], [/^(lament|despair|why-me|pen-despair|gk-beaten|gk-frango|gk-frozen|turn-away|my-bad|coach-disbelief|coach-knees|grief|shirt-face|kneel|wipe-tears|tears|drop-back)/, [0.25, -1, -1, 0.35]],
-  [/^(wipe-sweat|drink|calm-down|gk-ready|preen)/, [0.18, 0.25, -0.35, 0.45]], [/^(fall|get-up|gk-ground-punch|grass-punch|medic-spray)/, [0.55, -0.8, 0.7, 0.8]], [/^(shot|long-pass|volley|bicycle|half-bicycle|diving-header|header|fk-|pen-|corner|goal-kick|slide|tackle|dive|gk-dive|gk-up|gk-punch|gk-split|gk-tip|jump|punt|gk-throw|gk-punt|throw)/, [0.2, -0.45, 0.9, 0.12]], [/^(whistle|ref-)/, [0.12, -0.2, 0.5, 0]], [/^(respect|deep-breath|pray|bow)/, [0, 0, -0.2, 1]],
+  [/^(wipe-sweat|drink|calm-down|gk-ready|preen)/, [0.18, 0.25, -0.35, 0.45]], [/^(fall|get-up|gk-ground-punch|grass-punch|medic-spray)/, [0.55, -0.8, 0.7, 0.8]], [/^(shot|long-pass|volley|bicycle|half-bicycle|diving-header|header|fk-|pen-|corner|goal-kick|slide|tackle|dive|gk-dive|gk-up|gk-punch|gk-split|gk-tip|jump|punt|gk-throw|gk-punt|throw)/, FOCUS], [/^(whistle|ref-)/, [0.12, -0.2, 0.5, 0]], [/^(respect|deep-breath|pray|bow)/, [0, 0, -0.2, 1]],
 ];
 const TIRED = [0.34, -0.25, -0.35, 0.18];
 const POSE = { down: [0.4, -0.9, 0.6, 0.85], party: [0.8, 1, 0.1, 0], ready: [0.05, -0.1, 0.45, 0], keeper: [0.05, -0.15, 0.6, 0], 'gk-line': [0.05, -0.15, 0.6, 0], 'gk-far': [0, 0, 0.3, 0], wall: [0.05, -0.4, 0.3, 0.3], 'sh-laugh': [0.9, 1, 0, 0.5], 'sh-lie-grief': [0.3, -1, -1, 0.8], 'sh-sit-grief': [0.1, -1, -1, 0.5], 'sh-walk-sad': [0.1, -0.9, -0.9, 0.3], 'sh-argue': [0.9, -0.4, 1, 0] }, CALM = [0, 0.05, 0, 0], RUN = [0.32, -0.1, 0.3, 0];
@@ -100,7 +105,14 @@ export class Look {
   /** Rosto, suor e sujeira: só para quem está perto, a cada quadro. */
   tick(a, dt) {
     const w = this.who[a.i]; if (!w) return; if (this.lap !== this.rig.clock) { this.lap = this.rig.clock; this.now = typeof performance === 'undefined' ? 0 : performance.now(); } w.seen = this.now; const A = a.act; if (a.speed > 1.5) w.sweat = Math.min(1, w.sweat + a.speed * dt / 620); if (A && a.T[0][1] < 0.55 && GROUND.test(A.name) || a.st === 'down') w.dirt = Math.min(0.85, w.dirt + dt * 0.16);
-    if (this.lv[a.i] > 1 && !this.warm) return; let m = POSE[a.st] || (w.sweat > 0.65 && a.speed < 2.5 ? TIRED : a.speed > 4 ? RUN : CALM); if (A) for (const [re, v] of MOOD) if (re.test(A.name)) { m = v; break; } const F = this.face, p = a.i * 4, k = 1 - Math.exp(-dt * 9), L = this.rig.lookData, q = (a.i * LW + LK.face) * 4; for (let j = 0; j < 4; j++) { F[p + j] += (m[j] - F[p + j]) * k; L[q + j] = F[p + j]; }
+    if (this.lv[a.i] > 1 && !this.warm) return; let m = POSE[a.st] || (w.sweat > 0.65 && a.speed < 2.5 ? TIRED : a.speed > 4 ? RUN : CALM); if (A) {
+      // Uma busca por gesto. O rosto muda no esforço e, depois do susto, desaba com os ombros.
+      if (A.mood === undefined) A.mood = MOOD.find(([re]) => re.test(A.name))?.[1] || null;
+      m = A.mood || m;
+      if (m === FOCUS && A.t >= A.contact - 0.08 && A.t <= A.contact + 0.16) m = EFFORT;
+      if (m === SHOCK && A.t > A.contact + 0.22) m = REGRET;
+    }
+    const F = this.face, p = a.i * 4, k = 1 - Math.exp(-dt * 9), L = this.rig.lookData, q = (a.i * LW + LK.face) * 4; for (let j = 0; j < 4; j++) { F[p + j] += (m[j] - F[p + j]) * k; L[q + j] = F[p + j]; }
     L[(a.i * LW + LK.state) * 4 + 3] = cl(a.speed / 6.5) + (a.jumpY > 0.1 ? 0.4 : 0); this.wear(a.i); this.rig.tLook.needsUpdate = true;
   }
 

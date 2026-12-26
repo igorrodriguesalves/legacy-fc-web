@@ -50,7 +50,7 @@ export class Near {
   }
   /** Mapa de sombra do anel: tudo de novo se a cidade mudou, ou só a célula que acabou de chegar. */
   cast() {
-    const gl = this.gl; if (!gl) return; const all = this.dirty, L = all ? [this.base, ...[...this.cells.values()].map((c) => c.mesh)] : this.pending; if (!this.rt) { this.rt = new THREE.WebGLRenderTarget(side(), side(), { format: THREE.RedFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false }); this.caster ||= shadeCaster(); this.stage ||= new THREE.Scene(); this.eye ||= new THREE.OrthographicCamera(); }
+    const gl = this.gl; if (!gl) return; const all = this.dirty, L = all ? [this.base, ...[...this.cells.values()].map((c) => c.mesh)] : this.pending; if (!this.rt) { this.rt = new THREE.WebGLRenderTarget(side(), side(), { format: THREE.RedFormat, type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false }); this.caster ||= shadeCaster(this.U.uCast); this.stage ||= new THREE.Scene(); this.eye ||= new THREE.OrthographicCamera(); }
     for (const m of L) if (m) { const q = new THREE.Mesh(m.geometry, this.caster), r = m.geometry.drawRange; q.frustumCulled = false; r.start = 0; r.count = Infinity; this.stage.add(q); }
     const was = gl.getRenderTarget(), auto = gl.autoClear; gl.setRenderTarget(this.rt); gl.autoClear = false; if (all) { gl.getClearColor(TMP); const a = gl.getClearAlpha(); gl.setClearColor(0, 1); gl.clear(true, false, false); gl.setClearColor(TMP, a); } gl.render(this.stage, this.eye); gl.setRenderTarget(was); gl.autoClear = auto; this.stage.clear(); this.U.uSun.value = this.rt.texture; this.dirty = false; this.pending = [];
   }

@@ -55,9 +55,11 @@ export function createSky(o) {
     col(sun.color, r.sun.color); sun.intensity = r.sun.intensity; col(hemi.color, r.hemi.sky); col(hemi.groundColor, r.hemi.ground); hemi.intensity = r.hemi.intensity; col(rim.color, r.rim.color); rim.intensity = r.rim.intensity;
     // O sol só anda em degraus (cada passo refaz o mapa de sombra) e nunca com uma obra em foco, que tem a sombra dela ajustada por life.js.
     v.set(...r.sun.position); const now = performance.now(), move = force ? v.distanceTo(aim) > 0.05 : v.distanceTo(aim) > 4.6 && now - aimT > 260; owed = move && !(o.canAim?.() ?? true); if (move && !owed) {
-      aim.copy(v); aimT = now; sun.position.copy(v); o.shadow?.(); const [kx, kz] = r.sun.k, m = o.getMatch?.(); aimK = [kx, kz, r.sun.alpha]; try { m?.actors?.setSun?.(kx, kz, r.sun.alpha); o.getLife?.()?.setSun?.(kx, kz, r.sun.alpha); if (m?.ballMesh?.sunDir) m.ballMesh.sunDir = [kx, kz]; st?.lens?.turf?.userData.sun?.set(kx, kz); } catch { /* sombra de quem joga fica como estava */ }
+      aim.copy(v); aimT = now; U.citySun = r.sun.k; sun.position.copy(v); o.shadow?.(); const [kx, kz] = r.sun.k, m = o.getMatch?.(); aimK = [kx, kz, r.sun.alpha]; try { m?.actors?.setSun?.(kx, kz, r.sun.alpha); o.getLife?.()?.setSun?.(kx, kz, r.sun.alpha); if (m?.ballMesh?.sunDir) m.ballMesh.sunDir = [kx, kz]; st?.lens?.turf?.userData.sun?.set(kx, kz); } catch { /* sombra de quem joga fica como estava */ }
     }
-    D.uZen.value.set(...r.sky[0]); D.uMid.value.set(...r.sky[1]); D.uHor.value.set(...r.sky[2]); D.uDisc.value = r.disc; D.uMoon.value = SKY_KEYS.moon ? r.moon : 0; D.uStars.value = quality.level === 'baixa' ? 0 : r.stars; D.uCloud.value = quality.level === 'baixa' || !SKY_KEYS.clouds ? 0 : r.cloud; D.uNight.value = r.night; if (r.night < 0.5) D.uSunDir.value.copy(sun.position).normalize(); D.uSunCol.value.set(...r.sun.color);
+    D.uZen.value.set(...r.sky[0]); D.uMid.value.set(...r.sky[1]); D.uHor.value.set(...r.sky[2]); D.uDisc.value = r.disc; D.uMoon.value = SKY_KEYS.moon || quality.ultra ? r.moon : 0; D.uStars.value = quality.level === 'baixa' ? 0 : r.stars; D.uCloud.value = quality.ultra ? .24 + .76*r.cloud : quality.level !== 'baixa' && SKY_KEYS.clouds ? r.cloud : 0;
+    D.uWind.value.set(reduced ? 0 : .002 + .009*P.wind, reduced ? 0 : .001 + .004*P.wind);
+    D.uNight.value = r.night; if (r.night < 0.5) D.uSunDir.value.copy(sun.position).normalize(); D.uSunCol.value.set(...r.sun.color);
     if (world.fog?.color) col(world.fog.color, r.fog.color); fogK = r.fog.k; U.night.value = r.night; U.glow.value = r.glow; U.wet.value = r.wet;
     // Estádio: refletores, poças de luz, placas, manto do nível 6 e gramado molhado são dele; aqui só se diz a hora e a chuva.
     const k = Math.max(r.night, r.lamps), key = `${Math.round(k * 50)}|${Math.round(r.wet * 25)}|${inside}`; if (st && (st !== last || key !== lightKey)) { last = st; lightKey = key; try { const q = st.setLight?.({ hour: lampHour(k), rain: r.wet, inside }); if (q && q.lit !== lit) { lit = q.lit; P = read(); target = recipe(P); settled = false; } } catch (e) { console.warn('Céu: o estádio não acendeu.', e?.message || e); } }
@@ -79,7 +81,7 @@ export function createSky(o) {
     if (F.boom > 0 && T > F.boom) { F.boom = -1; if (shown?.storm > 0.3) cue(true); }
   }
   /** Respingo no quique da bola, na dividida e no chute forte, com o campo molhado. */
-  function hear(c) { if (dead || !SKY_KEYS.splash || mode !== 'match' || !shown || shown.wet < 0.3 || !c) return; const p = c.type === 'bounce' ? 0.55 : c.type === 'tackle' ? 0.9 : c.type === 'kick' && c.power > 0.72 ? 0.35 : c.type === 'save' ? 0.5 : 0; if (!p) return; const b = o.getMatch?.()?.ballMesh?.mesh; if (!b || b.position.y > 1.2) return; b.getWorldPosition(v); rain.splash(v.x, 0.16, v.z, p * shown.wet); }
+  function hear(c) { if (dead || (!SKY_KEYS.splash && !quality.ultra) || mode !== 'match' || !shown || shown.wet < 0.3 || !c) return; const p = c.type === 'bounce' ? 0.55 : c.type === 'tackle' ? 0.9 : c.type === 'kick' && c.power > 0.72 ? 0.35 : c.type === 'save' ? 0.5 : 0; if (!p) return; const b = o.getMatch?.()?.ballMesh?.mesh; if (!b || b.position.y > 1.2) return; b.getWorldPosition(v); rain.splash(v.x, 0.16, v.z, p * shown.wet); }
   const offPref = onSkyMode(() => { if (!dead && mode === 'club') { clock = 0; retarget(true); o.wake?.(); } }), offQ = onQuality(() => { if (!dead && shown) { settled = false; o.wake?.(); } });      // a qualidade mudou: chuva e estrelas se ajustam na hora
   return {
     sync, update, hear,
@@ -94,7 +96,7 @@ export function createSky(o) {
     info: () => (P ? { mode, pref: skyPref.mode, hour: +P.hour.toFixed(2), kind: P.kind, wet: P.wet, night: +(shown?.night ?? 0).toFixed(2), lamps: +(shown?.lamps ?? 0).toFixed(2), rain: +(shown?.rain ?? 0).toFixed(2), lit, forced: !!forced, settled, table: !!SIM } : null),
     dispose() {
       if (dead) return; dead = true; offPref(); offQ(); sun.color.copy(day.sunC); sun.intensity = day.sunI; sun.position.copy(day.sunP); hemi.color.copy(day.hs); hemi.groundColor.copy(day.hg); hemi.intensity = day.hi; rim.color.copy(day.rc); rim.intensity = day.ri;
-      if (cityDome) cityDome.visible = true; if (!world.background) world.background = day.bg; if (world.fog?.color && day.fog) world.fog.color.copy(day.fog); U.night.value = U.glow.value = U.wet.value = 0;
+      if (cityDome) cityDome.visible = true; if (!world.background) world.background = day.bg; if (world.fog?.color && day.fog) world.fog.color.copy(day.fog); U.night.value = U.glow.value = U.wet.value = 0; U.citySun = [68 / 84, -74 / 84];
       try { const st = o.getStadium?.(); st?.setLight?.({ hour: 13, rain: 0 }); st?.lens?.turf?.userData.sun?.set(0.81, -0.88); const m = o.getMatch?.(); m?.actors?.setSun?.(0.81, -0.88, 0.36); m?.actors?.setWet?.(0); const lf = o.getLife?.(); lf?.setSun?.(0.81, -0.88, 0.36); lf?.setWet?.(0); if (m?.ballMesh?.sunDir) m.ballMesh.sunDir = [0.81, -0.88]; } catch { /* já está de dia */ }
       lamps.dispose(); rain.dispose(); dome.dispose(); o.shadow?.();
     },

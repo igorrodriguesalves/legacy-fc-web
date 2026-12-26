@@ -55,7 +55,7 @@ export function promotionBrief(state) {
   const window = preseason && better.length ? ' Quem chega antes da estreia faz a pré-temporada com o grupo e começa mais entrosado.' : '';
   const text = needed === 0
     ? `Seu time é do tamanho ${de}: titulares com força ${Math.round(squad)}, média da liga ${Math.round(league)}.${size}`
-    : `A média ${de} é ${Math.round(league)}; seus titulares têm ${Math.round(squad)}. ${needed === 1 ? 'Um reforço' : `Uns ${needed} reforços`} do nível da liga ${needed === 1 ? 'fecha' : 'fecham'} a diferença${weakest.length ? `, a começar ${SECTOR[weakest[0].pos][1]}` : ''}.${size} ${shop}${window}`;
+    : `A média ${de} é ${Math.round(league)}; seus titulares têm ${Math.round(squad)}. ${needed === 1 ? 'Um reforço' : needed === 2 ? 'Dois reforços' : `Uns ${needed} reforços`} do nível da liga ${needed === 1 ? 'fecha' : 'fecham'} a diferença${weakest.length ? `, a começar ${SECTOR[weakest[0].pos][1]}` : ''}.${size} ${shop}${window}`;
 
   return {
     division,

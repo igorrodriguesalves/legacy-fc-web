@@ -220,7 +220,7 @@ export const REF_DILEMMAS = {
   'juiz:erro': {
     build: (state, d) => ({
       title: 'Todo microfone aponta para você',
-      body: `O lance do jogo contra o ${d.rival}: ${low(d.what)}. A sala de imprensa quer saber o que o clube acha de ${d.ref}.`,
+      body: `O lance do jogo contra o ${d.rival}: ${low(d.what)}. A sala de imprensa quer saber o que o clube acha do árbitro ${d.ref}.`,
       options: [
         ['Reclamar na coletiva', 'Humor da torcida +4; relação com a organizada +2; risco de multa e gancho no tribunal'],
         ['Pedir os áudios', `A ${FED_SHORT} pode admitir o erro: humor da torcida +3; reputação +1; árbitro afastado. Ou pode negar: humor da torcida -1`],

@@ -4,6 +4,7 @@ import {
   ovrBadge, posBadge, meter, emptyState, has, ask, run, moodFace, moodOf,
 } from '../kit.js';
 // gestao.js também importa daqui: o ciclo é seguro porque tudo só é usado depois que os dois carregam
+import { view, onLayout } from '../layout.js';
 import { tipFor } from './guide.js';
 import { assistantGate } from './tutor.js';
 import { playerPressLine } from './press.js';
@@ -136,6 +137,45 @@ export function redraw(root, ...nodes) {
   if (sc) sc.scrollTop = y;
 }
 
+/** Na mesa, a mesma ficha da folha vira uma seção de leitura. Ela não prende
+ * o foco nem entra na pilha de modais. A lista continua disponível à esquerda. */
+export function withDetail(rows, { title, content, actions = [] }, close) {
+  const head = h('div', { class: 'sheet__head' },
+    h('h2', { class: 'sheet__title' }, title),
+    h('button', { type: 'button', class: 'btn btn--icon', 'aria-label': 'Fechar', onClick: close }, icon('x', 19)));
+  const panel = h('section', { class: 'sheet', 'aria-label': title }, head,
+    h('div', { class: 'sheet__body' }, content),
+    actions.length && h('div', { class: 'sheet__actions' }, actions.map((a) =>
+      h('button', { type: 'button', class: ['btn', a.kind && 'btn--' + a.kind], onClick: a.onClick, disabled: a.disabled }, a.icon && icon(a.icon, 18), a.label))) || null);
+  const pair = h('div', { class: 'desk-pair', onKeydown: (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } } },
+    rows, h('aside', { class: 'sheet-layer desk-detail' }, panel));
+  requestAnimationFrame(() => { if (pair.isConnected) fitDetail(pair); });
+  return pair;
+}
+
+/** O cabeçalho e o rodapé ficam no quadro mesmo com avisos acima da lista. */
+function fitDetail(root) {
+  const detail = root.querySelector('.desk-detail'), pane = detail?.closest('.panel__scroll');
+  if (!pane) return;
+  const room = pane.getBoundingClientRect().bottom - detail.getBoundingClientRect().top - 18;
+  detail.style.setProperty('--detail-room', Math.max(276, Math.floor(room)) + 'px');
+}
+
+/** Uma janela que atravessa o limite do computador volta às folhas normais. */
+export function watchDesk(root, update) {
+  const pane = root.closest('.panel__scroll');
+  let desktop = view.desk, frame;
+  const fit = () => { if (!desktop || frame) return; frame = requestAnimationFrame(() => { frame = 0; fitDetail(root); }); };
+  const stop = onLayout((v) => { if (desktop !== v.desk) { desktop = v.desk; update(); } else fit(); });
+  pane?.addEventListener('scroll', fit, { passive: true });
+  return () => { stop(); cancelAnimationFrame(frame); pane?.removeEventListener('scroll', fit); };
+}
+
+export function keepPicked(root) {
+  const row = root.querySelector('.desk-pair .row[aria-pressed="true"]');
+  if (row) { row.focus({ preventScroll: true }); row.scrollIntoView({ block: 'nearest' }); }
+}
+
 // Outras telas pedem a aba com openSquadTab('list') antes de ctx.go('squad').
 // Ids: lineup, tactics, list, locker, training. O que a simulação ainda não tem volta para a Escalação.
 let seg = 'lineup';
@@ -195,7 +235,7 @@ const onEdge = (ctx, p) => !!fitness(ctx, p).oneFromBan;
 const BAND_LOOK = { spent: ['bad', 'battery-low', 'no bagaço'], tired: ['warn', 'battery-low', 'sem pernas'] };
 const unhappy = (p) => p.morale < 42;
 const tired = (p, ctx) => (fitness(ctx, p).energyBand || 'fresh') !== 'fresh';
-const lastSeason = (p) => p.contract && p.contract.seasons <= 1;
+const lastSeason = (p) => !p.loan && p.contract && p.contract.seasons <= 1;
 
 /** Avisos do jogador, do mais grave ao mais leve: [gravidade, ícone, texto]. 'card-*' vira cartão desenhado. */
 function signs(ctx, p) {
@@ -308,7 +348,7 @@ function benchStrip(ctx, refresh) {
   const list = state.squad.filter((p) => !on.has(p.id)).sort((a, b) => fitToPlay(b) - fitToPlay(a) || byLine(a, b));
   if (!list.length) return null;
   return h('section', { class: 'benchbox', 'aria-label': 'Banco' },
-    h('div', { class: 'swap__g' }, h('strong', null, 'Banco'), h('span', { class: 'muted small' }, 'toque em quem entra')),
+    h('div', { class: 'swap__g' }, h('strong', null, 'Banco'), h('span', { class: 'muted small' }, view.desk ? 'Arraste ou escolha quem entra' : 'toque em quem entra')),
     h('div', { class: 'bench bench--strip' }, list.map((p) => benchChip(p, {
       picked: moving && moving.id === p.id, drag: 'bench:' + p.id, why: p.injuredWeeks > 0 ? 'machucado' : suspended(p) ? 'suspenso' : null,
       onPick: () => { moving = moving && moving.id === p.id ? null : { id: p.id }; if (moving && showMove) showMove(); else refresh(); },
@@ -427,6 +467,7 @@ function statusPills(ctx, p) {
   if (state.lineup.starters.includes(p.id)) out.push(h('span', { class: 'pill pill--good' }, p.role ? 'Escalado' : 'Titular'));
   if (state.lineup.captainId === p.id) out.push(h('span', { class: 'pill' }, icon('crown', 13), 'Capitão'));
   if (p.youth) out.push(h('span', { class: 'pill pill--info' }, icon('sprout', 13), 'Base'));
+  if (p.loan) out.push(h('span', { class: 'pill pill--info' }, icon('calendar-clock', 13), 'Emprestado'));
   if (p.temp) out.push(h('span', { class: 'pill' }, icon('heart-handshake', 13), 'Comunidade'));
   return out;
 }
@@ -437,23 +478,44 @@ let card = null;   // { id, seg, reply, sheet, render } da ficha aberta; update(
 export function openPlayer(ctx, id, part = 'bond') {
   if (!ctx.sim.playerById(ctx.state, id)) return;
   if (card) { card.id = id; card.seg = part; card.render(true); return; }
-  const deep = has(ctx, 'playerMood') || has(ctx, 'contractInfo');
   const me = card = { id, seg: part };
   me.sheet = openSheet({ title: '', content: null, onClose: () => { if (card === me) card = null; } });
   me.render = (fresh) => {
     const p = ctx.sim.playerById(ctx.state, me.id);
     if (!p) { me.sheet.close(); return; }
     const y = me.sheet.body.scrollTop;
-    me.sheet.el.querySelector('.sheet__title').textContent = nickOf(p);
-    me.sheet.setContent(h('div', { class: 'stack' }, playerHead(ctx, p, deep), playerPressLine(ctx, p.id),
-      deep && !p.temp && segmented([['bond', 'Relação', 'message-circle'], ['body', 'Condição', 'heart-pulse'], ['deal', 'Contrato', 'file-pen']], me.seg, (v) => { me.seg = v; me.render(true); }, 'Parte da ficha'),
-      !deep || p.temp ? oldCard(ctx, p) : me.seg === 'body' ? bodyCard(ctx, p) : me.seg === 'deal' ? dealCard(ctx, p) : bondCard(ctx, p, me)));
-    const free = noResale(ctx, me.id);      // chegou sem clube: sair é dispensa, sem dinheiro
-    const sellBtn = { label: free ? 'Dispensar' : 'Vender', kind: 'danger', icon: free ? 'user-minus' : 'handshake', onClick: () => { sell(ctx, me.id, me.sheet); return false; } };
-    me.sheet.setActions(p.temp || (deep && me.seg !== 'deal') ? [] : [sellBtn]);
+    const info = playerDetails(ctx, p, me);
+    me.sheet.el.querySelector('.sheet__title').textContent = info.title;
+    me.sheet.setContent(info.content);
+    me.sheet.setActions(info.actions);
     me.sheet.body.scrollTop = fresh ? 0 : y;
   };
   me.render(true);
+}
+
+function playerDetails(ctx, p, me) {
+  const deep = has(ctx, 'playerMood') || has(ctx, 'contractInfo');
+  const content = h('div', { class: 'stack' }, playerHead(ctx, p, deep), me.inline && quickChanges(ctx, p), playerPressLine(ctx, p.id),
+      deep && !p.temp && segmented([['bond', 'Relação', 'message-circle'], ['body', 'Condição', 'heart-pulse'], ['deal', 'Contrato', 'file-pen']], me.seg, (v) => { me.seg = v; me.render(true); }, 'Parte da ficha'),
+      !deep || p.temp ? oldCard(ctx, p) : me.seg === 'body' ? bodyCard(ctx, p) : me.seg === 'deal' ? dealCard(ctx, p) : bondCard(ctx, p, me));
+  const free = noResale(ctx, p.id);
+  const sellBtn = { label: free ? 'Dispensar' : 'Vender', kind: 'danger', icon: free ? 'user-minus' : 'handshake', onClick: () => { sell(ctx, p.id, me.sheet); return false; } };
+  return { title: nickOf(p), content, actions: p.temp || p.loan || (deep && me.seg !== 'deal') ? [] : [sellBtn] };
+}
+
+/** Primeiro clique escolhe o jogador. O segundo troca com um dos reservas da vaga. */
+function quickChanges(ctx, p) {
+  const { sim, state } = ctx, slot = state.lineup.starters.indexOf(p.id);
+  if (slot < 0 || state.match) return null;
+  const { same } = optionsFor(ctx, slot, sim.slotPositions(state.lineup.formation)[slot]);
+  if (!same.length) return null;
+  return h('div', { class: 'desk-change' },
+    h('strong', null, 'No lugar de ', nickOf(p)),
+    h('div', { class: 'cluster' }, same.map(({ p: sub }) => h('button', {
+      type: 'button', class: 'chip', dataset: { replace: sub.id },
+      'aria-label': `Escalar ${nickOf(sub)} no lugar de ${nickOf(p)}`,
+      onClick: () => { moving = { id: sub.id }; moveTo(ctx, slot); },
+    }, icon('repeat-2', 15), nickOf(sub), ovrBadge(sub.ovr)))));
 }
 
 const stat = (ic, label, value) => h('div', { class: 'stat' }, h('span', { class: 'stat__label' }, icon(ic, 14), label), h('strong', { class: 'stat__value' }, value));
@@ -490,12 +552,13 @@ function bondCard(ctx, p, me) {
   const traits = (p.traits || []).map((t) => traitInfo(ctx, t));
   const tie = (x, bad) => {
     const q = sim.playerById(state, x.id);
-    return q && h('button', { type: 'button', class: ['tie', bad && 'tie--bad'], onClick: () => openPlayer(ctx, q.id) },
+    return q && h('button', { type: 'button', class: ['tie', bad && 'tie--bad'], onClick: () => me.inline ? me.pick(q.id) : openPlayer(ctx, q.id) },
       headOf(q, { size: 28, colors: state.club.colors }) || shirt(state.club.colors, 28), h('span', { class: 'tie__n' }, h('strong', null, nickOf(q)), h('span', { class: 'muted small' }, bad ? 'atrito' : x.value >= 85 ? 'amigo de fé' : 'amigo')), bondBar(x.value), h('strong', { class: 'num' }, Math.round(x.value)));
   };
   return duo([
     mood && h('div', { class: 'card stack' },
       h('div', { class: 'mood' }, moodFace(mood.morale, 44), h('div', null, h('strong', null, mood.label || m.label), h('span', { class: 'muted small' }, `Moral ${Math.round(mood.morale)} de 100`)), meter(mood.morale, 100, m.kind || 'warn')),
+      mood.talkEffect && h('p', { class: 'tk-lift' }, icon('message-circle', 16), mood.talkEffect),
       mood.reasons && mood.reasons.length > 0 && h('ul', { class: 'why-list' }, mood.reasons.map((r) => h('li', { class: r.delta > 0 ? 'up' : r.delta < 0 ? 'down' : '' },
         icon(r.delta > 0 ? 'plus' : r.delta < 0 ? 'minus' : 'dot', 14), h('span', null, r.text), h('strong', { class: 'num' }, r.delta ? delta(Math.round(r.delta)) : '')))),
       mood.wants && h('p', { class: 'wants' }, icon('quote', 16), h('span', null, h('b', null, 'O que ele quer: '), mood.wants))),
@@ -546,6 +609,11 @@ function bodyCard(ctx, p) {
 
 function dealCard(ctx, p) {
   const c = ask(ctx, 'contractInfo', p.id);
+  if (c?.loan) return [
+    h('div', { class: 'card stack' }, h('strong', null, 'Empréstimo'), h('p', null, c.text),
+      h('p', { class: 'muted small' }, 'Você não pode vender o jogador nem renovar o contrato.')),
+    h('div', { class: 'card grid-2' }, stat('banknote', 'Salário por semana', money(c.wage)), stat('tag', 'Valor de mercado', money(p.value))),
+  ];
   const d = c && (c.willing || c.seasons < 3) && c.demand;   // contrato longo não se renova: nada a pedir
   return [
     c && h('div', { class: 'card stack' },
@@ -590,7 +658,7 @@ async function sell(ctx, id, sheet) {
 
 const SORTS = [['pos', 'Posição'], ['ovr', 'Força'], ['age', 'Idade']];
 const FILTERS = [['unhappy', 'Insatisfeitos', 'frown', unhappy], ['tired', 'Cansados', 'battery-low', tired], ['contract', 'Contrato no fim', 'calendar-clock', lastSeason]];
-function listView(ctx, refresh) {
+function listView(ctx, refresh, _goTab, detail) {
   const { sim, state } = ctx;
   const cmp = {
     pos: (a, b) => POS_ORDER[a.pos] - POS_ORDER[b.pos] || b.ovr - a.ovr,
@@ -602,18 +670,23 @@ function listView(ctx, refresh) {
   const list = state.squad.filter((p) => !active || (!p.temp && active[3](p, ctx))).sort(cmp);
   const { max } = sim.squadLimits(state);
   const wages = state.squad.reduce((t, p) => t + p.wage, 0);
+  const selected = view.desk && list.find((p) => p.id === detail.id);
   const row = (p) => {
     const pills = statusPills(ctx, p);
+    const slot = state.lineup.starters.indexOf(p.id);
+    const drag = view.desk && !state.match && (slot >= 0 ? 'slot:' + slot : fitToPlay(p) && 'bench:' + p.id);
     const sub = deep && !p.temp
       ? h('span', { class: 'row__sub meta' }, h('span', null, years(p.age)), p.role && h('span', null, icon(roleInfo(ctx, p.role).icon, 12), roleInfo(ctx, p.role).label),
-        p.contract && h('span', { class: p.contract.seasons <= 1 && 'is-warn' }, icon('file-pen', 12), p.contract.seasons <= 1 ? 'No fim' : `${p.contract.seasons} temp.`))
+        !p.loan && p.contract && h('span', { class: p.contract.seasons <= 1 && 'is-warn' }, icon('file-pen', 12), p.contract.seasons <= 1 ? 'No fim' : `${p.contract.seasons} temp.`))
       : h('span', { class: 'row__sub' }, p.nick ? `${p.name}, ${years(p.age)}` : years(p.age));
-    return h('button', { type: 'button', class: 'row row--tap prow', dataset: { player: p.id }, onClick: () => openPlayer(ctx, p.id) },
+    return h('button', { type: 'button', class: 'row row--tap prow', dataset: { player: p.id, ...(drag && { drag, drop: drag }) },
+      'aria-pressed': view.desk ? String(selected === p) : null, onClick: () => view.desk ? detail.pick(p.id) : openPlayer(ctx, p.id) },
       deep ? h('span', { class: 'prow__a' }, posBadge(p.pos), faceOf(p, { size: 40, plain: 28, colors: state.club.colors })) : posBadge(p.pos),
       h('span', { class: 'row__main' },
         h('span', { class: 'row__title' }, nickOf(p), pills), sub, vitals(p)),
       ovrBadge(p.ovr));
   };
+  const rows = h('div', { class: 'card card--flush rows-2' }, list.map(row));
   return [
     deep && h('div', { class: 'chips chips--scroll', role: 'group', 'aria-label': 'Filtro' },
       h('button', { type: 'button', class: 'chip', 'aria-pressed': String(!active), dataset: { filter: 'all' }, onClick: () => { filter = 'all'; refresh(); } }, 'Todos'),
@@ -623,7 +696,7 @@ function listView(ctx, refresh) {
       })),
     h('div', { class: 'headline' }, h('span', { class: 'muted' }, 'Ordenar por'),
       h('div', { class: 'chips' }, SORTS.map(([id, label]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(id === sort), dataset: { sort: id }, onClick: () => { sort = id; refresh(); } }, label)))),
-    list.length ? h('div', { class: 'card card--flush rows-2' }, list.map(row))
+    list.length ? selected ? withDetail(rows, playerDetails(ctx, selected, detail), detail.sheet.close) : rows
       : active ? h('div', { class: 'card' }, emptyState('circle-check', 'Ninguém nesta lista', { unhappy: 'O vestiário está em paz.', tired: 'O elenco está de perna boa.', contract: 'Nenhum contrato vence nesta temporada.' }[active[0]]))
         : emptyState('users', 'Elenco vazio', 'Contrate jogadores no Mercado.'),
     h('div', { class: 'card grid-2' },
@@ -732,6 +805,12 @@ export default {
       const sc = scrollerOf(root);
       if (sc) sc.scrollTop = 0;
     };
+    const detail = {
+      inline: true, id: null, seg: 'bond',
+      pick(id) { this.id = id; this.seg = 'bond'; update(); keepPicked(body); },
+      render() { update(); },
+      sheet: { close: () => { detail.id = null; update(); } },
+    };
     let shownTabs = '';
     const update = () => {
       const tabs = [['lineup', 'Escalação'], has(ctx, 'setTactics') && ['tactics', 'Tática'], ['list', 'Elenco'], has(ctx, 'chemistry') && ['locker', 'Vestiário'], ['training', 'Treino']].filter(Boolean);
@@ -744,11 +823,11 @@ export default {
         const on = top.querySelector('[aria-pressed="true"]');
         if (on && top.scrollWidth > top.clientWidth) top.scrollLeft = on.offsetLeft - (top.clientWidth - on.offsetWidth) / 2;
       }
-      redraw(body, tipFor(ctx, seg), { list: listView, training: trainingView, tactics: tacticsView, locker: lockerView, lineup: lineupView }[seg](ctx, update, goTab));
+      redraw(body, tipFor(ctx, seg), { list: listView, training: trainingView, tactics: tacticsView, locker: lockerView, lineup: lineupView }[seg](ctx, update, goTab, detail));
       if (card) card.render();
     };
     dragOn(body, {
-      start: (key) => { const [side, v] = key.split(':'); moving = { id: side === 'slot' ? ctx.state.lineup.starters[v] : v }; update(); },
+      start: (key) => { const [side, v] = key.split(':'); moving = { id: side === 'slot' ? ctx.state.lineup.starters[v] : v }; if (seg !== 'list') update(); },
       drop: (a, b) => { const [side, v] = b.split(':'); if (side === 'slot') moveTo(ctx, Number(v)); else if (a.startsWith('slot:')) { moving = { id: v }; moveTo(ctx, Number(a.slice(5))); } else { moving = null; update(); } },
       end: () => { moving = null; update(); },
     });
@@ -759,6 +838,7 @@ export default {
     };
     update();
     if (moving != null) requestAnimationFrame(() => showMove && showMove());
-    return { update, unmount() { moving = null; showMove = null; if (card) card.sheet.close(); } };
+    const stop = watchDesk(root, update);
+    return { update, unmount() { stop(); moving = null; showMove = null; if (card) card.sheet.close(); } };
   },
 };

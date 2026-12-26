@@ -486,7 +486,7 @@ export const FIGHT_DILEMMAS = {
         const p = findPlayer(state, d.playerId);
         board(state, -3);
         pressure(state, 3);
-        addMemo(p, 'Você bancou ele na briga', 8, 5);
+        addMemo(p, 'Você o bancou na briga', 8, 5);
         for (const q of realSquad(state)) if (q !== p && relation(state, p, q) >= FRIEND) addMemo(q, `Gostou de ver você bancar ${p.nick}`, 4, 4);
         return `"Prefiro segurar um bravo", você disse. ${p.nick} ouviu e correu mais no treino. A diretoria ouviu e não disse nada.`;
       },

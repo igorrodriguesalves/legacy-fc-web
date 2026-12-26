@@ -123,6 +123,7 @@ export class Drama {
     if (group !== 'crowd' && group !== 'fight') return;
     this.now = kind;
     e.after(LONGEST, () => this.settle(kind), 'drama-limit');
+    if (group === 'fight') { this.fight(what === 'final', side); return; }
     if (m.people < 1) return;
     const g = m.few ? 0.4 : lerp(0.3, 0.46, m.size), pan = side === 'away' ? 0.6 : -0.25, t = e.now, r = m.r;
     if (what === 'flares') {                 // festa: a fumaça sobe e a bateria responde
@@ -137,7 +138,7 @@ export class Drama {
       this.silence(0.55);
       this.every(3.2, 4.6, () => { m.group('vaia', { gain: g * (0.7 + r() * 0.3), rate: 0.94 + r() * 0.08, attack: 0.3 }); if (r() < 0.6) m.group('assobios', { t: e.now + 0.6, gain: g * 0.24 }); });
       this.every(0.92, 0.94, () => m.group('palma', { gain: g * 0.45 }), 2);
-    } else if (what === 'brawl' || group === 'fight') {           // briga em campo (fight:*) soa como o tumulto: tumulto: gritaria por cima do silêncio dos outros, e o apito que não para
+    } else if (what === 'brawl') {           // tumulto na arquibancada
       this.silence(0.4);
       this.bed('tumulto', m.few ? 0.17 : lerp(0.18, 0.25, m.size), { rate: 1.03 });
       if (!m.few) this.bed('tumulto', 0.12, { rate: 0.88, from: 2.5 });
@@ -162,6 +163,33 @@ export class Drama {
       m.group('vaia', { t: t + 1.4, gain: g * 0.8 }); this.bed('burburinho', m.few ? 0.1 : 0.16, { lp: 900, rate: 0.86 });
     }
   }
+  /** No gramado, até de portões fechados. As travas dos dois lados convergem para o bolo. */
+  fight(final, side) {
+    const { m } = this, { e, r, field } = m, dir = side === 'away' ? 1 : -1;
+    const short = e.light || m.pace >= 4 || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const play = (dt, name, pan, gain, rate = 1, lp = 4600) =>
+      e.after(dt, () => field.play(name, { gain, pan, rate, lp }), 'drama');
+    if (!final && m.people) this.silence(0.55);
+    // O primeiro choque e o apito já vêm da cena. Deixe passar os três apitos do fim.
+    const t = final ? 1.3 : 0.12;
+    play(t, 'pede-1', dir * 0.3, 0.22, 0.94);
+    play(t + 0.28, 'zaga-1', -dir * 0.27, 0.21);
+    // O contato de camisa e a reação ao gandula vêm do gesto, inclusive quando muda a velocidade.
+    play(t + 1.34, 'banco-1', dir * 0.56, 0.25, 0.92);
+    if (short) return;
+    for (let i = 0; i < (final ? 10 : 5); i++) {
+      const p = i / (final ? 10 : 5);
+      play(t + 1.3 + i * 0.145 + r() * 0.06, 'trava-' + (1 + i % 3), (i % 2 ? dir : -dir) * (0.72 - p * 0.6), 0.12 + p * 0.1, 0.9 + r() * 0.24);
+    }
+    play(t + 2.13, 'tecnico-2', -dir * 0.46, 0.2);
+    play(t + 2.7, 'toca-aqui', -0.16, 0.17, 0.8, 1400);
+    this.every(1.7, 3.2, () => m.whistle('foul'), final ? 2 : 0.85);
+    this.every(2.4, 4.2, () => field.any('zaga', 3, { gain: 0.16, pan: r() - 0.5, rate: 0.92 + r() * 0.14 }), 2.2);
+    if (final) {
+      play(3.3, 'banco-1', -dir * 0.32, 0.2, 1.08);
+      play(5, 'juiz-1', 0.1, 0.23);
+    }
+  }
   /** Lance polêmico do juiz. favors: quem saiu ganhando. */
   whistled(what, favors) {
     const { m } = this, { e } = m, t = e.now, g = m.few ? 0.42 : lerp(0.32, 0.5, m.size);
@@ -177,10 +205,15 @@ export class Drama {
   settle(kind, abrupt = false) {
     const { m } = this, { e } = m;
     if (!this.now || (kind && kind !== this.now)) return;
-    const what = this.now.split(':')[1];
+    const [group, what] = this.now.split(':');
     this.now = null;
     e.cancel('drama'); e.cancel('drama-limit');
     this.dropBeds();
+    if (group === 'fight') {
+      if (this.was && !abrupt) this.resume(1.5, false);
+      else if (this.was) { this.was = null; m.stopped = false; m.hushUntil = 0; }
+      return;
+    }
     m.lift = 0;
     if (abrupt || m.people < 1 || what === 'flares' || what === 'mosaic') { this.was = null; m.stopped = false; m.hushUntil = 0; return; }
     m.group('aplauso', { t: e.now + 0.4, gain: m.few ? 0.3 : lerp(0.22, 0.34, m.size), attack: 0.3 });

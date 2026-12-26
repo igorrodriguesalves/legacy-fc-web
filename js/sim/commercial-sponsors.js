@@ -303,6 +303,7 @@ export function dealRisks(state, deal) {
   return out;
 }
 
+const CLOSED_WINDOW = 'A temporada acabou. A janela comercial abre com a próxima.';
 export const sponsorOffers = (state) => state.sponsors.offers.map((offer) => {
   const replaces = replacedBy(state, offer);
   const penalty = replaces ? penaltyOf(state, replaces) : 0;
@@ -316,7 +317,7 @@ export const sponsorOffers = (state) => state.sponsors.offers.map((offer) => {
     penalty,
     untilSeason: state.season.number + offer.seasonsLeft - (isLate(state) ? 0 : 1),   // última temporada do contrato
     // '' = pode assinar. Sem caixa para a multa do contrato que sai, já vem travada com o motivo (o mesmo de acceptSponsor)
-    blocked: sectorClash(state, offer, replaces) || (penalty > 0 && penalty > state.club.money ? `Falta caixa para a multa de ${brl(penalty)} do contrato atual.` : ''),
+    blocked: state.season.over ? CLOSED_WINDOW : sectorClash(state, offer, replaces) || (penalty > 0 && penalty > state.club.money ? `Falta caixa para a multa de ${brl(penalty)} do contrato atual.` : ''),
   };
 });
 
@@ -336,7 +337,7 @@ export function signDeal(state, offer) {
 
 export function acceptSponsor(state, offerId) {
   if (state.match) return fail(NO_MATCH);
-  if (state.season.over) return fail('A temporada acabou. A janela comercial abre com a próxima.');
+  if (state.season.over) return fail(CLOSED_WINDOW);
   const offer = findOffer(state, offerId);
   if (!offer) return fail('Essa proposta não está mais na mesa.');
   const lock = slotLock(state, offer.slot);
@@ -430,7 +431,7 @@ const say = (offer, kind, vars = {}) => fill(SPEECH[kind][hashString(`${offer.id
 
 export function counterSponsor(state, offerId, ask) {
   if (state.match) return fail(NO_MATCH);
-  if (state.season.over) return fail('A temporada acabou. A janela comercial abre com a próxima.');
+  if (state.season.over) return fail(CLOSED_WINDOW);
   const offer = findOffer(state, offerId);
   if (!offer) return fail('Essa proposta não está mais na mesa.');
   if (!COUNTER_ASKS.includes(ask)) return fail('Contraproposta desconhecida.');

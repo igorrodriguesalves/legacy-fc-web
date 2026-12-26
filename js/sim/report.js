@@ -1,5 +1,5 @@
 // O auxiliar: resume o que pede atenção, em ordem de gravidade.
-import { LIFE } from './constants.js';
+import { LIFE, MATCH } from './constants.js';
 import { has } from './players.js';
 import { chemistry, FRIEND, relation } from './bonds.js';
 import { clique, EXPECTED, worstRift } from './social.js';
@@ -116,3 +116,22 @@ export function squadReport(state) {
   return out.map((x, i) => [x, i]).sort((a, b) => rank[a[0].severity] - rank[b[0].severity] || a[1] - b[1]).map(([x]) => x);
 }
 const left = (n) => (n === 1 ? 'falta 1 rodada' : `faltam ${n} rodadas`);
+
+// Por que o jogo terminou assim, em uma ou duas frases, pelos números da partida. null quando nada se destaca. Só leitura.
+export function gameReading(match) {
+  const me = match.isHome ? 0 : 1, it = 1 - me;
+  const { shots, onTarget, possession } = match.stats, diff = match.score[me] - match.score[it];
+  const more = shots[me] - shots[it], reds = (match.sim.reds ?? []).filter((r) => (match.sim.leave?.[r.id] ?? Infinity) <= MATCH.possessions * 0.78).length;      // expulso no fim, ou depois do apito, não explica o placar
+  if (diff < 0) {
+    if (reds) return reds === 1 ? 'Com um a menos, o jogo ficou grande demais para o time.' : 'Com tanta gente expulsa, não há tática que segure.';
+    if (onTarget[it] - onTarget[me] >= 3) return `Foram ${onTarget[it]} chutes deles no gol contra ${onTarget[me] || 'nenhum'} dos nossos: a defesa deu espaço demais.`;
+    if (more >= 3) return `Chutamos ${shots[me]} vezes contra ${shots[it]} e saímos sem nada. O jogo foi melhor que o placar.`;
+    if (possession[me] <= 43) return `Eles ficaram com ${possession[it]}% da bola. Perdemos o jogo no meio-campo.`;
+    return null;
+  }
+  if (diff === 0) {
+    if (more >= 4) return `Chutamos ${shots[me]} vezes contra ${shots[it]}. Faltou capricho para sair com os três pontos.`;
+    return more <= -4 ? `Eles chutaram ${shots[it]} vezes contra ${shots[me]}. Esse ponto saiu no suor.` : null;
+  }
+  return more <= -4 ? `Vencemos, mas eles chutaram ${shots[it]} vezes contra ${shots[me]}. A sorte não joga toda semana.` : null;
+}

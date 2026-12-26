@@ -2,6 +2,7 @@
 // Só enfeite: lê a bola e o cue do diretor, nunca muda o lance. Quem liga tudo é match.js.
 import * as THREE from './three.js';
 import { CAMPO } from './scale.js';
+import { finishNet } from './stadium-goal.js';
 
 const cl = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), GX = CAMPO.a;
 
@@ -63,7 +64,7 @@ class Trail {
 export class KeyFx {
   constructor({ parent, reduced = false }) { this.parent = parent; this.reduced = reduced; this.tex = netTexture(); this.mat = new THREE.MeshBasicMaterial({ map: this.tex, color: '#f3f6f2', transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide }); this.nets = []; this.goals = null; this.trail = new Trail(parent); }
   /** Gols do estádio em cena: [esquerdo, direito], os grupos de stadium.nets. */
-  setGoals(goals) { if (this.goals === goals) return; for (const n of this.nets) n.dispose(); this.goals = goals; this.nets = (goals || []).map((g, i) => new Net(g, this.mat, i ? 1 : -1)); }
+  setGoals(goals) { if (this.goals === goals) return; this.releaseNet?.(); for (const n of this.nets) n.dispose(); this.goals = goals; this.nets = (goals || []).map((g, i) => new Net(g, this.mat, i ? 1 : -1)); this.releaseNet = finishNet(this.nets.map(n => n.mesh), true); }
   hit(v, s, B, z, out) { const n = this.nets[s > 0 ? 1 : 0]; if (n) n.hit(v, B.x, B.y, out ? z : B.z, out ? 0 : s * 1, out ? 1 : (B.nz || 0), out); }
   /** near: a câmera está no gramado (aí vale a rede fina). rate: passo do jogo sobre o do relógio, para a câmera lenta valer na rede. */
   update(dt, rate, B, camera, near) { const n = this.nets[B.inNet > 0 ? 1 : 0]; if (B.inNet && n && B.pen > 0.02) n.push(B.pen, B.x, B.y, B.z); for (const q of this.nets) { q.show(near); q.update(dt * rate); } this.trail.update(dt, B, camera); }

@@ -132,7 +132,7 @@ export const TOPICS = [
   },
   {
     id: 'juizContra', moment: 'post', score: 2.6, when: (f) => f.errAgainst > 0 && f.diff <= 0 && !f.juizNaFila,
-    asks: ['{lance}: a arbitragem decidiu o jogo?', 'O lance é claro na imagem: {lanceMin}. O que o clube vai fazer?', '{juiz} errou contra o {t}. O resultado seria outro?'],
+    asks: ['{lance}: a arbitragem decidiu o jogo?', 'O lance é claro na imagem: {lanceMin}. O que o clube vai fazer?', 'O juiz errou contra o {t}. O resultado seria outro?'],
     answers: [
       ['juiz', 'Reclamar com força', ['Todo mundo viu, menos quem estava com o apito', 'Trabalho a semana inteira para isso acontecer em um segundo', 'Cansa ser prejudicado e ainda pedir desculpa']],
       ['franco', 'Erramos também', ['O juiz errou, e a gente errou mais', 'Se eu falar só do juiz, escondo o meu trabalho']],
@@ -141,7 +141,7 @@ export const TOPICS = [
   },
   {
     id: 'juizFavor', moment: 'post', score: 2, when: (f) => f.swing > 0 && f.diff >= 0 && !f.juizNaFila,
-    asks: ['O {r} reclama do lance: {lanceForMin}. O {t} foi ajudado?', 'O erro de {juiz} ajudou o {t}. Incomoda?'],
+    asks: ['O {r} reclama do lance: {lanceForMin}. O {t} foi ajudado?', 'O erro do juiz ajudou o {t}. Incomoda?'],
     answers: [
       ['franco', 'Foi erro, sim', ['Foi erro. Se fosse contra, eu estava gritando', 'Não vou brigar com a imagem']],
       ['piada', 'Eu estava de costas', ['Na hora eu estava amarrando o sapato', 'Pergunta para o meu auxiliar, que também não viu']],

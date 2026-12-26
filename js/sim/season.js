@@ -202,8 +202,8 @@ function youthIntake(state, lines) {
   for (const p of intake) meetSquad(state, p.id);
   if (intake.length) {
     const names = intake.map((p) => `${p.nick} (${p.age} anos)`).join(', ');
-    lines.push(`Chegam da base: ${names}.`);
-    addNews(state, 'squad', `Novidades da base: ${names}.`);
+    lines.push(`${intake.length === 1 ? 'Chega' : 'Chegam'} da base: ${names}.`);
+    addNews(state, 'squad', `${intake.length === 1 ? 'Novidade' : 'Novidades'} da base: ${names}.`);
   } else lines.push('Elenco cheio: ninguém subiu da base.');
   return intake;
 }

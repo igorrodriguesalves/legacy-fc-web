@@ -15,19 +15,19 @@ const TOP = 2.55, SLOTS = 32, HALF = SLOTS / 2;     // TOP: altura do casco sobr
 const f1 = (v) => { const s = String(+(+v).toFixed(5)); return /[.e]/.test(s) ? s : s + '.'; };
 
 // ---- O que cada humor faz. "pose[/pose] peso[ movimento[ força]]". Movimentos: 0 parado, 1 pulo na batida, 2 pulo no tempo de cada um, 3 troca de pose na batida,
-// 4 troca rápida no tempo de cada um, 5 balança de lado com o canto, 6 troca devagar.
+// 4 troca rápida no tempo de cada um, 5 balança de lado com o canto, 6 troca devagar, 7 reação única, 8 pergunta e resposta entre blocos.
 const parse = (s) => s.split(',').map((q) => { const [p, w = 1, m = 0, a = 1] = q.trim().split(/\s+/), [x, y = x] = p.split('/'); if (POSE[x] === undefined || POSE[y] === undefined) throw new Error('Pose desconhecida: ' + p); return { a: POSE[x], b: POSE[y], w: +w, m: +m, k: +a }; });
 const SIT = { calm: parse('sit 3,sit2 2.6,sit3 2,sitA/sitB .7 3'), clap: parse('sitA/sitB 4 3,sit 1,sit2 1'), tense: parse('sit2 3,sitSad 1,sit 1.4,sit3 1'), sad: parse('sitSad 4,sit3 1.4,sit 1') };
 const UP = {
   base: parse('idle 3,hips 2.2,cross 2,clapA/clapB 1.5 3,armA/armB .9 3,upA/upB .5 3,booB .3 6,film .3'),
-  sing: parse('jump 3 1 .8,upA/upB 3 3,armA/armB 3 3,clapA/clapB 1.6 3,scarf 1 5,roar 1 1 .6'), sway: parse('scarf 3 5,armA/armB 2 5,upA 2 5,jump 1 1 .5,clapA/clapB 1 3'),
+  sing: parse('jump/load 3 1 .8,upA/clapB 3.4 8,armA/armB 3 3,clapA/clapB 1.6 3,scarf 2.4 5,roar 1 1 .6'), sway: parse('scarf 3 5,armA/armB 2 5,upA 2 5,jump/load 1 1 .5,clapA/clapB 1 3'),
   attack: parse('roar 1.6,idle 1,hold .8,armA/armB 1.6 4,clapA/clapB 1.4 3,booB .6 6,hips .7,film .4'), worry: parse('hold 2.2,cross 2,idle 1.4,booB 1 6,hips 1.2,down .5'),
-  goal: parse('jump 5 2,fist 3.4 2,roar 2 2 .7,upA/upB 2 4,scarf .8 2 .7'), party: parse('jump 4 1,upA/upB 3 3,armA/armB 2 3,scarf 1.6 5,fist 1 1 .8,film .7,clapA/clapB 1 3'),
-  lost: parse('down 3,hold 2.2,cross 1.8,idle 1.2,hips 1,booB .7 6'), hands: parse('hold 6,booB 1.2,down 1,roar .5'), support: parse('clapA/clapB 4 3,upA/upB 1.4 3,armA/armB 1.4 3,idle 1,hips .5'),
+  goal: parse('jump/load 5 2,fist 3.4 2,roar 2 2 .7,upA/upB 2 4,scarf 1.8 2 .7'), party: parse('jump/load 4 1,upA/upB 3 3,armA/armB 2 3,scarf 2.6 5,fist 1 1 .8,film .7,clapA/clapB 1 3'),
+  lost: parse('hold/down 3 7 .4,hold 2.2,cross 1.8,idle 1.2,hips 1,booB .7 6'), hands: parse('roar/hold 4 7,hold/down 2.5 7 .45,booB 1.2,down 1,roar .5'), support: parse('clapA/clapB 4 3,upA/clapB 2.4 8,armA/armB 1.4 3,idle 1,hips .5'),
   relief: parse('clapA/clapB 4 4,upA/upB 1 4,fist .6,idle 1'), hush: parse('hold 2.6,cross 1.4,idle 1.4,down .6,film .4'), hope: parse('hold 2.2,film 1.8,roar .8,idle 1,cross .5,upA .5'),
   jeer: parse('booA/booB 3 6,armA/armB 2 4,upA/upB 2 4,jump 1.2 2 .6,scarf .8 2 .4'), strike: parse('roar 4,hold 2.4,film 1'), saved: parse('fist 3 2,jump 3 2,roar 1.4 2 .6,clapA/clapB 1.6 4'),
   boo: parse('booA/booB 4 6,armA/armB 2 4,cross 1.2,hips .6'), riot: parse('booA/booB 2 6,film 1.6,hold 1.2,idle 1,armA/armB 1 4'), applause: parse('clapA/clapB 5 4,upA/upB 1.6 4,film .3,idle .3'),
-  entrance: parse('clapA/clapB 1.6 3,upA/upB 2.6 3,scarf 1.4 5,film 1.5,jump 1.8 1,roar 1'), rest: parse('idle 3,hips 2,cross 1.4,down .5'),
+  entrance: parse('clapA/clapB 1.6 3,upA/clapB 2.6 8,scarf 1.4 5,film 1.5,jump 1.8 1,roar 1'), rest: parse('idle 3,hips 2,cross 1.4,down .5'),
 };
 /** Humor → [sentado, em pé, fração sentada, quanto o jogo quente levanta, troca de pose a cada x s, atraso máximo para perceber, s]. Nomes de crowd.js. */
 const MOODS = {
@@ -64,7 +64,8 @@ const MAIN_F = `
   float seat=vMet.x, stp=vMet.y, rise=vDim.z, rows=vDim.y, seats=vDim.x, rb=vSec.w, r0=uFront.y>.5?rb:0., wide=seats*seat; int g=int(vSec.x+.5); vec3 rd=vL-vCam; float t0=length(rd); rd/=max(t0,1e-4);
   float hh=max(.05,sqrt(max(0.,1.-rd.y*rd.y))); vec2 dh=rd.xz/hh; float sg=rd.z<0.?-1.:1., px=t0*uPix/max(.2,uOpt.w), el=asin(clamp(-rd.y,-1.,1.))*57.29578, ob=abs(dh.y), an0=atan(dh.x,dh.y)*57.29578;
   float rz=abs(rd.z)<1e-3?1e-3*sg:rd.z, k=clamp(floor(vL.z/stp+sg*1e-3),r0,rows-1.), cs=cos(vFrm.w), sn=sin(vFrm.w), fill=uLay[g].x, heat=vSec.y, club=uLay[g].y; bool mos=uMosK.w>.5&&vMos.z>0.;
-  float lod=log2(max(1.,uTex.x*px)), thin=smoothstep(.24,.6,px), soft=max(1.,1./(uTex.x*px)), pitch=(rise*hh+stp*max(0.,-rd.y)); vec3 C=vec3(0.), E=vec3(0.); float A=0., dark=0.;
+  if(fill<=0.) discard;
+  float lod=log2(max(1.,uTex.x*px*.73)), thin=smoothstep(.24,.6,px), soft=max(1.,1./(uTex.x*px)), pitch=(rise*hh+stp*max(0.,-rd.y)); vec3 C=vec3(0.), E=vec3(0.); float A=0., dark=0.;
   if(thin<.99) for(int i=0;i<NROW;i++){
     if(k<r0||k>=rows) break; float zc=(k+.5)*stp, fy=k*rise, tf=((k+(sg>0.?0.:1.))*stp-vCam.z)/rz, tc=(zc-vCam.z)/rz;
     if(sg>0.&&tf>t0+.01&&vCam.y+rd.y*tf<fy-.03){ float x=vCam.x+rd.x*tf; dark=step(0.,x)*step(x,wide); break; }                          // bateu no espelho do degrau
@@ -77,20 +78,46 @@ const MAIN_F = `
       if(uCovB.w>.5){ vec2 cv=wp-uCovA.xy; float al=abs(dot(cv,uCovA.zw)), dn=dot(cv,vec2(uCovA.w,-uCovA.z)); if(al<uCovB.x&&dn>uCovB.y&&dn<uCovB.z){ k=-9.; break; } }   // debaixo do bandeirão
       if(uHole.w>0.&&distance(wp,uHole.xy)<uHole.z*uHole.w*(.8+.4*h.y)) continue;
       // Humor desta pessoa: o de antes até a notícia chegar nela. Perto da organizada, vale o humor dela.
-      int m=g; if(g==0&&uOrg.z>0.&&distance(wp,uOrg.xy)<uOrg.z*(.45+1.1*h.w)) m=2; vec4 Q=uSw[m]; float neu=step(Q.x+uNow[m].w*h.w*h.w+distance(wp,Q.yz)*Q.w,uT); vec4 N=neu>.5?uNow[m]:uOld[m]; int row=m*2+(neu>.5?0:1);
+      int m=g; if(g==0&&uOrg.z>0.&&distance(wp,uOrg.xy)<uOrg.z*(.45+1.1*h.w)) m=2; vec4 Q=uSw[m]; float age=uT-Q.x-uNow[m].w*h.w*h.w-distance(wp,Q.yz)*Q.w; vec4 N=age>=0.?uNow[m]:uOld[m]; int row=m*2+(age>=0.?0:1);
       float ola=0.; if(uOla2.w>.5){ float an=atan(wp.x-uOla2.y,wp.y-uOla2.z), ph=fract((an-uOla.x)*uOla.y/6.2832), v=(uT-uOla.z-ph*uOla.w-.2*h.w)/1.4; for(float q=0.;q<uOla2.x;q+=1.){ float z=v-q*uOla.w/1.4; ola=max(ola,smoothstep(0.,.3,z)*(1.-smoothstep(.55,.95,z))); } }
       float r=fract(h.y*7.13+floor(uT/N.y+h.z)*.618), kid=step(.955,h.z), stand=max(step(N.x,h.y),max(vMet.w,step(.35,ola))); vec4 S=texelFetch(uPal,ivec2(int(r*15.99)+(stand>.5?16:0),row),0)*255.; int mv=int(S.z+.5); float amp=S.w/255., pose=S.x, dy=0., dx=0.;
-      if(mv==1){ float f=fract(uBeat+.09*(h.w-.5)); dy=amp*.3*max(0.,sin((f-.14)*4.363)); } else if(mv==2){ float f=fract(uT*(1.65+.5*h.w)+h.z*7.); dy=amp*.4*max(0.,sin((f-.14)*4.363)); } else if(mv==3){ pose=fract(uBeat+.12*h.w)<.5?S.x:S.y; } else if(mv==4){ pose=fract(uT*(2.4+1.2*h.w)+h.z)<.5?S.x:S.y; } else if(mv==5){ dx=.15*amp*sin(uBeat*3.14159+.4*h.w); } else if(mv==6) pose=fract(uT*(.7+.5*h.w)+h.z)<.6?S.x:S.y;
-      dy*=uSky.x; if(ola>.35){ pose=${f1(POSE.upA)}; dy=.12*ola; } if(uOpt.z>0.&&h.w<uOpt.z*.9&&pose<${f1(POSE.idle)}) pose=${f1(POSE.film)};
+      // No gol, o primeiro impulso sai junto com o grito de cada fileira. Os próximos se desencontram.
+      // No canto, um compasso de quatro batidas atravessa a organizada, com pequeno atraso até o alto do setor.
+      float beat=uBeat-.016*k+.11*(h.w-.5), calm=uSky.x;
+      if(calm<.6&&(mv==1||mv==2||mv==8)) mv=0;
+      if(mv==1||mv==2){
+        float f=fract(mv==1?beat:(age>=0.?age:uT)*(1.52+.53*h.z)*calm), b=(f-.5)*2.78;
+        dy=amp*(mv==1?.27:.36)*max(0.,1.-b*b);
+        if(abs(b)>1.&&calm>.8) pose=S.y;
+      } else if(mv==3){
+        float f=fract(beat); pose=f<.26||f>.76?S.x:S.y;
+        dy=stand*.055*(1.-abs(2.*f-1.));
+      } else if(mv==4) pose=fract(uT*calm*(2.1+.9*h.w)+h.z)<.5?S.x:S.y;
+      else if(mv==6) pose=fract(uT*calm*(.7+.5*h.w)+h.z)<.6?S.x:S.y;
+      else if(mv==7) pose=age>=0.&&age<.28/max(.1,amp)?S.x:S.y;
+      else if(mv==8){
+        float f=fract(.25*beat-.5*(floor(wp.x/12.)+floor(wp.y/12.)));
+        pose=f>.14&&f<.8?S.x:S.y; dy=stand*.052*abs(sin(6.2832*beat));
+      }
+      if(mv==5||m==2&&N.z>.5) dx=(mv==5?.16:.075)*sin(beat*1.5708+.04*cx);
+      dy*=calm; if(ola>.35){ pose=${f1(POSE.upA)}; dy=.12*ola*calm; } if(uOpt.z>0.&&h.w<uOpt.z*.9&&pose<${f1(POSE.idle)}) pose=${f1(POSE.film)};
       float card=0.; vec2 cu=vec2(0.); if(mos){ cu=vMos.xy+vec2((cx+.5)/seats,(k+.5)/rows)*vMos.zw; float w0=uMosK.z<.5?cu.x:1.-cu.x; card=clamp(uMosK.x*1.8-w0*.7-h.w*.1,0.,1.); if(card>.4) { pose=${f1(POSE.upA)}; dy=0.; } }
-      float size=mix(.93+.13*h.w,.64,kid); vec3 P=vec3((cx+.5)*seat+dx+(h.z-.5)*.1,fy+dy,zc), q=vCam-P; float X=-(q.x*dh.y-q.z*dh.x), s=(q.y-rd.y*dot(q,rd))/hh, tn=-dot(q.xz,dh)/hh;
+      float size=mix(.93+.13*h.w,.64,kid); vec3 P=vec3((cx+.5)*seat+(h.z-.5)*.1,fy+dy,zc), q=vCam-P; float X=-(q.x*dh.y-q.z*dh.x), s=(q.y-rd.y*dot(q,rd))/hh, tn=-dot(q.xz,dh)/hh;
+      X-=dx*dh.y*calm*smoothstep(.15,1.85,s)*(1.-card); // solta os ombros sem arrastar os pés
       // Retrato: giro e altura de câmera mais perto do ângulo de verdade; cada um muda no seu ponto, então a troca não aparece.
       float a=an0+(h.w-.5)*34.+(h.y<uLay[m].z?180.:0.); a-=360.*floor((a+180.)/360.); float fl=a<0.?-1.:1.; if(abs(a)<20.||abs(a)>160.) fl=h.z<.5?-1.:1.; float ai=min(4.,floor(abs(a)/45.+.5)), ei=el>${f1((EL[0] + EL[1]) / 2)}+(h.w-.5)*14.?1.:0., ce=ei>.5?${f1(Math.cos(EL[1] * Math.PI / 180))}:${f1(Math.cos(EL[0] * Math.PI / 180))};
       vec2 uv=vec2(X*fl/(size*${f1(CELL.w)})+.5,(s/hh*ce/size+${f1(CELL.base)})/${f1(CELL.h)}); vec4 tx=vec4(0.); float id=pose*${f1(VIEWS)}+ai*${f1(EL.length)}+ei;
       if(uv.x>0.&&uv.x<1.&&uv.y>0.&&uv.y<1.&&tn>0.){ float mg=.5*exp2(min(lod,3.))/uTex.y; uv.x=clamp(uv.x,mg,1.-mg); uv.y=clamp(uv.y,mg*.5,1.-mg*.5); tx=textureLod(uAt,(vec2(mod(id,${f1(COLS)}),floor(id/${f1(COLS)}))+uv)/vec2(${f1(COLS)},${f1(ROWS)}),min(lod,3.6)); }
-      float al=tx.a; if(al>.003){ float sharp=clamp((al-.5)*soft*1.6+.5,0.,1.); sharp=mix(sharp,al,clamp(lod-.3,0.,1.)); tx.rgb*=sharp/al; al=sharp; }
+      float al=tx.a; if(al>.003){ float sharp=clamp((al-.5)*soft*1.6+.5,0.,1.); sharp=mix(sharp,al,smoothstep(.3,3.,lod)); tx.rgb*=sharp/al; al=sharp; }
+      else if(card<=.02&&uOpt.x<=.01&&uOpt.z<=0.) continue;
       float mine=step(h.w,club), k2=fract(h.z*13.7), k3=fract(h.y*31.7+h.w*3.); vec3 shirt=mix(fplain(k3),k2<.8?uCA[g]:uCB[g],mine); if(uOpt.x>.01&&vMet.z<.5&&k3<uOpt.x*.42) shirt=k2<.35?vec3(.75,.55,.05):k2<.7?vec3(.7,.76,.8):vec3(.08,.28,.5);
-      float sh=(.66+.42*smoothstep(-.1,1.25,s))*(.9+.2*h.y); vec3 col=(tx.r*shirt+tx.g*fskin(fract(h.z*5.3))+tx.b*fleg(fract(h.w*9.1)))*sh;
+      // Faixa de peito, barra no cachecol e a sombra de quem ocupa o degrau da frente.
+      if(mine>.5&&tx.r>.02&&uOpt.x<=.01){
+        float local=uv.y*${f1(CELL.h)}-${f1(CELL.base)}, chest=stand>.5?1.2:.74;
+        float mark=pose==${f1(POSE.scarf)}&&local>1.56?step(.5,fract(uv.x*7.)):step(k3,.48)*step(abs(local-chest),.07);
+        shirt=mix(shirt,k2<.8?uCB[g]:uCA[g],mark*.85*(1.-smoothstep(.065,.155,px)));
+      }
+      float sh=(.52+.69*smoothstep(.18,1.42,s))*(.83+.32*h.y); vec3 col=(tx.r*shirt+tx.g*fskin(fract(h.z*5.3))+tx.b*fleg(fract(h.w*9.1)))*sh;
       if(card>.02){ float top=1.05+.95*card, w=seat*.5*max(.35,ob)+.02, hi=max(pitch*1.04,.35)*card, ed=max(px,.012), ca=smoothstep(-ed,ed,w-abs(X))*smoothstep(-ed,ed,hi*.5-abs(s-top*hh+hi*.35)); float vf=clamp(uMosK.y*1.7-cu.y*.6-h.w*.1,0.,1.), ac=abs(cos(vf*3.14159)); ca*=step(.02,ca); vec3 cc=textureLod(uMos,vec2(cu.x,cu.y*.5+(vf<.5?0.:.5)),0.).rgb*(.86+.16*h.y)*mix(.6,1.,ac); col=mix(col,cc,ca); al=max(al,ca); }
       else if(uOpt.x>.01&&vMet.z<.5&&h.y<uOpt.x*.36){ vec2 b=vec2(X,(s-2.02*hh)*mix(2.1,1.15,clamp(el/50.,0.,1.))); float d=length(b), ed=max(px,.015), ca=smoothstep(.56+ed,.56-ed,d)*step(-.12-.4*clamp(el/50.,0.,1.),b.y); vec3 cc=(k2<.4?vec3(.03,.035,.045):k2<.6?uCA[g]:k2<.75?vec3(.5,.04,.03):k2<.88?vec3(.03,.12,.32):vec3(.62,.44,.06))*(.72+.5*smoothstep(-.4,.5,b.y)); col=mix(col,cc,ca); al=max(al,ca); }
       if(uOpt.z>0.&&fract(h.w*7.7+h.y)<uOpt.z*(.4+.6*heat)){ vec2 b=vec2(X-.16*fl,s-1.86*size*hh+.03*sin(uBeat*1.57+h.w*2.)); float rr=max(.05,px*.62), d=length(b)/rr, gl=exp(-d*d*1.2)*(.75+.25*sin(uT*(2.+3.*h.y)+h.z*40.)), ga=min(1.,rr/max(px*.9,1e-4)); E+=(1.-A)*vec3(.82,.91,1.)*gl*1.5*ga; al=max(al,gl*.9); }

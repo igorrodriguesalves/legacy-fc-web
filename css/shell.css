@@ -215,6 +215,7 @@ body:has(.sheet-layer:not(.sheet-layer--alert, .is-closing)) .tabbar { opacity: 
 .screens__head { display: flex; align-items: center; gap: 12px; }
 .screens__opts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .screens__opt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 62px; padding: 6px 0; border: 0; border-radius: 15px; background: rgba(0, 0, 0, .2); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .14); color: var(--text-2); font-size: 12px; font-weight: 600; line-height: 1.12; text-align: center; cursor: pointer; transition: background .2s, transform .3s var(--spring); }
+.screens__opts #gfx-auto { grid-column: 1 / -1; flex-direction: row; gap: 9px; min-height: 44px; }
 .screens__opt:active { transform: scale(.95); }
 .screens__opt[aria-pressed='true'] { color: var(--on-club); text-shadow: none; background: linear-gradient(170deg, color-mix(in srgb, var(--club) 80%, #fff), var(--club) 55%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 4px 12px -5px rgba(0, 0, 0, .6); }
 .screens__note { min-height: 2.7em; font-size: 13.5px; line-height: 1.35; }

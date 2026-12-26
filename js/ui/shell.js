@@ -2,7 +2,7 @@
 import { h, icon, money, clubBadge, openSheet, confirmDialog, openSheetCount, toast, emptyState, applyClubColors, duo } from './kit.js';
 import { view, isSheet, onLayout, setScreen } from './layout.js';
 import { displaySection } from './screens/display.js';
-import { registerKeys, tabKeys, holdNext } from './keys.js';
+import { registerKeys, tabKeys, holdNext, attachMeterPreview } from './keys.js';
 import { askEvent, showLines } from './dialogs.js';
 import { askWorldEvent } from './screens/world.js';
 import { openFinance } from './screens/finance.js';
@@ -12,7 +12,7 @@ import { mountAssistant } from './screens/tutor-ask.js';
 import { soundSection } from './screens/sound.js';
 import { progressCard } from './screens/backup.js';
 import { guardSaves } from './screens/saves.js';
-import { installCard } from '../pwa.js';
+import { installCard, versionLabel, versionTime } from '../pwa.js';
 import { audio } from '../audio/index.js';
 import { bindFaces } from './portrait.js';      // retratos: ao carregar, o desenho se apresenta a face.js (docs/ROSTOS.md)
 import { newPageMoment } from './screens/legacy.js';      // caderno do pai: a página nova espera a tela ficar livre (docs/LEGADO.md)
@@ -45,13 +45,14 @@ export function createShell({ ui, sim, scene, save, onNewGame, onImport }) {
   let immersive = false;
   let asking = false;
   let saveStatus = 'local';
+  let held = 0;            // espera do toque longo na engrenagem; 'fim' quando ele já valeu
 
   // ---------- estrutura ----------
   const hudClub = h('button', { class: 'hud__club', type: 'button', id: 'hud-club', onClick: () => ctx.go('club') });
   const hudMoney = h('button', { class: 'hud__money', type: 'button', id: 'hud-money', onClick: () => openFinance(ctx) });
   const hudSeason = h('div', { class: 'hud__season' });
   const hud = h('header', { class: 'hud glass' }, hudClub, hudMoney, hudSeason,
-    h('button', { class: 'hud__gear', type: 'button', id: 'hud-settings', 'aria-label': 'Ajustes', onClick: openSettings }, icon('settings', 21)));
+    h('button', { class: 'hud__gear', type: 'button', id: 'hud-settings', 'aria-label': 'Ajustes', onPointerdown: holdGear, onPointerup: dropGear, onPointerleave: dropGear, onPointercancel: dropGear, onContextmenu: (e) => e.preventDefault(), onClick: () => { if (held === 'fim') { held = 0; return; } openSettings(); } }, icon('settings', 21)));
   const topSlot = h('div', { class: 'topslot' });
 
   const root = h('div', { class: 'panel__root' });
@@ -312,6 +313,10 @@ export function createShell({ ui, sim, scene, save, onNewGame, onImport }) {
   save.onStatus((st) => { saveStatus = st; renderSaveRow(); });
   const guard = guardSaves({ sim, save, running: () => running, free: () => !immersive && !asking && !ctx.state?.pendingEvent, getState: () => ctx.state, onOpen: (st) => onImport(st) });
 
+  /** Toque longo na engrenagem: abre ou fecha o medidor de desempenho (js/ui/medidor.js), que só é baixado aí. */
+  function holdGear() { clearTimeout(held); held = setTimeout(() => { held = 'fim'; import('./medidor.js').then((m) => m.toggleMeter(scene)).catch((err) => console.info('Medidor:', err?.message)); }, 700); }
+  function dropGear() { if (held !== 'fim') { clearTimeout(held); held = 0; } }
+
   function openSettings() {
     settingsRow = h('button', { class: 'row row--tap', type: 'button', id: 'save-status', onClick: () => { if (saveStatus === 'conflict') { sheet.close(); guard.ask(); } else if (saveStatus === 'memory') guard.exportNow(); } });
     renderSaveRow();
@@ -331,6 +336,11 @@ export function createShell({ ui, sim, scene, save, onNewGame, onImport }) {
           h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, 'Novo jogo'), h('span', { class: 'row__sub' }, 'Fundar outro clube do zero')),
           h('span', { class: 'row__end' }, icon('chevron-right', 18)))),
         progressCard({ sim, save, getState: () => ctx.state, onImport: (st) => { sheet.close(); onImport(st); } }), installCard(),
+        h('div', { id: 'game-version', class: 'card card--flush' },
+          h('div', { class: 'row' },
+            h('span', { class: 'tile', style: { '--tile': '#365274' } }, icon('clock')),
+            h('span', { class: 'row__main' }, h('span', { class: 'row__title' }, versionLabel()),
+              h('span', { class: 'row__sub num' }, versionTime())))),
         h('p', { class: 'muted', style: { fontSize: '13px', padding: '0 4px' } }, 'Legacy FC é um jogo independente. Clubes, jogadores e campeonatos são fictícios. Feito com Three.js e ícones Lucide.')]),
       onClose: () => { settingsRow = null; },
     });
@@ -341,6 +351,7 @@ export function createShell({ ui, sim, scene, save, onNewGame, onImport }) {
   ro.observe(ui); ro.observe(topSlot); ro.observe(hud);
   onLayout(layout);
   holdNext(() => running && !immersive && !!(asking || ctx.state?.pendingEvent));
+  attachMeterPreview(scene);
   registerKeys(tabKeys(TABS, { active: () => running && !immersive, go: tapTab }));
   registerKeys([{ key: 'f10', show: 'F10', label: 'Ajustes', group: 'Geral', when: () => running && !openSheetCount(), run: openSettings }]);
 

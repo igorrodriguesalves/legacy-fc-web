@@ -41,7 +41,7 @@ export function candidates(d, s, st = null) {
 function reais(d, s, st) {
   const hot = (z) => !!st && st.secs.some(([a, b]) => z > a - 3 && z < b + 3), ex = st ? clamp(st.x - 1.5, GX + 3.5, GX + 9) - GX : 0, ey = 7.8 - (ex - 3.5) * 0.3;
   const back = (x, y, z) => ({ n: 0, x: d * (GX + x), y, z, w: 6.4, far: 0.3, clip: 0.5, high: true, stop: GX - 2, flag: hot(z) });
-  const side = (x, y = 1.3, k = 1) => ({ n: 1, x: d * (GX - x), y, z: k * (BZ + 2.2), w: 5, far: 0.24, clip: 0.5, stop: GX });
+  const side = (x, y = 1.3, k = 1) => ({ n: 1, x: d * (GX - x), y, z: k * (BZ + 2.2), w: 4, far: 0.155, clip: 0.5, stop: GX });
   const low = (x, z, y = 0.9) => ({ n: 2, x: d * (GX - x), y, z, w: 5, far: 0.26, clip: 0.46, stop: GX });
   return [
     back(13, 9.5, -s * 3.8), back(13, 9.5, s * 3.8), back(15.5, 11, -s * 1.3), back(11.5, 8.5, -s * 6.5), back(15.5, 11, s * 1.3), back(11.5, 8.5, s * 6.5),

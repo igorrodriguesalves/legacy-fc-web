@@ -7,7 +7,68 @@ const knee2 = (t0, t1, t2) => steps([[t1 + 0.22, 0.13, -0.36, { d: 0.26, p: 74, 
 const knee1 = (t0, t1, t2, w = 0.12) => steps([[t0 + 0.1, w, 0.3, { d: 0.26 }], [t2 + 0.1, 0.115, 0.09, { d: 0.3 }]], [[t1, w, -0.36, { d: t1 - t0, p: 74, lift: 0.05 }], [t2, 0.115, 0.02, { d: 0.32, lift: 0.1 }]]);
 const wide = (t0, t1, w = 0.2) => steps([[t0, w, 0.1, { d: 0.22 }], [t1, 0.115, 0.09]], [[t0 + 0.08, w, -0.02, { d: 0.22 }], [t1 + 0.14, 0.115, 0.02]]);
 
+// A reação só troca a parte de cima do corpo. A subida do assento, a volta e os
+// apoios continuam iguais em cada lugar, inclusive no banco de degrau mais alto.
+function disbelief(v, q, z) {
+  const pose = (u, a, b) => [q + u, { ...a, ...b }];
+  switch (v) {
+    case 1: // quase comemorou. Leva as duas mãos à boca e solta o ar.
+      return [pose(.78, AR(108, 28, 40), { hp: -9 }), pose(1.12, MOUTH, { sp: 5, hp: -3 }),
+        pose(1.7, MOUTH, { sp: 13, hp: 4, sr: -4, pz: z, py: -.045 })];
+    case 2: // procura o companheiro do lado com os braços abertos
+      return [pose(.78, AR(82, 49, 28), { sp: 1 }), pose(1.15, HH(.46, .02, .31, -.4), { sy: 11, hy: 18 }),
+        pose(1.7, HH(.42, -.09, .29, -.2), { sp: 5, hy: 31, sy: 16, pz: z, py: -.02 })];
+    case 3: // uma mão na testa, a outra cai
+      return [pose(.77, AR(126, 25, 24), { sp: -5, hp: -10 }), pose(1.09, RH(.07, .4, .19, .55), { ...LA(40, 22, 32), hp: -5, hr: -6 }),
+        pose(1.7, RH(.07, .42, .16, .55), { ...LA(8, 10, 19), sp: 14, hp: 13, sr: 5, pz: z, py: -.04 })];
+    default:
+      return [pose(.8, AR(156, 30, 14), { sp: -9, hp: -16 }), pose(1.15, HEAD(), { sp: -8, hp: -14, py: -.02 }),
+        pose(1.7, HEAD(.49), { sp: 8, hp: 12, sr: 4, pz: z, py: -.03 })];
+  }
+}
+
+// Ações sem deslocamento. A mão aponta o corredor antes de o olhar voltar à bola.
+const instruction = (dur, keys) => ({ contact: .46, dur, in: .17, out: .36, maxv: 1.2, keys: [[0, REST], ...keys, [dur, REST]] });
 export const BENCH_ACTS = {
+  'coach-width': () => instruction(2.7, [
+    [.29, { ...HH(.08, .05, .35), sp: 8, hp: -6, py: -.035 }],
+    [.62, { ...HH(.60, .13, .16, -.1), sp: 2, hy: 25 }],
+    [1.02, { ...HH(.21, .08, .32), sp: 6, hy: 5 }],
+    [1.39, { ...HH(.64, .12, .11, -.1), hp: -6, hy: -26, sy: -8 }],
+    [1.96, { ...HH(.54, .06, .17), sy: -4, hy: -7 }],
+  ]),
+  'coach-switch': () => instruction(2.8, [
+    [.36, { ...LH(.09, .26, .16), ...RH(.46, .16, .25), sy: -18, hy: -15, sp: 6 }],
+    [.68, { ...RH(-.02, .43, .34), sy: 4, hy: 26, sr: -5 }],
+    [1.03, { ...RH(-.31, .14, .29), ...LA(6, 31, 22), LI: 0, sy: 26, sr: 1, hp: -3 }],
+    [1.39, { ...RH(-.11, .08, .32), sy: 17, hy: 17 }],
+    [1.66, { ...RH(-.32, .13, .30), sy: 28, sp: 9, hp: -6 }],
+    [2.16, { ...RH(-.21, .04, .28), sy: 17, sp: 6, hy: 8 }],
+  ]),
+  'coach-hold': () => instruction(2.45, [
+    [.29, { ...HH(.28, .18, .35), Rq: -45, Lq: -45, sp: 5 }],
+    [.62, { ...HH(.3, -.12, .37), sp: 14, hp: -9, py: -.05 }],
+    [.96, { ...HH(.24, .12, .35), sp: 6, hp: -3, py: -.01, hy: -14 }],
+    [1.28, { ...HH(.29, -.16, .4), sp: 15, hp: -10, py: -.06, hy: 7 }],
+    [1.8, { ...HH(.32, -.12, .36), sp: 9, py: -.035, hy: 18 }],
+  ]),
+  'coach-relief': () => instruction(2.85, [
+    [.35, { ...RH(.04, .24, .19), ...LA(45, 19, 23), sp: 16, hp: -12, py: -.08 }],
+    [.78, { ...RH(.05, .22, .18), ...LA(9, 18, 25), sp: -7, hp: -16, py: 0 }],
+    [1.29, { ...RH(.03, .03, .16), sp: -3, hp: -6, hr: -6 }],
+    [1.84, { ...RH(.04, .05, .15), sp: 11, hp: 9, py: -.025 }],
+    [2.32, { ...RH(.10, -.11, .18), sp: 7, hp: -3 }],
+  ]),
+  'coach-salute': () => instruction(2.65, [
+    [.25, { ...HH(.16, .16, .29), sp: 9, hp: -8 }],
+    [.4, { ...HH(.036, .19, .32, -.10), sp: 11, py: -.03 }],
+    [.55, { ...HH(.16, .18, .30), sp: 6 }],
+    [.71, { ...HH(.036, .19, .32, -.10), sp: 10, py: -.035 }],
+    [.88, { ...HH(.16, .17, .29), sp: 5 }],
+    [1.07, { ...HH(.036, .18, .32, -.10), sp: 9, py: -.02 }],
+    [1.41, { ...RH(.27, .53, .21), ...LA(22, 20, 60), LI: 0, Rq: -10, sp: 3, hy: -10 }],
+    [1.88, { ...RH(.29, .48, .29), hp: 3, hy: 3 }],
+  ]),
   // ---- Treinador ----
   /** Grita com as mãos em concha e completa a ordem com o braço. */
   'coach-shout': () => ({ contact: 0.45, dur: 3.2, in: 0.18, out: 0.4, maxv: 1, keys: [[0, REST], [0.4, { ...MOUTH, sp: -3, hp: -8 }], [0.55, { ...MOUTH, sp: 14, hp: -16, py: -0.04 }], [0.95, { ...MOUTH, sp: 12, hy: 14 }], [1.1, { ...MOUTH, sp: 3, hy: 4, py: 0 }], [1.25, { ...MOUTH, sp: 15, hp: -16, hy: -8, py: -0.04 }], [1.6, { ...MOUTH, sp: 12 }], [1.95, { LI: 0, RI: 0, Rs: 60, Ro: 40, Re: 80, Ls: 14, Lo: 24, Le: 50, sp: 4, hy: 0, py: 0, sy: -14 }], [2.2, { Rs: 88, Ro: 34, Re: 8, sp: 12, sy: 8, hp: -12 }], [2.45, { Rs: 70, Ro: 14, Re: 40, sp: 6 }], [2.65, { Rs: 90, Ro: 34, Re: 8, sp: 12 }], [3.2, { ...REST, LI: 0, RI: 0 }]] }),
@@ -30,7 +91,7 @@ export const BENCH_ACTS = {
 
   // ---- Banco: sentado em sit (assento a 0,54), pés plantados em z 0,42 ----
   /** Quase gol: o banco levanta junto, e a mão vai à cabeça na hora de sentar. opts.goal: sobe e pula. opts.late: atraso. opts.step: passo à frente ao levantar, para sair de baixo da cobertura; opts.height: assento. */
-  'bench-rise': (o, a) => { const y0 = (o.height || 0.54) / a.scale + 0.125 - 0.95, q = o.late || 0, st = (o.step || 0) / a.scale, zz = 0.36 + st; return { contact: q + 0.42, dur: q + (o.goal ? 1.5 : 3.0), in: 0.12, out: o.goal ? 0.2 : 0.4, still: 1, feet: (i, t) => { const u = t - q, d = i ? 0.09 : 0, f = st * (sm((u - 0.16 - d) / 0.24) - (o.goal ? 0 : sm((u - 1.75 - d) / 0.28))), mv = st && ((u > 0.16 + d && u < 0.4 + d) || (!o.goal && u > 1.75 + d && u < 2.03 + d)); return [(i ? -1 : 1) * 0.15, mv ? 0.06 : 0, (i ? 0.38 : 0.42) + f, 0, (i ? -1 : 1) * 0.12]; }, keys: [[0, { ...REST, ...STAND, py: y0, rp: 0, sp: 13, hp: -8, ...HH(0.13, -0.2, 0.36, 0.25) }], [q + 0.01, { sp: 14 }], [q + 0.18, { py: y0 + 0.04, pz: 0.12, sp: 36, hp: -24, LI: 1, RI: 1 }], [q + 0.42, { py: -0.02, pz: zz, sp: -6, hp: -12, LI: 0, RI: 0, ...AR(150, 26, 20) }], ...(o.goal ? [[q + 0.62, { py: -0.14, sp: 12, ...AR(110, 24, 90) }], [q + 0.8, { py: 0, jy: 0.22, sp: -8, ...AR(168, 20, 8), LI: 0, RI: 0, pz: zz }], [q + 1.0, { jy: 0, py: -0.1, sp: 10, ...AR(120, 24, 80) }], [q + 1.5, { ...REST, pz: zz }]] : [[q + 0.8, { ...AR(156, 30, 14), sp: -9, hp: -16 }], [q + 1.15, { ...HEAD(), sp: -8, hp: -14, py: -0.02 }], [q + 1.7, { ...HEAD(0.49), sp: 8, hp: 12, sr: 4, pz: zz, py: -0.03 }], [q + 2.15, { ...HEAD(0.48), py: y0 + 0.16, pz: 0.12, sp: 34, sr: 0 }], [q + 2.45, { ...HH(0.13, -0.12, 0.36, 0.3), py: y0 - 0.01, pz: 0, sp: 24, hp: 10 }], [q + 3.0, { py: y0, sp: 13, hp: 2, ...HH(0.13, -0.2, 0.36, 0.25) }]])] }; },
+  'bench-rise': (o, a) => { const y0 = (o.height || 0.54) / a.scale + 0.125 - 0.95, q = o.late || 0, st = (o.step || 0) / a.scale, zz = 0.36 + st; return { contact: q + 0.42, dur: q + (o.goal ? 1.5 : 3.0), in: 0.12, out: o.goal ? 0.2 : 0.4, still: 1, feet: (i, t) => { const u = t - q, d = i ? 0.09 : 0, f = st * (sm((u - 0.16 - d) / 0.24) - (o.goal ? 0 : sm((u - 1.75 - d) / 0.28))), mv = st && ((u > 0.16 + d && u < 0.4 + d) || (!o.goal && u > 1.75 + d && u < 2.03 + d)); return [(i ? -1 : 1) * 0.15, mv ? 0.06 : 0, (i ? 0.38 : 0.42) + f, 0, (i ? -1 : 1) * 0.12]; }, keys: [[0, { ...REST, ...STAND, py: y0, rp: 0, sp: 13, hp: -8, ...HH(0.13, -0.2, 0.36, 0.25) }], [q + 0.01, { sp: 14 }], [q + 0.18, { py: y0 + 0.04, pz: 0.12, sp: 36, hp: -24, LI: 1, RI: 1 }], [q + 0.42, { py: -0.02, pz: zz, sp: -6, hp: -12, LI: 0, RI: 0, ...AR(150, 26, 20) }], ...(o.goal ? [[q + 0.62, { py: -0.14, sp: 12, ...AR(110, 24, 90) }], [q + 0.8, { py: 0, jy: 0.22, sp: -8, ...AR(168, 20, 8), LI: 0, RI: 0, pz: zz }], [q + 1.0, { jy: 0, py: -0.1, sp: 10, ...AR(120, 24, 80) }], [q + 1.5, { ...REST, pz: zz }]] : [...disbelief(o.v, q, zz), [q + 2.15, { ...HH(.16, .09, .29), py: y0 + 0.16, pz: 0.12, sp: 34, sr: 0 }], [q + 2.45, { ...HH(0.13, -0.12, 0.36, 0.3), py: y0 - 0.01, pz: 0, sp: 24, hp: 10 }], [q + 3.0, { py: y0, sp: 13, hp: 2, ...HH(0.13, -0.2, 0.36, 0.25) }]])] }; },
 
   // ---- Beira de campo ----
   /** Gandula devolve a bola com as duas mãos. A bola sai em `contact`. */

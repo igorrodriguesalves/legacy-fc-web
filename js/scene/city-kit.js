@@ -37,14 +37,44 @@ export class Signs {
 
 /** Mapa de sombra falsa: um só canvas em tons de cinza, visto de cima. Sombras se somam sem escurecer em dobro. */
 export class Shade {
-  constructor() { this.cv = document.createElement('canvas'); this.cv.width = this.cv.height = TEX; this.g = this.cv.getContext('2d'); this.tex = new THREE.CanvasTexture(this.cv); this.tex.format = THREE.RedFormat; this.tex.anisotropy = 4; this.clear(); }
-  clear() { const { g } = this; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, TEX, TEX); const k = TEX / SPAN; g.setTransform(k, 0, 0, k, TEX / 2, TEX / 2); g.fillStyle = '#fff'; }
-  /** Caixa local (x,z,w,d) da peça corrente de `m`, de y0 até h. */
+  constructor() { this.cv = document.createElement('canvas'); this.cv.width = this.cv.height = TEX; this.g = this.cv.getContext('2d'); this.tex = new THREE.CanvasTexture(this.cv); this.tex.format = THREE.RedFormat; this.tex.anisotropy = 4; this.forms = []; this.sx = SX; this.sz = SZ; this.clear(); }
+  clear() { this.forms.length = 0; this.erase(); }
+  erase() { const { g } = this; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, TEX, TEX); const k = TEX / SPAN; g.setTransform(k, 0, 0, k, TEX / 2, TEX / 2); g.fillStyle = '#fff'; }
+  // Uma planta por prédio ou copa. Ao mudar o sol, só se redesenha este mapa,
+  // sem remontar a cidade, reler a malha ou alocar outra textura.
+  aim(sun) {
+    if (!sun || sun === this.last) return;
+    this.last = sun;
+    if (Math.abs(this.sx - sun[0]) + Math.abs(this.sz - sun[1]) < 0.09) return;
+    [this.sx, this.sz] = sun;
+    const a = this.forms;
+    if (!a.length) return;
+    this.erase();
+    for (let i = 0; i < a.length; i += 8) this.project(i);
+    this.tex.needsUpdate = true;
+    return true;
+  }
   box(m, x, z, w, d, h, y0 = 0) {
-    h = Math.min(h, 26); const { g } = this, a = w / 2, b = d / 2, X = m.ox + x * m.c + z * m.s, Z = m.oz - x * m.s + z * m.c, ux = m.c * a, uz = -m.s * a, vx = m.s * b, vz = m.c * b, ax = SX * y0, az = SZ * y0, bx = SX * h, bz = SZ * h;
+    const a = w / 2, b = d / 2;
+    const end = this.forms.push(m.ox + x*m.c + z*m.s, m.oz - x*m.s + z*m.c,
+      m.c*a, -m.s*a, m.s*b, m.c*b, Math.min(h, 26), y0);
+    this.project(end - 8);
+  }
+  round(m, x, z, r, h, y0 = 0) {
+    const end = this.forms.push(m.ox + x*m.c + z*m.s, m.oz - x*m.s + z*m.c, r, 0, 0, 0, h, y0);
+    this.project(end - 8);
+  }
+  project(i) {
+    const { g, sx: SX, sz: SZ, forms: a } = this;
+    const X = a[i], Z = a[i+1], ux = a[i+2], uz = a[i+3], vx = a[i+4], vz = a[i+5], h = a[i+6], y0 = a[i+7];
+    if (!vx && !vz) {
+      const y = (h + y0) / 2, len = (h - y0) * .3 * Math.hypot(SX, SZ);
+      g.beginPath(); g.ellipse(X + SX*y, Z + SZ*y, ux + len, ux, Math.atan2(SZ, SX), 0, 6.3); g.fill();
+      return;
+    }
+    const ax = SX*y0, az = SZ*y0, bx = SX*h, bz = SZ*h;
     const sd = SX * ux + SZ * uz > 0 ? 1 : -1, td = SX * vx + SZ * vz > 0 ? 1 : -1; g.beginPath(); g.moveTo(X + ax - ux * sd - vx * td, Z + az - uz * sd - vz * td); g.lineTo(X + ax + ux * sd - vx * td, Z + az + uz * sd - vz * td); g.lineTo(X + bx + ux * sd - vx * td, Z + bz + uz * sd - vz * td); g.lineTo(X + bx + ux * sd + vx * td, Z + bz + uz * sd + vz * td); g.lineTo(X + bx - ux * sd + vx * td, Z + bz - uz * sd + vz * td); g.lineTo(X + ax - ux * sd + vx * td, Z + az - uz * sd + vz * td); g.fill();
   }
-  round(m, x, z, r, h, y0 = 0) { const X = m.ox + x * m.c + z * m.s, Z = m.oz - x * m.s + z * m.c, y = (h + y0) / 2, L = (h - y0) * 0.6, { g } = this; g.beginPath(); g.ellipse(X + SX * y, Z + SZ * y, r + L * 0.42, r, Math.atan2(SZ, SX), 0, 6.3); g.fill(); }
 }
 
 export class Kit {
@@ -121,7 +151,7 @@ export class Kit {
   fence(x0, z0, x1, z1) { const { m } = this, L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 4)); let p = null; for (let i = 0; i <= n; i++) { const t = i / n; m.at(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t); this.note('post', { to: p }); m.loose(); m.box(0, 0, 0, 0.2, 1.25, 0.2, '#7a6046'); const q = [m.ox, m.oz]; if (p) { m.place(0, 0); for (const y of [0.55, 1.05]) m.quad(p[0], y, p[1], q[0], y, q[1], q[0], y + 0.07, q[1], p[0], y + 0.07, p[1], col('#8f8a7c')); } m.hard(); p = q; } }
   /** Fio com barriga entre dois pontos do mundo. */
   wire(a, b, y) { const { m } = this, dx = b[0] - a[0], dz = b[1] - a[1]; m.place((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); this.note('wire', { a, b, y }); m.loose(); m.ox = m.oz = 0; const c = col('#3a3d40'); for (let i = 0; i < 4; i++) { const t = i / 4, u = (i + 1) / 4, s = (q) => y - 4 * q * (1 - q) * 0.7; m.quad(a[0] + dx * t, s(t), a[1] + dz * t, a[0] + dx * u, s(u), a[1] + dz * u, a[0] + dx * u, s(u) + 0.075, a[1] + dz * u, a[0] + dx * t, s(t) + 0.075, a[1] + dz * t, c); } m.hard(); }
-  pole(r) { const { m } = this; this.note('pole', {}); m.loose(); m.cyl(0, 0, 0, 0.16, 0.11, 6.6, '#a39b8c', 5); m.box(0, 5.9, 0, 1.7, 0.14, 0.14, '#7d6a55'); if (r() < 0.3) m.cyl(0.35, 4.7, 0, 0.3, 0.3, 0.8, '#8d9494', 6); m.box(0, 5.2, 0.9, 0.1, 0.1, 1.7, '#8d9494'); m.box(0, 5.05, 1.7, 0.22, 0.14, 0.5, '#e9e2c8'); m.hard(); this.sh.box(m, 0, 0, 0.22, 0.22, 6.4); return [m.ox, m.oz]; }
+  pole(r) { const { m } = this; this.note('pole', {}); m.loose(); m.cyl(0, 0, 0, 0.16, 0.11, 6.6, '#a39b8c', 5); m.box(0, 5.9, 0, 1.7, 0.14, 0.14, '#7d6a55'); if (r() < 0.3) m.cyl(0.35, 4.7, 0, 0.3, 0.3, 0.8, '#8d9494', 6); m.box(0, 5.2, 0.9, 0.1, 0.1, 1.7, '#8d9494'); m.box(0, 5.05, 1.7, 0.22, 0.14, 0.5, '#e9e2c8', T.LAMP); m.hard(); this.sh.box(m, 0, 0, 0.22, 0.22, 6.4); return [m.ox, m.oz]; }
   /** Bandeirolas atravessando a rua, em coordenadas da malha. */
   bunting(x0, z0, x1, z1, y = 5) { const { m } = this; m.at(x0, z0); const a = [m.ox, m.oz]; m.at(x1, z1); const b = [m.ox, m.oz]; m.place(0, 0); const n = Math.max(6, Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.8 | 0), dx = (b[0] - a[0]) / n, dz = (b[1] - a[1]) / n; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, q = y - 4 * t * (1 - t) * 0.8, X = a[0] + dx * i, Z = a[1] + dz * i; m.tri(X + dx * 0.5, q - 0.75, Z + dz * 0.5, X + dx * 0.95, q, Z + dz * 0.95, X, q, Z, col(i % 2 ? this.c1 : this.c2)); } }
   billboard(w, h, y, word, bg) { const { m } = this; this.note('billboard', { w, h, y }); for (const x of [-w * 0.3, w * 0.3]) m.box(x, 0, 0, 0.28, y, 0.28, '#6f7678'); m.box(0, y, 0, w + 0.3, h + 0.3, 0.12, '#4b5254'); this.sign2(0, y + 0.15, 0, w, h, word, bg); this.sh.box(m, 0, 0, w, 0.3, y + h, y); }

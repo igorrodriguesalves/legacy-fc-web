@@ -49,6 +49,27 @@ function plasticHorn(sr, seed, f, dur) {
 }
 
 export const PRESS_RECIPES = {
+  // Dois contatos do relé e o painel ganhando luz.
+  'placa-acesa': (sr) => {
+    const click = (s, f) => wood(sr, s, f, { ring: 0.009, knock: 0.5, dur: 0.09, soft: 3100 });
+    let ph = 0;
+    const glow = gen(sr, 0.48, (t) => {
+      ph += lerp(220, 440, smooth(0, 0.18, t)) / sr;
+      return (Math.sin(TAU * ph) + 0.2 * Math.sin(2 * TAU * ph)) * smooth(0, 0.06, t) * (1 - smooth(0.16, 0.48, t));
+    });
+    return put(sr, 0.56, [[0, click(995, 850), 0.7], [0.045, click(996, 640), 0.55], [0.05, glow, 0.27]]);
+  },
+  // Mãos se encontram, as duas mangas roçam.
+  'aperto-mao': (sr) => {
+    const r = rng(997), bp = biquad(sr, 'bp', 1500, 0.75);
+    const sleeve = () => gen(sr, 0.16, (t) => bp(r() * 2 - 1) * Math.sin(Math.PI * t / 0.16) ** 2);
+    const palm = thump(sr, 998, { f0: 380, f1: 210, body: 0.018, slap: 0.013, slapF: 1300, slapGain: 1.5, dur: 0.16 });
+    return put(sr, 0.39, [[0, sleeve(), 0.6], [0.05, palm, 1], [0.2, sleeve(), 0.46]]);
+  },
+  'reforco': S((sr) => band(sr, 999, { bpm: 138, steps: 7, tail: 0.45, wet: 0.08, time: 0.5 }, {
+    cavaco: [[0, 'F#5+D5', 0.77], [1.5, 'A4', 0.5], [3, 'B4+G4', 0.62], [5, 'F#5+D5+A4', 0.86]],
+    tamborim: [[0, 0.35], [3, 0.2], [5, 0.4]],
+  })),
   // jornal: voa, cai na mesa e a capa abre
   'capa-1': (sr) => put(sr, 0.8, [[0, paper(sr, 901, 0.2, 14), 0.8], [0.17, thump(sr, 902, { f0: 430, f1: 262, body: 0.02, slap: 0.02, slapF: 1500, slapGain: 2, dur: 0.2 }), 0.9], [0.36, paper(sr, 903, 0.36, 34), 0.75]]),
   'capa-2': (sr) => put(sr, 0.8, [[0, paper(sr, 905, 0.18, 12), 0.8], [0.16, thump(sr, 906, { f0: 450, f1: 280, body: 0.018, slap: 0.018, slapF: 1600, slapGain: 2.1, dur: 0.2 }), 0.9], [0.33, paper(sr, 907, 0.4, 38), 0.75]]),
@@ -100,11 +121,28 @@ export class Press {
   names() { return ['foto-1', 'foto-2', 'foto-3', 'sala-imprensa', 'pergunta-1', 'pergunta-2', 'microfone']; }
   recent(k, dt) { const { now } = this.e, was = this.last[k]; if (was != null && now - was < dt) return true; this.last[k] = now; return false; }
 
-  /** Cues da sala: flash, murmur, question, mic. Devolve false se o tipo não é da sala. */
+  /** A caneta e o carimbo vêm de rewards.js. Aqui entram a placa ou o aperto de mão e as fotos. */
+  contract(signing) {
+    const { e } = this, still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const photos = still ? [] : (signing ? [0.95, 1.3, 1.75] : [1.05, 1.3]).slice(0, e.light ? 1 : 3);
+    const sound = signing ? 'aperto-mao' : 'placa-acesa';
+    const play = (dt, name, gain, pan = 0, bus = 'prize') => e.after(dt, () => e.play(name, { bus, gain, pan }), 'contract');
+    e.cancel('contract');
+    e.prepare([sound, ...(signing && !still ? ['reforco'] : []), ...photos.map((_, i) => 'foto-' + (i + 1))]);
+    play(still ? 0.14 : signing ? 0.83 : 0.76, sound, 0.18);
+    if (signing && !still) play(1.02, 'reforco', 0.15, 0, 'sting');
+    photos.forEach((dt, i) => play(dt, 'foto-' + (i + 1), i ? 0.1 : 0.15, i % 2 ? 0.4 : -0.35));
+  }
+  /** Devolve false se o tipo não é da sala. */
   cue({ kind, x, on, count, near = 1 }) {
     const { e, r } = this, pan = clamp(Number(x) || r() * 1.4 - 0.7, -1, 1) * 0.8;
-    if (!['flash', 'murmur', 'question', 'mic'].includes(kind)) return false;
+    if (!['flash', 'murmur', 'question', 'mic', 'sponsor', 'signing'].includes(kind)) return false;
     if (Number(near) < 0.5) return true;                    // coletiva acontecendo na maquete, com a câmera longe
+    if (kind === 'sponsor' || kind === 'signing') {
+      if (on === false) e.cancel('contract');
+      else if (!this.recent(kind, 1)) this.contract(kind === 'signing');
+      return true;
+    }
     e.prepare(this.names());
     if (kind === 'flash') {
       if (this.recent('flash', 0.07)) return true;

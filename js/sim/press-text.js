@@ -240,7 +240,7 @@ export const HEADS = {
   'ref:against': {
     any: ['Erro de arbitragem marca {t} e {r}', 'Lance polêmico: {lanceMin}', '{juiz} erra, e o {t} reclama com razão'],
     serio: ['Arbitragem interfere no resultado de {t} e {r}', 'Imagem mostra erro contra o {t}'],
-    popular: ['Cadê o óculos do juiz? {t} sai prejudicado', 'Tungaram o {t}!'],
+    popular: ['Cadê os óculos do juiz? {t} sai prejudicado', 'Tungaram o {t}!'],
     corneta: ['O juiz errou, e desta vez não foi desculpa', 'Até o corneteiro viu: erraram contra o {t}'],
     chapa: ['{t} joga contra doze', 'Assim fica difícil: erro prejudica o {t}'],
   },
@@ -309,6 +309,7 @@ export const NEXT = ['Depois disso, o {t} {prox}.', 'Fica a expectativa para a r
 
 // ---------- crônica ----------
 export const CHRON_TITLES = {
+  storm: ['O apito final e os {stormN} expulsos', 'A bola parou, a confusão deixou {stormN} expulsos', 'Depois do apito, {stormN} cartões vermelhos'],
   W: ['O barulho bom da vitória', 'Quando o time e a torcida respiram juntos', 'Como o {t} resolveu o {r}', 'A vitória contada de trás para a frente', [(f) => f.ga === 0, 'O gol que ninguém levou também conta'], 'Um dia para guardar no bolso', [(f) => f.starGrade >= 7.5, 'O jogo que {star} contou do jeito dele'], 'Três pontos e uma história', 'O {t} achou o fio da meada', [(f) => f.diff === 1, 'Um gol de diferença e o mundo inteiro mais leve'], 'Vencer é um verbo curto', [(f) => f.home, 'A casa voltou a ter dono'], [(f) => !f.home, 'Viagem de volta com o rádio alto']],
   'W:big': ['O dia em que a rede não descansou', 'Quando tudo que se chuta entra', 'Goleada também se escreve com calma', 'O {r} pediu a conta cedo', 'Um placar para emoldurar', 'A bola achou o caminho e decorou'],
   'W:back': ['Primeiro o tombo, depois a escada', 'O jogo começou duas vezes', 'Como se levanta um time', 'A arte de não acreditar no placar', 'Do lado errado ao lado certo da conta'],
@@ -363,6 +364,12 @@ export const OPENERS = {
   'L:derby': { any: ['Clássico perdido pesa em dobro, e o {t} vai carregar este {s} para o {r} por um bom tempo.'] },
 };
 
+// Se a abertura contou a confusão, complete com o resultado. Se contou o jogo, dê a notícia dos cartões.
+export const STORM_DETAIL = {
+  placar: ['O placar no apito final era {t} {gf} x {ga} {r}.', 'O placar ficou como estava. {t} {gf} x {ga} {r}.'],
+  apito: ['Depois do apito teve outro jogo, de empurrão e dedo na cara, e {juiz} expulsou {stormN}.', 'A bola já tinha parado quando começou o empurra-empurra. Na súmula, {stormN} cartões vermelhos.'],
+};
+
 // Tempero: um fato lateral que caiba no jogo. No máximo um por crônica.
 export const COLOR = [
   [(f) => f.swing < 0, 'O jogo teve um erro grave de {juiz}. {lance}: a imagem não deixa dúvida.'],
@@ -374,7 +381,6 @@ export const COLOR = [
   [(f) => f.expulso && f.diff <= 0, 'O vermelho de {expulso} tirou do {t} o pouco de fôlego que havia.'],
   [(f) => f.redsR > 0 && f.diff <= 0, 'E o {r} terminou com um a menos, o que só piora a conta.'],
   [(f) => f.redsR > 0 && f.diff > 0, 'Ajudou o vermelho do lado de lá.'],
-  [(f) => f.storm, 'Depois do apito teve outro jogo, de empurrão e dedo na cara, e {juiz} expulsou {stormN}.'],
   [(f) => f.fight && f.brigao, '{brigao} e {brigaoR} se estranharam, o tempo fechou, e {juiz} levou a mão ao bolso.'],
   [(f) => f.fight && !f.brigao, 'Teve empurra-empurra no caminho, e o vermelho sobrou para o lado de lá.'],
   [(f) => f.brawl, 'A arquibancada estragou parte do espetáculo: houve confusão, e o jogo parou.'],

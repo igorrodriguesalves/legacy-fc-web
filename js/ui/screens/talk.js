@@ -29,7 +29,7 @@ const mien = (morale, d) => (d > 0 ? Math.max(morale, 62) : d < 0 ? Math.min(mor
 const LINES = {
   praise: 'Gostei do que vi de você. Continue assim.', demand: 'Eu espero mais de você. E sei que você tem para dar.', promise: 'Vou te dar uma chance. Pode se preparar.', patience: 'Calma. A sua hora vai chegar.', peace: 'Chamei os dois. Vamos resolver isso agora.',
   believe: 'Eles são grandes, mas não são dois. Dá para ganhar!', respect: 'Ninguém ganha na véspera. Seriedade do início ao fim.', fire: 'Hoje é no grito e na raça! Vamos para cima!', calm: 'Tirem o peso das costas. Joguem o que vocês sabem.',
-  scold: 'Isso não é o nosso time! Acordem!', encourage: 'Cabeça erguida. Ainda tem jogo.', focus: 'Concentração. Um lance de cada vez.',
+  scold: 'Esse não é o nosso time! Acordem!', encourage: 'Cabeça erguida. Ainda tem jogo.', focus: 'Concentração. Um lance de cada vez.',
 };
 const said = (o) => h('p', { class: 'tk-you' }, h('span', null, 'Você'), LINES[o.id] || o.label);
 /** A fala chega palavra por palavra, no ritmo de quem fala. O texto inteiro já está na tela para quem usa leitor. */
@@ -157,9 +157,11 @@ export function openTeamTalk(ctx, moment, { open = openSheet, onSaid } = {}) {
   const fx = m ? { opponent: sim.teamById(state, m.isHome ? m.awayId : m.homeId), isHome: m.isHome } : sim.nextFixture(state);
   const me = sim.playerTeam(state), rows = sim.leagueTable(state), pos = (t) => rows.find((r) => r.teamId === t.id)?.pos;
   const a = sim.teamStrength(state, me.id).ovr, b = sim.teamStrength(state, fx.opponent.id).ovr;
+  // atrás no placar, ninguém espera o treinador sorrindo
+  const lead = m ? (m.isHome ? 1 : -1) * (m.score[0] - m.score[1]) : 0, air = (v) => (lead < 0 ? Math.min(v, lead < -1 ? 40 : 52) : v);
   const seat = (id, tone, i) => {
     const p = sim.playerById(state, id), d = { good: 1, bad: -1 }[tone] || 0;
-    return h('div', { class: ['tk-p', d > 0 && 'is-up', d < 0 && 'is-down', state.lineup.captainId === id && 'is-cap'], style: { '--i': i } }, h('span', { class: 'tk-p__f' }, faceOf(p, { size: 40, plain: 34, morale: mien(p.morale, d), colors: state.club.colors }), d !== 0 && h('i', null, icon(d > 0 ? 'arrow-up' : 'arrow-down', 12))), h('span', { class: 'tk-p__n' }, nickOf(p)));
+    return h('div', { class: ['tk-p', d > 0 && 'is-up', d < 0 && 'is-down', state.lineup.captainId === id && 'is-cap'], style: { '--i': i } }, h('span', { class: 'tk-p__f' }, faceOf(p, { size: 40, plain: 34, morale: mien(air(p.morale), d), colors: state.club.colors }), d !== 0 && h('i', null, icon(d > 0 ? 'arrow-up' : 'arrow-down', 12))), h('span', { class: 'tk-p__n' }, nickOf(p)));
   };
   const seats = h('div', { class: 'tk-seats' }, ids.map((id, i) => seat(id, null, i))), group = h('div', { class: 'tk-room', dataset: { state: 'idle' } }, dressing(state.club.colors), seats);
   const facts = h('div', { class: 'tk-facts' }, clubBadge(fx.opponent, 30), h('span', null, h('strong', null, `${fx.isHome ? 'Em casa' : 'Fora'}, contra ${clubName(fx.opponent)}`),

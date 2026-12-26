@@ -215,6 +215,40 @@ function hero(ctx, info) {
         : h('span', { class: 'lg-hero__n' }, icon('sprout', 14), 'Tudo começa agora: o terreno, o caderno e a 10.'))));
 }
 
+/** Figurinha da Memória. A geometria é da tela, as cinco tintas vêm da fantasia de campo. */
+function mascotCard(m) {
+  if (!m) return null;
+  const { species: id, colors: { fur, belly, detail, shirt, trim } } = m;
+  const ink = '#272126', disk = (cx, cy, r, fill) => s('circle', { cx, cy, r, fill });
+  const shape = (d, fill) => s('path', { d, fill, stroke: ink, 'stroke-width': 1.3, 'stroke-linejoin': 'round' });
+  const bird = ['coruja', 'galo', 'periquito'].includes(id);
+  const ears = {
+    boi: 'M17 32Q3 30 5 12Q10 21 23 19Z', bode: 'M17 25Q13 10 30 4Q23 10 26 21Z',
+    jegue: 'M19 27Q6 13 13 3Q25 8 26 24Z', caramelo: 'M18 21Q2 16 8 43Q17 40 21 26Z',
+    coruja: 'M15 31L11 11L29 21Z', tatu: 'M18 27Q10 4 18 9L26 25Z', peixe: 'M19 31L5 22L6 43L17 38Z',
+  };
+  const pair = (draw) => [draw(), s('g', { transform: 'translate(72 0) scale(-1 1)' }, draw())];
+  const sticker = s('svg', { width: 68, height: 68, viewBox: '0 0 72 72', 'aria-hidden': 'true', style: 'flex:none;align-self:center' },
+    disk(36, 37, 34, '#fff7dc'), disk(36, 37, 32, shirt), disk(36, 37, 29, trim),
+    shape('M14 56Q36 39 58 56Q36 79 14 56Z', shirt),
+    pair(() => ears[id] ? shape(ears[id], ['boi', 'bode'].includes(id) ? '#fce4b7' : fur)
+      : disk(20, 22, id === 'sapo' ? 9 : 7, fur)),
+    shape('M14 35C14 7 58 7 58 35Q60 55 36 56Q12 55 14 35Z', fur),
+    id === 'peixe' && shape('M23 20Q27 6 46 6L42 16L34 15Z', trim),
+    id === 'espantalho' && shape('M8 25L17 20L23 7L48 7L55 20L64 25Z', detail),
+    id === 'galo' && shape('M27 18Q20 6 31 9Q36 -4 42 9Q57 6 45 18Z', detail),
+    id === 'periquito' && shape('M29 19L24 7L37 13L49 6L44 18Z', detail),
+    id === 'onca' && [disk(28, 22, 2, ink), disk(36, 19, 2, ink), disk(44, 22, 2, ink)],
+    pair(() => [disk(26, 32, bird ? 8 : 5, '#fff'), disk(27, 33, 3.5, ink), disk(28, 32, 1, '#fff')]),
+    bird ? shape('M28 41L36 37L44 41L36 50Z', detail) :
+      [s('ellipse', { cx: 36, cy: 45, rx: id === 'jacare' ? 22 : 15, ry: 9, fill: belly }),
+        ['sapo', 'jacare', 'peixe', 'boi'].includes(id) ? pair(() => disk(31, 42, 1.5, ink)) : shape('M32 40H40Q36 48 32 40Z', ink),
+        s('path', { d: 'M29 46Q36 52 43 46', stroke: ink, fill: 'none', 'stroke-width': 1.8 })]);
+  return h('section', { class: 'card lg-today', dataset: { mascot: id } }, sticker,
+    h('div', { class: 'row__main' }, h('div', { class: 'lg-sub' }, 'Mascote do clube'),
+      h('strong', { class: 'lg-today__t', style: { display: 'block', fontSize: '17px', marginBottom: '3px' } }, m.line), h('span', { class: 'row__sub' }, m.way)));
+}
+
 const RECENT = 8;      // temporadas à vista na linha do tempo; as outras abrem no botão
 function timelineView(ctx, ui = {}, refresh = () => {}) {
   const info = ask(ctx, 'legacyInfo'), line = ask(ctx, 'clubTimeline');
@@ -223,6 +257,7 @@ function timelineView(ctx, ui = {}, refresh = () => {}) {
   return h('div', { class: 'stack' }, hero(ctx, info),
     info.today && h('div', { class: 'card lg-today', dataset: { today: info.today.kind } }, tile('history', '#8a6a3a'),
       h('div', { class: 'row__main' }, h('span', { class: 'lg-sub' }, 'Lembrança da rodada'), h('span', { class: 'lg-today__t' }, info.today.text), info.today.line && h('span', { class: 'row__sub' }, info.today.line))),
+    mascotCard(ask(ctx, 'mascotInfo')),
     h('h3', { class: 'section-title' }, 'Linha do tempo'),
     blank && h('div', { class: 'card' }, emptyState('feather', 'A primeira página dessa história é sua', 'Cada temporada vira um cartão aqui, com a campanha, o artilheiro, a obra do ano e os jogos que ninguém esquece.')),
     h('ol', { class: 'lg-line' }, (ui.all ? seasons : seasons.slice(0, RECENT)).map((t) => seasonCard(ctx, t))),

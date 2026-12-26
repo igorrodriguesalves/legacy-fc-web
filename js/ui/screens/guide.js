@@ -152,7 +152,7 @@ export function stepList(ctx) {
 const stepsOn = (ctx) => ctx.state.season.number === 1 && notes(ctx).steps === 'on';
 const pendingSteps = (ctx) => (stepsOn(ctx) ? stepList(ctx).filter((x) => !x.done).map((x) => x.id) : []);
 
-function look(ctx, id) {
+export function look(ctx, id) {
   const g = notes(ctx);
   if (g.looked.includes(id)) return;
   g.looked.push(id);
@@ -266,7 +266,7 @@ const TIPS = [
   { id: 'issues', prio: 96, kind: 'bad', rest: 1, topic: 'fisico', go: 'squad:lineup', label: 'Ver escalação',
     when: (c) => { const [first] = c.ask('lineupIssues') || []; return first && `${first}. Desse jeito o time não entra em campo.`; } },
   { id: 'debt', prio: 92, at: ['resumo'], kind: 'bad', rest: 3, topic: 'dinheiro', go: 'finance:resumo', label: 'Ver finanças',
-    when: ({ state }) => state.club.money < 0 && 'O caixa está no vermelho, e clube devendo não contrata nem constrói. Feche patrocínio ou vende alguém.' },
+    when: ({ state }) => state.club.money < 0 && 'O caixa está no vermelho, e clube devendo não contrata nem constrói. Feche um patrocínio ou venda alguém.' },
   { id: 'doors', prio: 89, kind: 'bad', rest: 4, topic: 'torcida', go: 'court', label: 'Ver o tribunal',
     when: (c) => c.ask('disciplineInfo')?.closedDoors > 0 && 'O próximo jogo em casa é de portões fechados: sem renda e sem o grito da torcida. Segure o gasto.' },
   { id: 'tired', prio: 88, at: ['match'], kind: 'warn', rest: 3, topic: 'fisico', go: 'squad:lineup', label: 'Ver escalação',
@@ -282,17 +282,17 @@ const TIPS = [
   { id: 'court', prio: 81, kind: 'warn', rest: 4, topic: 'torcida', go: 'court', label: 'Ver o tribunal',
     when: (c) => {
       const list = c.ask('disciplineInfo')?.pending || [];
-      if (list.some((x) => x.canAppeal === true || x.canAppeal?.ok)) return 'Saiu a sentença do tribunal e ainda cabe recurso. Decide antes do próximo jogo: depois a pena passa a valer.';
+      if (list.some((x) => x.canAppeal === true || x.canAppeal?.ok)) return 'Saiu a sentença do tribunal e ainda cabe recurso. Decida antes do próximo jogo: depois a pena passa a valer.';
       return list.length > 0 && 'O clube tem processo no tribunal. Se der portões fechados, some a renda de casa: olhe o caso e guarde caixa.';
     } },
 
   // ---------- pede atenção ----------
   { id: 'master', prio: 78, at: ['patrocinios'], kind: 'info', rest: 3, topic: 'patrocinio', step: 'sponsor', go: 'finance:patrocinios', label: 'Ver propostas',
-    when: (c) => { const slot = c.state.sponsors && (c.ask('sponsorSlots') || []).find((x) => x.slot === 'master'); return slot && slot.unlocked && !slot.deals.length && c.offers.some((o) => o.slot === 'master' && !o.blocked) && 'O peito da camisa está vago e já tem marca querendo. É o espaço que mais paga: eu não deixava parado.'; } },
+    when: (c) => { const slot = c.state.sponsors && (c.ask('sponsorSlots') || []).find((x) => x.slot === 'master'); return slot && slot.unlocked && !slot.deals.length && c.offers.some((o) => o.slot === 'master' && !o.blocked) && 'O peito da camisa está vago e já tem marca querendo. É o espaço que mais paga: eu não deixaria parado.'; } },
   { id: 'angry', prio: 76, kind: 'warn', rest: 2, topic: 'grupo', label: 'Conversar',
     when: (c) => { const p = c.squad.filter((x) => x.morale < 28).sort((a, b) => a.morale - b.morale).find((x) => (c.ask('talkOptions', x.id) || []).length); return p && { text: `${nickOf(p)} fechou a cara. Chame para conversar antes que o grupo compre a briga.`, go: `player:${p.id}:conversa` }; } },
   { id: 'tense', prio: 75, kind: 'warn', rest: 3, topic: 'torcida', go: 'supporters', label: 'Falar com eles',
-    when: (c) => c.ask('supportersInfo')?.heat >= 62 && 'A organizada está perdendo a paciência. Senta com eles antes que vire protesto.' },
+    when: (c) => c.ask('supportersInfo')?.heat >= 62 && 'A organizada está perdendo a paciência. Sente com eles antes que vire protesto.' },
   { id: 'leak', prio: 74, at: ['resumo'], kind: 'warn', rest: 4, topic: 'dinheiro', go: 'finance:resumo', label: 'Ver finanças',
     when: (c) => { const leak = weeklyLeak(c), n = leak && c.state.club.money >= 0 ? Math.floor(c.state.club.money / leak) : 99; return n <= 6 && `No dia a dia o clube gasta mais do que ganha. Nesse ritmo, o dinheiro acaba ${n <= 1 ? 'já na semana que vem' : `em umas ${wordsF(n)} semanas`}.`; } },
   { id: 'promise', prio: 72, at: ['match'], kind: 'warn', rest: 2, topic: 'grupo', go: 'squad:lineup', label: 'Ver escalação',
@@ -334,7 +334,7 @@ const TIPS = [
   { id: 'pressure', prio: 73, kind: 'warn', rest: 4, topic: 'imprensa', go: 'press:veiculos', label: 'Ver a imprensa',
     when: (c) => { const p = c.ask('pressInfo'); return p && p.pressure >= 60 && `A pressão bateu ${Math.round(p.pressure)} de 100 e já respinga na diretoria. Vitória resolve; resposta mansa ajuda.`; } },
   { id: 'banned', prio: 79, at: ['patrocinios'], kind: 'warn', rest: 4, topic: 'mundo', go: 'finance:patrocinios', label: 'Ver contratos',
-    when: (c) => { const off = c.ask('worldInfo')?.rules?.bannedSectors || [], d = off.length && c.state.sponsors && (c.ask('sponsorSlots') || []).flatMap((x) => x.deals).find((x) => off.includes(x.brand.sector)); return d && `A regra nova proíbe o setor de ${d.brand.name}, que paga ${moneyFull(d.weekly)} por semana. Já procura outra marca.`; } },
+    when: (c) => { const off = c.ask('worldInfo')?.rules?.bannedSectors || [], d = off.length && c.state.sponsors && (c.ask('sponsorSlots') || []).flatMap((x) => x.deals).find((x) => off.includes(x.brand.sector)); return d && `A regra nova proíbe o setor de ${d.brand.name}, que paga ${moneyFull(d.weekly)} por semana. Já procure outra marca.`; } },
   { id: 'referee', prio: 56, at: ['match'], kind: 'info', rest: 4, topic: 'arbitragem', go: 'squad:lineup', label: 'Ver escalação',
     when: (c) => { const r = c.ask('refereeInfo'), p = r?.style === 'rigoroso' && c.starters.find((x) => x.yellows === 2); return p && `${r.name} apita o jogo e tem cartão fácil. ${nickOf(p)} está pendurado: pense em poupar.`; } },
 
@@ -366,7 +366,7 @@ const TIPS = [
       return null;
     } },
   { id: 'edge', prio: 54, at: ['match'], kind: 'info', rest: 4, topic: 'fisico', go: 'squad:lineup', label: 'Ver escalação',
-    when: ({ starters }) => { const list = starters.filter((p) => p.yellows === 2).map(nickOf); return list.length > 0 && (list.length === 1 ? `${list[0]} está pendurado: mais um amarelo e fica fora da rodada seguinte. Já deixa alguém no ponto.` : list.length < 4 ? `${both(list)} estão pendurados. Se levarem amarelo juntos, abre um buraco no time.` : `Temos ${words(list.length)} titulares pendurados. Poupe alguém antes que faltem todos de uma vez.`); } },
+    when: ({ starters }) => { const list = starters.filter((p) => p.yellows === 2).map(nickOf); return list.length > 0 && (list.length === 1 ? `${list[0]} está pendurado: mais um amarelo e fica fora da rodada seguinte. Já deixe alguém no ponto.` : list.length < 4 ? `${both(list)} estão pendurados. Se levarem amarelo juntos, abre um buraco no time.` : `Temos ${words(list.length)} titulares pendurados. Poupe alguém antes que faltem todos de uma vez.`); } },
   { id: 'studied', prio: 53, at: ['tactics'], kind: 'info', rest: 5, topic: 'tatica', go: 'squad:tactics', label: 'Abrir a tática',
     when: (c) => /rivais/i.test(c.ask('tacticsInfo')?.fit?.text || '') && 'Faz tempo que o time joga igual e os rivais já sabem de cor. Mude uma peça da tática.' },
   { id: 'fit', prio: 52, at: ['tactics'], kind: 'info', rest: 5, topic: 'tatica', go: 'squad:tactics', label: 'Abrir a tática',
@@ -379,7 +379,7 @@ const TIPS = [
         if (n > need) continue;
         if (pos === 'GK') return 'Só temos um goleiro inteiro. Se ele se machuca, alguém da linha vai para o gol.';
         const [one, many] = POS_MANY[pos];
-        if (n < need) return `Falta ${one}: ${need === 1 ? 'a vaga é uma' : `são ${wordsF(need)} vagas`} e ${n ? `só ${words(n)}` : 'ninguém'} em condição de jogo. Procura no mercado.`;
+        if (n < need) return `Falta ${one}: ${need === 1 ? 'a vaga é uma' : `são ${wordsF(need)} vagas`} e ${n ? `só ${words(n)}` : 'ninguém'} em condição de jogo. Procure no mercado.`;
         return n === 1 ? `Só temos um ${one} inteiro. Se ele se machuca, vai ter improviso.` : `Temos ${words(n)} ${many} inteiros para ${wordsF(need)} vagas. Uma lesão e vai ter improviso.`;
       }
       return null;
@@ -397,7 +397,7 @@ const TIPS = [
   { id: 'idle', prio: 40, kind: 'good', rest: 6, topic: 'dinheiro', step: 'work', go: 'club:works', label: 'Ver as obras',
     when: (c) => { const list = c.ask('listBuildings') || []; return c.state.stats.played >= 3 && !list.some((b) => b.buildWeeksLeft > 0) && list.some((b) => b.canUpgrade.ok && b.next.cost <= c.state.club.money * 0.6) && 'Tem dinheiro parado e nenhuma obra andando. Academia poupa perna; campo de treino faz o elenco evoluir.'; } },
   { id: 'plan', prio: 34, at: ['match'], kind: 'info', rest: 8, topic: 'tatica', step: 'scout', go: 'match:scout', label: 'Ler o relatório',
-    when: (c) => { const plan = c.ask('scoutReport')?.suggestion?.tactics; return plan && Object.keys(plan).filter((k) => plan[k] !== c.tactics[k]).length >= 2 && 'O olheiro já viu o próximo adversário. Lê antes de fechar o time: ele sugere até a tática.'; } },
+    when: (c) => { const plan = c.ask('scoutReport')?.suggestion?.tactics; return plan && Object.keys(plan).filter((k) => plan[k] !== c.tactics[k]).length >= 2 && 'O olheiro já viu o próximo adversário. Leia antes de fechar o time: ele sugere até a tática.'; } },
 ].sort((a, b) => b.prio - a.prio);
 export const TIP_IDS = TIPS.map((t) => t.id);
 

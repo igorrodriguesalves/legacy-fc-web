@@ -3,8 +3,17 @@
 import { h, icon, toast, openSheet } from './ui/kit.js';
 
 // tools/pack.mjs grava as duas; o VERSION daqui e o do sw.js saem sempre iguais no mesmo pacote
-const VERSION = "a6c5af7c41";
-const BUILT = "26/12/2026, 08:27";
+const VERSION = "5daf5ac679";
+const BUILT = "26/12/2026, 11:39";
+
+// A prévia servida direto do repositório ainda não tem pacote.
+// Ao empacotar, prevalece sempre a hora do pacote que o navegador carregou.
+const PREVIEW = '26/12/2026, 11:39';
+export const versionLabel = () => BUILT ? `Versão ${VERSION}` : 'Versão de teste';
+export const versionTime = () => `${BUILT || PREVIEW} (Brasília)`;
+
+/** A versão que está rodando, para o medidor (js/ui/medidor.js). */
+export const buildName = () => (BUILT ? `${VERSION} de ${BUILT}` : VERSION);
 
 const ROOT = new URL('../', import.meta.url);      // a pasta do jogo: raiz do domínio, /legacyfc/ ou onde for
 const THEME = '#17333a';
@@ -203,12 +212,11 @@ export function installCard() {
   function paint() {
     if (card.dataset.shown && !card.isConnected) { watchers.delete(paint); return; }
     if (card.isConnected) card.dataset.shown = '1';
-    const label = BUILT ? 'Versão de ' + BUILT : 'Versão de teste';
     card.replaceChildren(...[
       !installed() && row('#0b7a80', 'download', 'Instalar o jogo', 'Ícone na tela inicial, tela cheia e sem depender de internet', icon('chevron-right', 18), install),
       fresh
         ? row('#2f86d6', 'refresh-cw', 'Nova versão disponível', 'Seu progresso continua igual', h('button', { class: 'btn btn--sm btn--primary', type: 'button', onClick: () => fresh && fresh() }, 'Atualizar'))
-        : 'serviceWorker' in navigator && row(ready ? '#1fae4b' : '#7a8a94', ready ? 'circle-check' : 'loader-circle', ready ? 'Pronto para jogar sem internet' : 'Preparando para jogar sem internet', label),
+        : 'serviceWorker' in navigator && row(ready ? '#1fae4b' : '#7a8a94', ready ? 'circle-check' : 'loader-circle', ready ? 'Pronto para jogar sem internet' : 'Preparando para jogar sem internet', ready ? 'Jogue mesmo sem conexão' : 'Baixando os arquivos do jogo'),
     ].filter(Boolean));
   }
   paint();
