@@ -237,3 +237,17 @@ Foram 116 lances, sem lacunas, divergência de placar, perda de contexto ou erro
 ![Estádio 5, chuva](evidencias/6-jogo5.webp)
 
 ![Estádio 6, entardecer](evidencias/6-jogo6.webp)
+
+## Conferência para o beta
+
+A bateria rápida de 416 × 537 terminou com 32 de 32 cenários e 305 passos aprovados depois de repetir Imprensa com a preparação corrigida. Usei a junção de relatórios do próprio teste. Foram 653 avisos, 647 sobre valores nulos em campos opcionais e seis de toque em Finanças. Repeti os seis toques com o dedo emulado no Chromium, com um clube novo e a interface parada. Máster, costas, mangas e muro abriram as fichas corretas. Contraproposta abriu a negociação e Recusar retirou a oferta com a mensagem de confirmação. Fiz a recusa numa cópia de ensaio. O motivo dos avisos do explorador automático continua em aberto.
+
+![Seis verificações manuais de toque em Finanças](evidencias/6-financas.webp)
+
+Novo jogo e Ajustes passaram nos três tamanhos, seis execuções ao todo. No pacote local de 389 arquivos, servi o jogo em localhost com cópias locais das duas bibliotecas externas para o Chromium de teste. O serviço de cache ativou com 379 arquivos do jogo, um índice e as duas bibliotecas. Desliguei a conexão do navegador, recarreguei, toquei em Continuar e abri o mesmo clube. O endereço 127.0.0.1 desativa esse serviço de propósito.
+
+### Para conferir no aparelho
+
+- No teste da câmera foram 5.660 enquadramentos sem desvio na proporção clássica. Na real, 52 dos 5.625 ficaram fora do limite, 42 em 1c e 10 em 2f. É um compromisso conhecido entre tamanho dos jogadores e campo visível em telas estreitas. Mantive os limites e a câmera.
+- Falta jogar no dobrável físico, testar a troca de tela durante a partida, o consumo, a temperatura, a taxa sustentada, a instalação e atualização no Android e ouvir o som no alto-falante e nos fones. A voz de rádio depende das vozes do aparelho.
+- Recomendo a qualidade Automática no primeiro acesso e a Ultra como escolha manual. A mudança experimental do PR 1 continua separada por causa do custo de CPU em estádios grandes. A decisão de trocar a câmera ou os limites fica com o dono após o ensaio no aparelho.
