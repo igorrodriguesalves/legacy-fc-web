@@ -5,7 +5,7 @@ Atualizado em 26/12/2026, 09h. **No ar: versão 2, terceira volta** (`34c65f1`, 
 ## Onde jogar
 
 - **Site**: https://legacyfc.rodriguesengsoftware.com (ramo `gh-pages`, GitHub Pages). Instalável no celular, abre sem internet, progresso no aparelho.
-- **Artefato privado do Igor no Claude**: https://claude.ai/artifact/N1bEaaAEWZ9N8EUUk1Y2NJ (slug `aa250267-03a5-4954-a3ec-ca54d01979ef`). Progresso no aparelho e na nuvem. Republica-se o pacote sem domínio (`node tools/pack.mjs --sem-dominio`) no mesmo artefato.
+- **Pacote sem domínio**. Use `node tools/pack.mjs --sem-dominio` para gerar o pacote.
 
 Levar o progresso de um para o outro: Ajustes, Exportar e Importar progresso (`docs/HOSPEDAGEM.md`).
 
@@ -23,7 +23,7 @@ Levar o progresso de um para o outro: Ajustes, Exportar e Importar progresso (`d
 Base de trabalho das tarefas de `docs/tarefas/`. Nada disto passou pela validação completa.
 
 - **Rua em dia de jogo** (`js/scene/street*.js`): chegada da torcida, ônibus, catraca e saída; cena da queda. Ligada na partida.
-- **Mascote e beira do campo viva** (`js/scene/mascot*.js`, `js/scene/sideline*.js`): 14 atores na beira, treinadores que reagem ao placar, parada para hidratação. Ligados na partida.
+- **Mascote e beira do campo viva** (`js/scene/mascot*.js`, `js/scene/sideline*.js`): 14 atores na beira, treinadores que reagem ao placar, parada para hidratação. Ligados na partida. No CT, o mascote treina a dança e posa com a criançada. A ficha fica em Memória, na aba História. A TV reserva os lances decisivos e acompanha o tropeço. Consulte docs/BEIRA.md.
 - **Medidor de desempenho** (`js/ui/medidor.js`): `?medidor=1` no endereço ou toque longo na engrenagem; `tools/medir.py` mede daqui.
 - **Clima na proporção real, discos na câmera tática e replay de beira de campo** (`js/scene/sky*.js`, `director/tv*.js`): prontos.
 - **Leitura do jogo** no relatório da rodada (`gameReading`), adversário machucado que sai de verdade, `matchFate` (o que a última rodada decidiu) e uma passada nos textos.

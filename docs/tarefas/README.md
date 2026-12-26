@@ -6,7 +6,7 @@ Seis partes, na ordem de prioridade. Cada uma tem um cartão nesta pasta, com o 
 | --- | --- | --- | --- | --- |
 | 1 | Desempenho no celular | [desempenho.md](desempenho.md) | `astra/desempenho` | medidor pronto; falta medir e consertar |
 | 2 | Som das cenas novas | [som-das-cenas-novas.md](som-das-cenas-novas.md) | `astra/som` | não começou |
-| 3 | Mascote e beira do campo | [mascote-e-beira.md](mascote-e-beira.md) | `astra/mascote` | ligado na partida; falta conferir, polir e levar ao clube |
+| 3 | Mascote e beira do campo | [mascote-e-beira.md](mascote-e-beira.md) | `astra/mascote` | mascote no CT e na Memória, cortes e banco revistos |
 | 4 | Rua, catraca e cidade | [rua-e-catraca.md](rua-e-catraca.md) | `astra/rua` | ligada na partida; falta conferir, polir e levar à cidade |
 | 5 | Versão de computador | [computador.md](computador.md) | `astra/computador` | só levantamento |
 | 6 | Revisão geral | [revisao.md](revisao.md) | `astra/revisao` | primeira passada de textos feita |
