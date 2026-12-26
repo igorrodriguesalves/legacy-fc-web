@@ -5,6 +5,8 @@
   --read: 68ch;                 /* largura máxima de texto corrido */
   --sheet-w: 760px;             /* folha que vira janela */
   --gap: 14px;
+  --desk-min: clamp(13px, 11px + .15625vw, 15px); /* 13 no notebook, 14 em Full HD */
+  --desk-badge: calc(var(--desk-min) * 2.75);
 }
 [data-desk]:not([data-short]) { --m: 16px; --pad: 18px; --radius-l: 30px; }
 
@@ -13,7 +15,7 @@
 [data-desk] .tab { flex: none; height: clamp(54px, 9vh, 68px); gap: 5px; border-radius: 22px; }
 [data-desk] .tabbar__drop { top: 6px; bottom: auto; left: 6px; width: calc(100% - 12px); height: clamp(54px, 9vh, 68px); transform: translateY(calc(var(--i, 0) * (100% + 4px))); }
 [data-desk] .tabbar__drop i { border-radius: 22px; }
-[data-desk] .tab__label { font-size: 12px; }
+[data-desk] .tab__label { font-size: var(--desk-min); }
 [data-desk] .is-immersive .tabbar { transform: translate(-140%, -50%); }
 [data-desk] body:has(.sheet-layer:not(.sheet-layer--alert, .is-closing)) .tabbar { transform: translateY(-50%); opacity: 1; }
 /* o vidro tem a altura do conteúdo, até o limite da janela */
@@ -39,6 +41,67 @@
 @keyframes win-side { from { transform: translateX(40px); opacity: 0; } }
 
 /* ---------- leitura e densidade ---------- */
+/* Rótulos e informações de apoio. Títulos, números em destaque e corpo de texto mantêm sua hierarquia. */
+[data-desk] :is(.hud__season span, .cm-segdot, .screens__opt, .screens__note, .choices__no, .tip, kbd, .sr,
+    .pill, .pos, .form-dots > span, .field__error, .row__sub, .stat__label, .small, .vital, .card .segmented > button,
+    .door__i b, .door strong, .door__s, .goalrow__c, .ticket__note, .watch__line, .chart__caption,
+    .gd-steps__h > div span, .gd-tip__who, .gd-tip .gd-tip__off, .gd-item strong + span, .gd-example strong,
+    .tt-card__w, .tt-where, .tt-say__w, .tt-note, .chart text) { font-size: var(--desk-min); }
+[data-desk] :is(.armband, .tok .ovr, .tok__name, .tok__d, .tok__off, .pcard__ovr, .pot__t, .cmp__l,
+    .chip b, .plegend, .chem__r, .chem__l, .topt, .lock > div, .snode__n, .intens, .loadparts > span,
+    .swot, .swot strong, .goal__p, .alert__go, .tk-moral, .tk-you span, .tk-pair small, .tk-facts small, .tk-p__n,
+    .rot__e, .rot__x, .bchip__m, .lhead > div, .legend, .game__s--open,
+    .face__u, .face__k, .duel__row, .rf__b, .rf-row small, .rf-note__who, .rf-sig, .rf-person small, .rf-who__r, .rf-who small) { font-size: var(--desk-min); }
+[data-desk] :is(.next__when, .gd-now__w, .gd-more, .more, .game, .game__s i, .bchip__m strong, .bchip .ovr) { font-size: max(13.5px, var(--desk-min)); }
+[data-desk] :is(.board__clock, .count, .viewbar .btn, .ev__m, .cine__skip, .scorers, .vs__l, .vs__v > b,
+    .cand__c, .advice__m, .legs__p strong, .legs__e, .swap__s, .ftok__s .ovr, .ftok__n, .ftok__e b, .ftok__w,
+    .ftok__r, .flegend, .plate__n > span, .plate__w, .swap__e, .nowin__a > .btn, .autosub__t, .subboard small,
+    .bug__tag--goal b, .bug__tag--goal .bug__how, .livehead__c span, .livehead__c .board__add,
+    .chant, .rnd-cash__t .muted, .rnd-note__w, .sg-k) { font-size: var(--desk-min); }
+
+/* Detalhes nas folhas de memória, de finanças, da rodada e da imprensa. */
+[data-desk] :is(.lg-tabs button, .lg-tabs button > b, .lg-sub, .lg-new, .lg-hero__k, .lg-hero__f, .lg-hero__c,
+    .lg-season__n small, .lg-season__d, .lg-nums i, .lg-fact, .lg-game__t, .lg-game__w, .lg-piece__l, .lg-ten__b p,
+    .lg-stamp, .lg-idol__k, .lg-idol__f, .lg-idol__w, .lg-why, .lg-frame figcaption, .lg-frame strong,
+    .lg-record__l, .lg-record__d, .lg-record__w, .lg-book__tag small, .lg-book__n, .lg-page__b span, .lg-career li,
+    .lg-career__d, .lg-who__p span, .lg-notes footer, .lg-read .sheet__title, .lg-paper__when, .lg-sealed__k,
+    .lg-card__i b, .lg-card__n i, .lg-fig__no, .lg-fig__pos, .lg-fig figcaption strong, .lg-fig figcaption span,
+    .lg-fig__star) { font-size: var(--desk-min); }
+[data-desk] :is(.com-seg .segmented > button, .cm-mix__pct, .cm-vit .cm-vit__cap, .cm-fact > span, .cm-terms li,
+    .cm-risks, .cm-swap, .cm-offer__due, .cm-speech cite, .cm-changes > div > span, .cm-idcard__top span,
+    .cm-idcard__foot span, .cm-stepper span, .cm-bars__x, .cm-why, .cm-lvl span, .cm-nextlvl,
+    .vt-row__pay small, .vt-row__why, .vt-count, .vt-hint, .vt-pay > span:first-child, .vt-sides > button,
+    .vt-more > b) { font-size: var(--desk-min); }
+[data-desk] :is(.mw-seal, .mw-count, .game > .mw-seal, .mw-clip__top, .mw-world__more, .mw-event__k, .mw-event footer,
+    .mw-rule span, .mw-log span, .mw-facts > div, .mw-gauge__l, .mw-give__c, .mw-pun__n, .mw-g, .mw-g small,
+    .mw-flash__g, .mw-flash__m, .mw-flash__s, .mw-flash__s small, .mw-last, .mw-riv, .mw-ev__h .mw-favor,
+    .mw-stop .row__main, .mw-grade__n, .mw-grade__b) { font-size: var(--desk-min); }
+[data-desk] :is(.pr-mast__meta, .pr-site__bar > span, .pr-site__top, .pr-xerox .pr-deck, .pr-call, .pr-call small,
+    .pr-tabs button, .pr-card .pr-thermo__l, .pr-front__top, .pr-front__t small, .pr-radio__air, .pr-radio__sub,
+    .pr-say__w, .pr-say__w > strong, .pr-tv__live, .pr-tv__who, .pr-crawl, .pr-crawl b, .pr-tube__top > span,
+    .pr-thumb__d, .pr-vid__m, .pr-watch__m, .pr-outlet__p, .pr-reach, .pr-stance__l, .pr-why, .pr-kicker,
+    .pr-outlet__a, .pr-by, .pr-air header div span, .pr-medal__t, .pr-medal__t small, .pr-g small, .pr-q__w,
+    .pr-answers__t, .pr-mine small, .pr-opt small, .pr-offer__k, .pr-offer__f small) { font-size: var(--desk-min); }
+
+/* A sigla usa coordenadas do desenho (64 × 72). Aumentar só o texto em CSS não bastaria em escudos de 24 px. */
+[data-desk] .badge svg { min-width: var(--desk-badge); min-height: calc(var(--desk-badge) * 1.125); }
+[data-desk] .badge svg:is([width^="2"], [width^="3"], [width^="4"]) text { font-size: 24px; }
+[data-desk] .pr-podium .pr-photo__t { font-size: max(14.5px, var(--desk-min)); transform-box: fill-box; transform-origin: center; transform: scaleX(.84); }
+[data-desk] .cm-segdot { min-width: 21px; height: 21px; }
+[data-desk] .game:not(.mw-round .game) { grid-template-columns: minmax(0, 1fr) auto 66px auto minmax(0, 1fr); }
+[data-desk] .mw-tr { grid-template-columns: 24px 16px var(--desk-badge) minmax(0, 1fr) 30px 26px; }
+[data-desk] .mw-tr .badge { display: flex; }
+[data-desk] .trow { grid-template-columns: 24px var(--desk-badge) minmax(0, 1fr) repeat(4, 20px) 30px 30px; min-height: 50px; }
+[data-desk] .trow--head { font-size: var(--desk-min); min-height: 32px; }
+[data-desk] .bchip__m strong { white-space: normal; overflow-wrap: anywhere; }
+[data-desk] .bchip { gap: 6px; }
+@container painel (640px <= width < 840px) {
+  /* Mais espaço para "Patrocínio" e para o número de obras disponíveis. */
+  [data-desk] .doors { display: flex; padding-inline: 3px; gap: 4px; }
+  [data-desk] .door { flex: 1 1 auto; padding-inline: 0; letter-spacing: -.025em; }
+  [data-desk] .door__s { white-space: normal; }
+  [data-desk] .door strong { white-space: nowrap; }
+}
 [data-desk] :is(.dilemma__text, .news__text, .row__sub, .panel p, .sheet p) { max-width: var(--read); }
 [data-desk] .topslot { left: calc(var(--safe-l) + var(--m)); }
 [data-desk] .board__main { max-width: 480px; }
@@ -52,7 +115,7 @@
   [data-desk] .live { grid-template-columns: minmax(330px, .9fr) minmax(0, 1.1fr); }
 }
 @container painel (min-width: 640px) {
-  [data-desk] .trow { font-size: 15px; grid-template-columns: 28px 30px minmax(0, 1fr) repeat(4, 38px) 46px 46px; }
+  [data-desk] .trow { font-size: 15px; grid-template-columns: 28px var(--desk-badge) minmax(0, 1fr) repeat(4, 38px) 46px 46px; }
 }
 
 /* ---------- mouse ---------- */
@@ -89,3 +152,87 @@ kbd { display: inline-grid; place-items: center; min-width: 24px; height: 24px; 
 }
 :is(button, a, input, [tabindex]):focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .sheet:focus-visible { outline: none; }
+
+/* Transmissão no computador. As listas usam as mesmas linhas das folhas do intervalo. */
+[data-desk] :is(.live-energy, .live-news) { display: flex; flex-direction: column; min-width: 0; gap: 8px; }
+[data-desk] :is(.live-energy, .live-news) h3 { margin: 0; font-size: clamp(15px, 1vw, 18px); font-weight: 750; }
+[data-desk] .live-news .mw-round { margin-top: 8px; }
+[data-desk] .live-news .game { min-height: 44px; padding: 6px; gap: 4px; }
+[data-desk] .live-rank { display: grid; grid-template-columns: 1fr 44px 26px; gap: 7px; padding-right: 14px; align-items: center; font-size: var(--desk-min); text-align: right; }
+[data-desk] .live-rank button { display: inline-flex; justify-self: start; align-items: center; gap: 4px; min-height: 44px; font-size: clamp(15px, 1vw, 18px); padding: 0; border: none; background: none; color: var(--text); font-weight: 650; cursor: pointer; }
+[data-desk] .live-energy .legs__p { padding-inline: 7px; grid-template-columns: minmax(0, 1fr) auto; }
+[data-desk] .live-energy .legs__p strong { grid-column: 1 / -1; overflow-wrap: anywhere; white-space: normal; }
+[data-desk] .live-energy .legs__p .meter { grid-row: 2; grid-column: 1; }
+[data-desk] .live-energy .legs__e { grid-row: 2; grid-column: 2; }
+[data-desk] .live-energy .mw-tr { min-height: 32px; }
+[data-desk] .live-energy .mw-tr__n { overflow-wrap: anywhere; white-space: normal; }
+[data-desk] .live-energy .mw-tr.is-me { box-shadow: inset 3px 0 var(--good); }
+@container painel (min-width: 640px) {
+  [data-desk] .live:has(.live-news) { grid-template-rows: auto auto auto; }
+  [data-desk] .live-news { grid-column: 2; grid-row: 1 / 4; max-height: calc(100dvh - 132px); }
+  [data-desk] .live-news .feed { overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
+  [data-desk] .live-energy { grid-column: 1; grid-row: 3; }
+}
+
+/* Atalhos do computador. A ordem de leitura é a mesma do teclado. */
+[data-desk] .sheet-layer:has(.keys) .sheet { max-width: min(1150px, 100%); }
+[data-desk] .keys { columns: 3 304px; }
+[data-desk] .keys__g { padding: 14px; }
+[data-desk] .keys dl > div { grid-template-columns: 118px minmax(0, 1fr); gap: 8px; }
+[data-desk] .keys h3 { color: var(--fg, white); }
+[data-desk] .keys kbd, [data-desk] .tip, [data-desk] .tip kbd { font-size: clamp(13px, 1vw, 14px); }
+@media (hover: hover) and (pointer: fine) {
+  [data-desk] .medidor[inert] { pointer-events: none; }
+  [data-desk] .tip { line-height: 1.45; }
+}
+
+/* ---------- Ficha do elenco e proposta ao lado da lista ---------- */
+[data-desk] .desk-pair { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); align-items: start; gap: var(--gap); }
+[data-desk] .desk-pair > .rows-2 { min-width: 0; display: block; }
+[data-desk] .desk-pair .row[aria-pressed="true"] { background: color-mix(in srgb, var(--club) 32%, var(--fill-2)); border-radius: 14px; box-shadow: inset 4px 0 var(--club-ink); }
+[data-desk] .desk-pair .row:focus-visible { outline-offset: -3px; border-radius: 14px; }
+[data-desk] .desk-pair .row { padding: 11px 9px; gap: 9px; }
+[data-desk] .desk-pair .row__main { min-width: 0; }
+[data-desk] .desk-pair .meta { flex-wrap: wrap; }
+[data-desk] .desk-pair .sheet-layer.desk-detail {
+  position: sticky; top: 0; z-index: 1; display: block; padding: 0; min-width: 0;
+  background: rgba(6, 18, 26, .28); border-radius: var(--radius); box-shadow: inset 0 0 0 1px rgba(255,255,255,.16);
+}
+[data-desk] .desk-detail .sheet { animation: none; max-height: calc(100dvh - 82px); border-radius: 18px; }
+[data-desk] .desk-detail .sheet__head { padding: 7px 10px 7px 14px; }
+[data-desk] .desk-detail .sheet__title { font-size: 18px; overflow-wrap: anywhere; }
+[data-desk] .desk-detail .sheet__body { padding: 0 10px 10px; --gap: 10px; }
+[data-desk] .desk-detail .sheet__actions { padding: 0 10px 10px; }
+[data-desk] .desk-detail .sheet__actions > .btn { flex: 1; min-width: 0; }
+[data-desk] .desk-detail .duo { display: flex; flex-direction: column; align-items: stretch; }
+[data-desk] .desk-detail .pcard { gap: 10px; }
+[data-desk] .desk-detail .pcard__t { overflow-wrap: anywhere; }
+[data-desk] .desk-detail .card { padding: 12px; }
+[data-desk] .desk-detail .headline, [data-desk] .desk-detail .gh { flex-wrap: wrap; }
+[data-desk] .desk-detail .segmented > button { padding: 0 4px; gap: 4px; }
+[data-desk] .desk-detail .roles { flex-wrap: wrap; }
+[data-desk] .desk-detail .roles .topt { flex: 1 1 86px; }
+[data-desk] .desk-change { display: grid; gap: 7px; padding: 4px; }
+[data-desk] .desk-change .chip { white-space: normal; }
+[data-desk] .desk-change .ovr { width: 28px; height: 24px; }
+[data-desk] .prow[data-drag] { cursor: grab; }
+[data-desk] .prow.is-over { box-shadow: inset 0 0 0 3px var(--good); background: var(--fill-2); border-radius: 14px; }
+@container folha (max-width: 350px) {
+  [data-desk] .desk-detail .segmented > button .icon { display: none; }
+  [data-desk] .desk-detail .mood { gap: 8px; grid-template-columns: auto minmax(0,1fr) 48px; }
+  [data-desk] .desk-detail .pot { flex-wrap: wrap; }
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-desk] .medidor { font-size: var(--desk-min); width: 304px; }
+  [data-desk] .medidor .medidor__copy { font-size: inherit; }
+  [data-desk] .medidor[inert] { left: calc(var(--rail) + 28px); top: calc(var(--safe-t) + 144px); }
+  [data-desk] .medidor[inert] button { display: none; }
+  [data-desk] .medidor[inert] .medidor__top { padding-block: 8px; }
+}
+
+/* A coluna útil cresce quando os avisos saem de vista. */
+[data-desk] .desk-pair .sheet-layer.desk-detail { border-radius: 20px; }
+[data-desk] .desk-detail .sheet { max-height: var(--detail-room, calc(100dvh - 82px)); }
+[data-desk] .desk-detail .sheet__head { flex: none; }
+[data-desk] .desk-change .chip { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; }
+[data-desk] .desk-change .ovr { margin-left: auto; }
