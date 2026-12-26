@@ -103,6 +103,14 @@ Usei a bancada dev/estadio-escala.html em Chromium com WebGL por software e imag
 
 ![Rede durante o impacto, nos dois materiais](evidencias/6-rede.webp)
 
+### Bairro e céu
+
+Olhando do campo para a cidade, o céu terminava num horizonte muito regular. No Ultra, duas serras com mata irregular dão profundidade ao bairro. Nuvens baixas recebem luz nas bordas e há um véu mais alto, com cor de fim de tarde. Fachadas e asfalto mudam com a chuva. A iluminação noturna conserva a leitura das vitrines e das janelas. Os jatos do irrigador pareciam riscos sólidos. Agora separam-se em gotas ao longo de arcos.
+
+Comparei a rua sob chuva à tarde e à noite, a vista do campo às 16h e às 18h e o gramado seco e molhado às 14h. O teste inclui a troca de qualidade no mesmo bairro.
+
+![Rua em dois horários, arquibancada com céu nublado e pôr do sol, campo seco e molhado](evidencias/6-bairro.webp)
+
 ### Movimento dos jogadores
 
 Em 101 gestos do repertório, a revisão trabalha o que acontece antes e depois do toque. Na pedalada o ombro finge a ida e o braço de fora amortece a saída. No passe de chapa a mão contrária serve de contrapeso. No lançamento sobe o queixo para seguir a bola. O peito abre para o domínio e os braços recolhem quando a bola desce. No cabeceio os cotovelos ajudam na impulsão e voltam na aterrissagem. O goleiro prepara os punhos, bate as luvas e aponta duas vezes para corrigir a barreira. Na chance perdida, o susto no rosto dá lugar à frustração. Depois do gol, os punhos puxam alternados em resposta à arquibancada.
@@ -119,13 +127,58 @@ Em outra prova, 10.104 poses comparadas com a versão anterior, incluindo cinco 
 
 ![Movimento dos jogadores em seis sequências. Antes à esquerda e depois à direita](evidencias/6-jogadores.webp)
 
-### Arquibancada
+### Reações da arquibancada
 
-A torcida responde aos acontecimentos da partida com gestos e ritmos diferentes em cada setor. Há reações em dupla, pedidos de passe e de cartão, palmas e mudanças de atitude depois de uma chance perdida. O modelo de cada pessoa e o cálculo de público continuam os mesmos.
+A biblioteca passou de 153 a 172 gestos. Dezenove movimentos novos cobrem a entrada, o passe sugerido para a ponta, a cobrança de revisão, a torcida que espreita o pênalti entre as mãos, o quase gol, a defesa, o gol, a comemoração e a despedida. Há reações sentadas, pedidos para a arquibancada levantar, a mão no peito e a batida no escudo. Dois vizinhos do mesmo grupo se viram e tocam as mãos. Se outro lance interrompe o gesto, os dois reagem juntos. Os blocos se respondem em dois tempos nas palmas e no canto. Os saltos começam pela flexão das pernas.
+
+O trabalho compreende a escolha e animação das poses, as bandeiras, os retratos usados nos setores distantes e os tempos dos grupos. Nenhuma mudança em modelo, simulação, áudio ou lotação. Os gestos estão na textura compartilhada, preparada uma vez. Ela cresce 36,52 KiB e continua sendo uma só.
+
+#### O que foi visto no jogo
+
+Em dev/festa.html, o primeiro plano reagia a 26 m/s e o público do fundo a outra velocidade. A passagem dos primeiros 0,3 s interrompia a propagação no fundo. No empate do visitante, a organizada da casa podia continuar comemorando. Corrigimos o relógio e o retorno ao incentivo. Também havia torcedores escolhendo um gesto novo a cada quadro após um quase gol porque o tempo dos movimentos em laço era zero.
+
+Na sequência do pênalti em 416 × 537, medimos o atraso de 1.106 mandantes nas primeiras fileiras do porte 3. As medianas em faixas de 30 m a partir do gol passaram de 0,62, 0,68, 0,68 e 0,66 s para 0,31, 0,53, 0,73 e 0,91 s. No empate do visitante, a casa lamenta, os visitantes comemoram e a organizada da casa volta a incentivar. Com portões fechados o público e as bandeiras zeraram.
+
+Em 932 × 640, no porte 5 com 34.316 lugares em 254 setores, repetimos câmeras e instantes. A TV manteve 4 chamadas e 30.538 triângulos de torcida, a organizada 14 e 702.784, o pênalti 12 e 546.793. Noite em 1280 × 800 e chuva com qualidade baixa e movimento reduzido em 416 × 537 também foram exercitadas. O primeiro teste de chuva usou o porte 2 e mirou o muro de fundo. Repetimos no porte 3, com torcida nesse enquadramento.
+
+#### Movimento e custo
+
+Em Node, avaliamos 41 instantes de cada um dos 172 gestos e o conteúdo real da textura, sem NaN nem infinito. Todos os 19 novos gestos foram sorteados no teste com 1.602 pessoas. Verificamos vizinhos nos toques de mãos e os movimentos substituídos ao reduzir movimento. No ensaio de reação de oito humores, duas versões foram alternadas em lotes de 90 quadros, 30 por humor após aquecimento. No último teste, a mediana de CPU para decidir gestos passou de 0,0179 a 0,0183 ms por quadro. A reação ao quase gol passou de 0,0223 a 0,0187 ms. A diferença geral ficou abaixo da variação entre as três execuções. Os números isolam a decisão dos gestos. A bancada de renderização usa Chromium e WebGL por software e não mede a GPU de um Fold físico.
+
+A inspeção em close levou a baixar o cachecol para a altura do peito e acertar a amplitude do toque das mãos. Em ângulos extremos, a articulação do modelo original, as mangas e os limites entre vizinhos continuam visíveis.
 
 ![Reações atrás do gol](evidencias/6-gol.webp)
 
 ![Público em três enquadramentos](evidencias/6-arquibancada.webp)
+
+### Comissão técnica e banco
+
+Antes o técnico podia repetir a mesma instrução e a reação do banco ao quase gol era muito parecida entre vizinhos. O técnico alterna os comandos, pede amplitude, vira o jogo, manda segurar e chama a defesa para fechar o espaço. Olha para o lance e aplaude o goleiro na defesa ou leva a mão ao peito na bola na trave. Não interrompe um gesto prioritário para isso. Os reservas levantam e voltam ao banco com quatro reações. O recurso de reduzir movimento limita os gestos adicionais.
+
+No ensaio de animação, seis quadros de cada uma de nove sequências mantiveram cinco chamadas WebGL por quadro, com um personagem isolado. O manequim da bancada usa o uniforme do jogador para conferir as articulações.
+
+![Sinais do técnico e reações dos reservas](evidencias/6-banco.webp)
+
+## Som da transmissão
+
+A câmera podia trocar de posição durante uma pausa da bateria sem atualizar a perspectiva do som. Em close, a defesa do goleiro e o resultado da cena também podiam pedir duas vezes o som da mesma luva. Agora os sinais de chute, trave e defesa compartilham a identificação de contato. Testei as duas ordens dos sinais e o caso em que só vem o resultado, incluindo um segundo contato válido.
+
+Na geral há mais ambiência e separação estéreo. De perto chegam mais agudos e som direto. O piso molhado amortece quique e dividida. Impactos selecionados abrem espaço por 110 ms na torcida e na bateria. A resposta ao gol parte do lado do lance quando a posição chega com o evento. Durante a locução, os sons de campo, vozes e efeitos também cedem espaço. O modo leve dispensa o filtro adicional nos impactos.
+
+Na bancada de áudio do jogo, antes e depois da mudança, renderizei oito trechos estéreo e repeti os três lances no modo leve, sem arquivos externos. Seguem as medições do Web Audio na nova versão.
+
+| Trecho | Volume integrado em LUFS | Pico verdadeiro em dBTP |
+| --- | ---: | ---: |
+| Pênalti defendido | −20,2 | −4,3 |
+| Falta na trave | −18,7 | −4,4 |
+| Gol da casa | −14,1 | −3,7 |
+| Campo, geral | −17,9 | −6,0 |
+| Campo, perto | −20,2 | −4,6 |
+| Portões fechados | −26,6 | −5,4 |
+| Chuva na tenda | −19,1 | −7,6 |
+| Radinho | −22,9 | −10,5 |
+
+Os três lances leves chegaram a −4,3, −4,3 e −4,0 dBTP. O ensaio do radinho cobre o áudio do jogo. Faltam ouvir a voz do sistema Android e conferir o equilíbrio nos alto-falantes do aparelho, com fone e em mono. Três testes em `tests/som-campo.test.mjs` protegem os disparos, a câmera e o piso.
 
 ## Em andamento
 

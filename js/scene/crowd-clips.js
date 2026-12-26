@@ -292,7 +292,7 @@ clip('review', { dur: 2.1 }, (p, u) => {
 // Duas pessoas se viram juntas. De cada lado, a mão de fora vai ao meio da vaga.
 clip('high-five', { dur: 1.32, once: 1 }, (p, u) => {
   const a = hump(u, .02, .97, .25), b = hump(u, .24, .63, .16);
-  p.L(.26, 1.18 + .18*a, .19).R(.17 - .15*b, 1.09 + .67*a, .16 + .15*b, .54)
+  p.L(.14, 1.18 + .13*a, .16).R(.17 - .125*b, 1.09 + .67*a, .16 + .104*b, .54)
     .root(.045*b, .045*b, 55*a).T(4*b, 2*a).H(-6*a, 16*a).mouth(.75*a);
 });
 clip('badge', { dur: 1.82 }, (p, u) => {
@@ -317,8 +317,8 @@ clip('clap-arc', { beats: 4 }, (p, u) => {
     .root(0, .04*w(u)).crouch(7*k).T(3, 6*w(u)).H(-8).mouth(.62);
 });
 clip('scarf-roll', { beats: 4, item: ITEM.scarf }, (p, u) => {
-  const tilt = w(u), y = 1.73 + .06*w(u, 2);
-  p.L(.43, y + .14*tilt, .2, .58).R(.43, y - .14*tilt, .2, .58)
+  const tilt = w(u), y = 1.38 + .055*w(u, 2);
+  p.L(.42, y + .13*tilt, .31, .58).R(.42, y - .13*tilt, .31, .58)
     .sway(u,1.2).T(0, 4*tilt).H(-7, 6*tilt).mouth(.65);
 });
 clip('ears', { dur: 2.14 }, (p, u) => {

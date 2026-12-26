@@ -60,7 +60,7 @@ const rewards = new Rewards({ play: (...a) => (front ? front.play(...a) : 0), co
 
 const radio = new Radio({
   // enquanto o locutor fala, torcida, bateria e música abaixam; ao terminar, o contexto pode ter sido suspenso pelo sistema
-  onAir: (on) => { if (!engine) return; safe(() => (on ? engine.hold('radio', { crowd: 0.42, drums: 0.42, music: 0.3, club: 0.5, fire: 0.6, sting: 0.6 }, Infinity, { attack: 0.12, release: 0.6 }) : engine.free('radio'))); if (!on) resume(); },
+  onAir: (on) => { if (!engine) return; safe(() => (on ? engine.hold('radio', { crowd: 0.42, drums: 0.42, music: 0.3, club: 0.5, fire: 0.6, sting: 0.6, field: 0.58, world: 0.7, voice: 0.65, close: 0.86, fx: 0.8 }, Infinity, { attack: 0.12, release: 0.6 }) : engine.free('radio'))); if (!on) resume(); },
 });
 
 function resume() {
@@ -143,6 +143,7 @@ function settle() {
     if (kind === 'match' && !match && !engine.loaded) warm();
     if (kind === 'match' && !match && engine.loaded) {
       match = new MatchSound(engine, { ...facts(), ...place.info }, (Math.random() * 1e6) | 0); match.pace = pace;
+      match.field.weather(skyNow);
       match.choir.on = chant;
       const own = match.game.bind(match);
       match.game = () => ({ ...own(), minute: live?.match?.minute ?? 30 });
@@ -243,7 +244,7 @@ export const audio = {
     if (cue.type === 'other-goal') this.otherGoal(cue);
     else if (cue.type === 'sub') { this.ui(cue.auto ? 'assist' : 'plate'); return; }      // prancheta do auxiliar ou a placa do quarto árbitro
     if (cue.type === 'press' && Object.hasOwn(NEWSSTAND, cue.kind)) { this.ui(NEWSSTAND[cue.kind]); return; }      // aba da banca aberta
-    if (cue.type === 'sky') skyNow = cue;                       // chega antes do primeiro toque: guarda e aplica quando a mesa ligar
+    if (cue.type === 'sky') { skyNow = cue; match?.field.weather(cue); }                       // chega antes do primeiro toque: guarda e aplica quando a mesa ligar
     if (!engine) return;
     if (cue.type === 'sky' || cue.type === 'weather' || cue.type === 'day' || cue.type === 'radio') { safe(() => { world.cue(cue); if (cue.win && cue.on !== false && match) match.choir.want(cue.win === 'title' ? 'titulo' : 'acesso', 2, 0.85); }); return; }      // volta olímpica: win 'title' | 'promotion'
     if (cue.type === 'legacy') { this.ui(LEGACY[cue.what] || 'page'); return; }
@@ -291,7 +292,7 @@ export const audio = {
   /** Liga a cena à mesa, uma vez, logo depois de criá-la: ritmo da bateria para a arquibancada, qualidade gráfica para o som. */
   linkScene(scene) {
     if (unlink) unlink();
-    unlink = bridge(scene, { beat: () => (awake() ? this.beat() : null), view: (level) => { if (match) safe(() => match.field.set(level)); }, quality: (level) => { light = level === 'baixa'; if (engine) safe(() => engine.setLight(light)); } });
+    unlink = bridge(scene, { beat: () => (awake() ? this.beat() : null), view: (level) => { if (match) safe(() => match.field.follow(level)); }, quality: (level) => { light = level === 'baixa'; if (engine) safe(() => engine.setLight(light)); } });
   },
   /** O que a arquibancada canta agora: { title, text, who: 'home' | 'away', level: 0 a 1, seconds } ou null. onChant avisa a cada verso; devolve quem cancela. */
   chant() { return chantNow; },

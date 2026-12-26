@@ -1,6 +1,7 @@
 // Luz do estádio numa função só: hora do dia e chuva. Mexe no que é do estádio (halos dos refletores, poças de luz no gramado, manto do nível 6, brilho das placas, campo molhado)
 // e devolve a receita do sol e do céu para quem é dono deles (index.js). Nada disso existe até a primeira noite.
 import * as THREE from './three.js';
+import { quality } from './quality.js';
 
 const cl = (v) => Math.max(0, Math.min(1, v)), sm = (a, b, v) => { v = cl((v - a) / (b - a)); return v * v * (3 - 2 * v); }, mix = (a, b, t) => a + (b - a) * t, blend = (a, b, t) => `#${new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString()}`;
 /** 0 de dia, 1 de noite fechada. */
@@ -28,7 +29,35 @@ export class StadiumLight {
 /** Irrigadores do dia sem jogo: quatro bicos girando, gotas em arco. Só na maquete do clube, de perto. */
 export function sprinklers(time) {
   const N = 260, S = [[-10, -5.4], [10, -5.4], [-10, 5.4], [10, 5.4]], p = [], a = []; S.forEach(([x, z], j) => { for (let i = 0; i < N; i++) { p.push(x, 0.22, z); a.push(i / N, ((i * 73) % 97) / 97, j); } }); const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); G.setAttribute('aR', new THREE.Float32BufferAttribute(a, 3));
-  const m = new THREE.Points(G, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: time }, vertexShader: 'attribute vec3 aR; uniform float uT; varying float vA; void main(){ float l=fract(aR.x*7.+uT*.75+aR.y*.13), born=uT-l*1.1, an=born*1.1*(mod(aR.z,2.)<.5?1.:-1.)+aR.z*1.6+(step(.5,aR.x))*3.1416+(aR.y-.5)*.16, d=l*(3.2+aR.y*1.6); vec3 q=position+vec3(cos(an)*d,l*(1.-l)*(5.2+aR.y),sin(an)*d); vA=smoothstep(0.,.08,l)*smoothstep(1.,.7,l); vec4 v=modelViewMatrix*vec4(q,1.); gl_Position=projectionMatrix*v; gl_PointSize=max(1.5,projectionMatrix[1][1]*42./-v.z*(.6+l)); }', fragmentShader: 'varying float vA; void main(){ float r=length(gl_PointCoord-.5); gl_FragColor=vec4(.93,.98,1.,vA*smoothstep(.5,.2,r)*.62); }' })); m.name = 'irrigacao'; m.frustumCulled = false; m.renderOrder = 3; return m;
+  const material = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { uT: time, uFine: { value: quality.ultra } },
+    vertexShader: `attribute vec3 aR; uniform float uT; uniform bool uFine; varying float vA;
+    void main() {
+      float l=fract(aR.x*7.+uT*.75+aR.y*.13), born=uT-l*1.1;
+      float an=born*1.1*(mod(aR.z,2.)<.5?1.:-1.)+aR.z*1.6+step(.5,aR.x)*3.1416+(aR.y-.5)*.16;
+      float d=l*(3.2+aR.y*1.6), h=l*(1.-l)*(5.2+aR.y), size=42.*(.6+l);
+      if (uFine) {
+        // O bico continua girando enquanto a gota viaja na direção em que saiu.
+        float r = fract(aR.x*109.+aR.z*.371);
+        float flight = .90+.26*r;
+        l = fract(aR.x*41.+uT/flight);
+        float age = l*flight;
+        an = (uT-age)*(.76+.06*aR.z)*(mod(aR.z,2.)<.5?1.:-1.)+aR.z*1.6
+           +step(.5,aR.x)*3.1416+(aR.y-.5)*(.045+.16*r);
+        d = age*(3.52+.80*aR.y);
+        h = 4.905*age*(flight-age);
+        size = (13.+17.*aR.y)*(.75+.45*l);
+      }
+      vec4 v=modelViewMatrix*vec4(position+vec3(cos(an)*d,h,sin(an)*d),1.);
+      gl_Position=projectionMatrix*v;
+      gl_PointSize=clamp(projectionMatrix[1][1]*size/max(.1,-v.z),1.35,14.);
+      vA=smoothstep(0.,.08,l)*(1.-smoothstep(.70,1.,l));
+    }`,
+    fragmentShader: 'varying float vA; void main(){ float r=length(gl_PointCoord-.5); gl_FragColor=vec4(.89,.97,1.,vA*(1.-smoothstep(.12,.5,r))*.62); }',
+  });
+  const m = new THREE.Points(G, material);
+  m.onBeforeRender = () => { material.uniforms.uFine.value = quality.ultra; };
+  m.name = 'irrigacao'; m.frustumCulled = false; m.renderOrder = 3; return m;
 }
 /** Onde a festa de título acontece, em coordenadas do estádio: palco no círculo central virado para a tribuna (lado N), fila de medalhas, foto e o caminho desde o túnel. */
 export function ceremony(lv, tunnel) { const t = tunnel || { x: -17.4, z: -11.7, ry: 0.95 }, big = lv > 2; return { stage: { x: 0, z: -1.6, ry: 0, w: big ? 8 : 5, d: big ? 3.2 : 2.2, h: big ? 0.6 : 0.3 }, trophy: { x: 0, z: -0.4, ry: 0 }, medals: Array.from({ length: 7 }, (_, i) => ({ x: -6.6 + i * 1.1 - 2, z: 1.2 + i * 0.12, ry: Math.PI / 2 })), photo: { x: 0, z: 3.6, ry: 0 }, tunnel: t, walk: [{ x: t.x, z: t.z }, { x: t.x + Math.sin(t.ry) * 3, z: t.z + Math.cos(t.ry) * 3 }, { x: Math.sign(t.x) * 6, z: -3 }, { x: Math.sign(t.x) * 4.6, z: -1.6 }], confetti: [{ x: -5.5, z: -2.6 }, { x: 5.5, z: -2.6 }] }; }

@@ -13,9 +13,13 @@ const SAY = {
   segurando: ['calm-down', 'coach-squeeze', 'calm-down', 'coach-eyes', 'coach-shout'],
   defesa: ['coach-squeeze', 'coach-eyes', 'coach-shout'],
 };
+const COMMANDS = {
+  aperto: 'coach-width', perdendo: 'coach-switch', empate: 'coach-width',
+  ganhando: 'coach-hold', segurando: 'coach-hold', defesa: 'coach-squeeze',
+};
 export class Coaches {
   constructor(S) { this.S = S; this.x = TEC.x; this.reset(); }
-  reset() { this.c = [0, 1].map((t) => ({ next: 2 + t * 1.7, sit: '', last: '' })); this.hot = null; }
+  reset() { this.c = [0, 1].map((t) => ({ next: 2 + t * 1.7, calls: t, sit: '', last: '' })); this.hot = null; }
   get D() { return this.S.m.D; }
   say(t, n, o) {
     const D = this.D, p = D.P[COACH + t]; if (p.out || p.lock > D.t + 0.5) return 0;
@@ -36,7 +40,9 @@ export class Coaches {
       const p = D.P[COACH + t], c = this.c[t]; if (p.out) continue; p.dt = 3; /* o cérebro do diretor não escolhe gesto por ele enquanto a beira está viva */ const d = S.lead(t), s = t ? 1 : -1, gone = REAL && ((d <= -3 && min >= 62) || (d <= -2 && min >= 84));
       if (gone || c.sit) { if (this.bench(t, p, c, gone)) continue; } if (p.lock > D.t || T < c.next) continue;
       const poss = D.poss, foe = poss === 1 - t && D.ball.x * D.dir(1 - t) > FX(5), late = min >= 75, K = foe && d >= 0 ? 'defesa' : d < 0 ? (late ? 'aperto' : 'perdendo') : d > 0 ? (late && d < 3 ? 'segurando' : 'ganhando') : late ? 'aperto' : 'empate', tense = d < 0 || late;
-      if (r() < (tense ? 0.62 : 0.42)) { const L = SAY[K].filter((n) => n !== c.last), n = c.last = L[Math.floor(r() * L.length)]; D.stance(p, 'play'); this.hot = t; this.say(t, n); if (tense) c.next -= 1.2; continue; }
+      if (r() < (tense ? 0.62 : 0.42)) { const L = SAY[K].filter((n) => n !== c.last), pick = L[Math.floor(r() * L.length)];
+        const alt = COMMANDS[K], n = !S.m.reduced && ++c.calls % 3 === 0 && c.last !== alt ? alt : pick;
+        c.last = n; D.stance(p, 'play'); this.hot = t; this.say(t, n); if (tense) c.next -= 1.2; continue; }
       if (r() < (tense ? 0.7 : 0.4)) { const x = s * TEC.x + (r() * 2 - 1) * FREE; D.stance(p, tense ? 'sh-coach-pace' : 'play'); this.walk(p, x, -TEC.z + sel(0.7, 0.1) * r(), V.walk * (tense ? 1.05 : 0.8)); c.next = T + Math.abs(x - p.x) / V.walk + 1.2; }
       else { p.task = null; D.stance(p, d > 0 ? 'sh-coach-cross' : r() < 0.35 ? 'sh-coach-squat' : 'sh-coach-cross'); c.next = T + 3.5 + r() * 4; }
     }
@@ -50,6 +56,14 @@ export class Coaches {
     if (p.stance !== 'sh-bench') { c.sit = ''; return true; } /* uma cena o tirou de lá: volta andando */ p.lock = Math.max(p.lock, D.t + 1); return true;
   }
   goal(t, late) { const D = this.D; for (const k of [t, 1 - t]) { const p = D.P[COACH + k], c = this.c[k]; if (p.out || D.cuts?.cur?.S.used.has(p.i)) continue; if (c.sit === 'on') { if (k !== t) continue; this.bench(k, p, c, false); } p.lock = 0; D.stance(p, 'play'); this.say(k, k === t ? 'coach-leap' : late ? 'coach-knees' : 'coach-disbelief', { sad: k !== t }); } this.hot = 1 - t; }
+  /** A defesa olha para o seu goleiro. Aplaude a defesa ou respira aliviada na trave. */
+  escape(t, kind) {
+    const p = this.D.P[COACH + t];
+    if (this.S.m.reduced || this.D.cuts?.cur || this.c[t].sit || p.out || p.lock > this.D.t) return;
+    if (kind !== 'save' && kind !== 'post') return;
+    const duration = this.say(t, kind === 'save' ? 'coach-salute' : 'coach-relief', { toward: this.D.ball });
+    if (duration) this.hot = t;
+  }
   /** Falta marcada: quem sofreu pede cartão, o outro não acredita. */
   foul() { const D = this.D, t = D.restart?.team ?? (this.S.rand() < 0.5 ? 0 : 1); if (D.cuts?.cur || this.c[t]?.sit) return; this.hot = t; this.say(t, this.S.rand() < 0.5 ? 'ask-card' : 'coach-disbelief'); this.upset(); }
   card(t, color) { if (this.D.cuts?.cur || this.c[t].sit) return; this.hot = t; this.say(t, color === 'red' ? 'coach-disbelief' : 'coach-shout'); this.upset(); }

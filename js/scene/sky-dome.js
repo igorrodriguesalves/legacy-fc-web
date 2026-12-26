@@ -16,9 +16,22 @@ void main(){
   float md = dot(d, uMoonDir); if (uMoon > .01 && md > .9) { float disc = smoothstep(.99980,.99989,md), bite = smoothstep(.99982,.99992,dot(d, normalize(uMoonDir+vec3(.007,.005,0.)))); c += (vec3(.93,.95,1.)*disc*(1.-.82*bite)*.95+vec3(.55,.66,1.)*(pow(md,900.)*.22+pow(md,90.)*.07))*uMoon; }
   #ifdef FULL
   if (uCloud > .01 && y > -.02) {
-    vec2 q = d.xz/(abs(y)+.16)+uWind*uT; float n = vn(q*1.15)*.62+vn(q*2.7+7.)*.38, e = 1.02-uCloud*.98, cov = smoothstep(e, e+.34, n)*up*(.55+.45*uCloud);
+    // Uma camada baixa com bordas iluminadas e véus mais altos que cruzam o sol.
+    vec2 q = d.xz/(abs(y)+.16)+uWind*uT;
+    vec2 shift = uSunDir.xz*.115;
+    float foot = vn(q*1.15), tuft = vn(q*2.7+7.);
+    float n = foot*.51 + tuft*.28 + vn(q*6.1+tuft)*.14 + vn(q*14.8+foot)*.07;
+    float e = .80-.62*uCloud, cov = smoothstep(e-.05,e+.16,n)*up*(.68+.27*uCloud);
+    float edge = smoothstep(.015,.19,foot-vn((q+shift)*1.15));
     vec3 lit = mix(mix(vec3(.97,.96,.94), uHor*1.06+.03, .45), uHor*.82, uNight*.75+.2*uCloud), sh = mix(uMid*.72, uZen*.9+.02, .4);
-    c = mix(c, mix(sh, lit, smoothstep(.25,.9,vn(q*1.9+3.)+ (1.-uCloud)*.35)), cov);
+    float billow = vn(q*9.7+3.7*n)*.22 + vn(q*23.3+tuft)*.11;
+    vec3 cloud = mix(sh,lit,smoothstep(.12,1.,tuft*.58 + (1.-uCloud)*.28 + .19*edge + billow));
+    cloud = mix(cloud,uMid,.18*uCloud);
+    cloud += uSunCol * (.32*edge+.13*(1.-cov)) * uDisc * (.25+.75*sd);
+    cloud = mix(cloud, uMid*.76+uHor*.17, .86*uNight);
+    float veil = smoothstep(.49,.84,vn(q*vec2(1.1,4.)+uT*uWind*.32+2.));
+    c = mix(c, lit, veil*.19*up*(1.-uNight));
+    c = mix(c, cloud, cov);
     if (uFlash > .003) { float a = atan(d.z, d.x)-uFlashAt.x; a = abs(atan(sin(a), cos(a))); c += vec3(.62,.70,1.)*uFlash*exp(-a*a*5.)*exp(-pow((y-uFlashAt.y)*4.2,2.))*(.35+.65*n)*up; }
   }
   #endif

@@ -20,12 +20,13 @@ export class KeyPlay {
     else if (phase === 'result') this.result(kind, side, outcome);
   }
   setup(kind, side) {
+    this.m.e.cancel('view');
     this.m.field.set(3);
     const { m } = this, { e } = m, dead = kind === 'penalty' || kind === 'free-kick';
     if (this.on) this.release(true);
     this.on = { kind, side, dead, at: e.now, was: m.band.mode };
     e.cancel('fallback'); m.songLeft = 0; m.nextSong = Math.max(m.nextSong, e.now + 12);
-    e.after(LIMIT, () => this.release(), 'key-limit');
+    e.after(LIMIT, () => { this.release(); m.field.set(m.field.camera); }, 'key-limit');
     if (m.people < 1) { m.drama.shout(e.now + 0.3, 1.2); return; }
     m.hush = dead ? (side === 'home' ? 0.3 : 0.45) : 0.65; m.hushUntil = e.now + LIMIT;
     if (!dead) { m.danger = Math.max(m.danger, 0.6); return; }
@@ -53,14 +54,13 @@ export class KeyPlay {
     // um respiro de um quinto de segundo em volta do estalo, e o ar preso até a bola chegar
     e.hold('batida', { crowd: 0.3, drums: 0.3, music: 0.2 }, 0.2, { attack: 0.01, release: 0.35 });
     e.hold('ar-preso', { crowd: 0.62, drums: 0.45 }, 2.2, { attack: 0.05, release: 0.2 });
-    e.play('batida-perto', { gain: 0.72, bus: 'close', pan: this.pan, rate: 0.97 + m.r() * 0.06, send: 0.14 + m.echo });
+    m.closeHit('strike', this.pan);
   }
   result(kind, side, outcome) {
     const { m } = this, { e } = m, was = this.on;
     e.free('ar-preso');
-    e.after(2.2, () => { if (!this.on) m.field.set(1); }, 'view');
-    if (outcome === 'post') e.play('trave-perto', { gain: 0.6, bus: 'close', pan: this.pan, send: 0.35 });
-    else if (outcome === 'save') e.play('luva', { gain: 0.62, bus: 'close', pan: this.pan, send: 0.2 });
+    e.after(2.2, () => { if (!this.on) m.field.set(m.field.camera); }, 'view');
+    if (outcome === 'post' || outcome === 'save') m.closeHit(outcome, this.pan);
     this.release();
     // o `near` ou o `goal` do diretor trazem a reação; se não vierem, ela sai daqui
     if (outcome !== 'goal' && was) e.after(0.45, () => { if (!(e.now - (m.last.near ?? -9) < 2.5)) m.cue({ type: 'near', side: side || was.side, kind: outcome || 'miss' }); }, 'key');
@@ -73,5 +73,5 @@ export class KeyPlay {
     m.hushUntil = 0; m.hush = Math.max(m.hush, 0.85);
     if (!quiet && was.dead && was.was === 'full') e.after(1.6, () => { if (m.band.mode === 'break' && !m.stopped) m.band.explode(); }, 'mood');
   }
-  leave() { for (const t of ['key', 'key-limit']) this.m.e.cancel(t); this.m.e.free('ar-preso'); this.m.e.free('batida'); }
+  leave() { for (const t of ['key', 'key-limit', 'view']) this.m.e.cancel(t); this.m.e.free('ar-preso'); this.m.e.free('batida'); }
 }
